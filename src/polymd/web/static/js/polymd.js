@@ -27,15 +27,79 @@
     }
   }
 
+  var THEME_STORAGE_KEY = "polymd-theme";
+
+  function applyTheme(nextTheme) {
+    var root = document.documentElement;
+    root.setAttribute("data-theme", nextTheme);
+    var isDark = nextTheme === "dark";
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+      var label = btn.getAttribute(isDark ? "data-label-light" : "data-label-dark");
+      var text = btn.getAttribute(isDark ? "data-text-light" : "data-text-dark");
+      if (label) {
+        btn.setAttribute("aria-label", label);
+      }
+      var textEl = btn.querySelector("[data-theme-text]");
+      if (textEl && text) {
+        textEl.textContent = text;
+      }
+      var iconEl = btn.querySelector("[data-theme-icon]");
+      if (iconEl) {
+        iconEl.setAttribute("data-lucide", isDark ? "sun" : "moon");
+      }
+    });
+    initIcons();
+  }
+
+  function initThemeToggle() {
+    var root = document.documentElement;
+    var current = root.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    applyTheme(current);
+
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var isDark = root.getAttribute("data-theme") === "dark";
+        var next = isDark ? "light" : "dark";
+        try {
+          window.localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch (_err) {
+          // Ignore storage denials in strict privacy contexts.
+        }
+        applyTheme(next);
+      });
+    });
+
+    if (window.matchMedia) {
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      var onChange = function (event) {
+        var stored = null;
+        try {
+          stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+        } catch (_err) {
+          stored = null;
+        }
+        var mode = root.getAttribute("data-theme-mode") || "auto";
+        if (stored !== "light" && stored !== "dark" && mode === "auto") {
+          applyTheme(event.matches ? "dark" : "light");
+        }
+      };
+      if (typeof mq.addEventListener === "function") {
+        mq.addEventListener("change", onChange);
+      }
+    }
+  }
+
   function initMermaid() {
     const diagrams = document.querySelectorAll(".mermaid");
     if (!diagrams.length || !window.mermaid) {
       return;
     }
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     window.mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
-      theme: "neutral",
+      theme: isDark ? "dark" : "neutral",
     });
     window.mermaid.run({ nodes: diagrams });
   }
@@ -732,6 +796,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    initThemeToggle();
     initIcons();
     initKatex();
     initMermaid();

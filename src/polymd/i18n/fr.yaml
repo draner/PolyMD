@@ -34,6 +34,8 @@ nav:
   logout: "Déconnexion"
   toggle_menu: "Afficher ou masquer le menu"
   language_badge: "Langue : {language}"
+  course_switcher_label: "Changer de cours"
+  drip_progress_pill: "{unlocked}/{total} ouverts ({percentage}%)"
 
 a11y:
   skip_to_content: "Aller au contenu principal"
@@ -306,3 +308,9 @@ errors:
   download_not_found: "Téléchargement introuvable."
   asset_not_found: "Ressource introuvable."
   back_home: "Retour au catalogue"
+
+theme:
+  light: "Clair"
+  dark: "Sombre"
+  switch_to_light: "Passer en mode clair"
+  switch_to_dark: "Passer en mode sombre"

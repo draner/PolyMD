@@ -465,7 +465,7 @@ def test_course_admin_console_access_isolation_and_french_a11y(
         ok_resp = client.get("/c/course-a/admin")
         assert ok_resp.status_code == 200
         _assert_no_external_cdns(ok_resp.text)
-        assert '<html lang="fr">' in ok_resp.text
+        assert '<html lang="fr"' in ok_resp.text
         assert "Matrice de diffusion progressive" in ok_resp.text
         assert "Tout déverrouiller" in ok_resp.text
         assert "Tout verrouiller" in ok_resp.text

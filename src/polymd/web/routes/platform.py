@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from polymd.auth import (
     ADMIN_COOKIE_NAME,
@@ -19,7 +19,13 @@ from polymd.auth import (
     verify_admin_key,
 )
 from polymd.i18n import t
-from polymd.web.deps import DEFAULT_ACCENT, get_state, load_cached_manifest, render_template
+from polymd.web.deps import (
+    DEFAULT_ACCENT,
+    get_state,
+    load_cached_manifest,
+    render_template,
+    serve_confined_asset,
+)
 
 router = APIRouter()
 
@@ -47,6 +53,28 @@ class CatalogCourseCard:
 async def healthz() -> dict[str, str]:
     """Lightweight unauthenticated container healthcheck endpoint."""
     return {"status": "ok"}
+
+
+def _serve_platform_theme_asset(request: Request, attr: str) -> FileResponse:
+    state = get_state(request)
+    lang = state.config.platform.default_language
+    config_dir = state.config.config_dir
+    if config_dir is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
+    rel_path: str | None = getattr(state.config.platform.theme, attr)
+    return serve_confined_asset(config_dir, rel_path, lang=lang)
+
+
+@router.get("/platform/theme/logo", response_class=FileResponse)
+async def platform_theme_logo(request: Request) -> FileResponse:
+    """Serve the optional platform logo confined relative to ``polymd.yaml``."""
+    return _serve_platform_theme_asset(request, "logo")
+
+
+@router.get("/platform/theme/favicon", response_class=FileResponse)
+async def platform_theme_favicon(request: Request) -> FileResponse:
+    """Serve the optional platform favicon confined relative to ``polymd.yaml``."""
+    return _serve_platform_theme_asset(request, "favicon")
 
 
 @router.get("/", response_class=HTMLResponse)

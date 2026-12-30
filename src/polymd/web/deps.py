@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import html as html_lib
+import mimetypes
 import re
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, unquote
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from polymd import __version__
 from polymd.auth import (
     ADMIN_COOKIE_NAME,
     CoursePermissions,
+    Role,
     SessionPayload,
     check_course_permissions,
     course_cookie_name,
@@ -26,7 +29,14 @@ from polymd.config import (
     ConfigError,
     CourseEntry,
     CourseManifest,
+    PathTraversalError,
+    PlatformThemeConfig,
+    ThemeConfig,
+    accessible_ink,
+    compute_accessible_dark_accent,
     load_course_manifest,
+    resolve_safe_path,
+    validate_relative_path,
 )
 from polymd.db import SessionDripSpec
 from polymd.i18n import t
@@ -37,6 +47,168 @@ if TYPE_CHECKING:
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 DEFAULT_ACCENT = "#1e3a8a"
+
+
+@dataclass(frozen=True)
+class ResolvedTheme:
+    """Normalized light/dark visual tokens and branding URLs for template rendering."""
+
+    accent: str
+    accent_dark: str
+    accent_ink: str
+    accent_dark_ink: str
+    mode: str
+    font: str
+    logo_url: str | None
+    favicon_url: str | None
+    scope: str
+
+
+@dataclass(frozen=True)
+class CourseSwitcherItem:
+    """Compact course pill rendered in the Polytechnique Studio top command bar."""
+
+    slug: str
+    label: str
+    title: str
+    is_active: bool
+
+
+def resolve_theme(
+    platform_theme: PlatformThemeConfig,
+    course_theme: ThemeConfig | None = None,
+    *,
+    course_slug: str | None = None,
+    can_view_course_branding: bool = True,
+) -> ResolvedTheme:
+    """Resolve effective CSS tokens, mode, font, and safe branding URLs."""
+    if course_theme is not None and course_slug is not None:
+        accent = course_theme.accent
+        accent_dark = course_theme.accent_dark or compute_accessible_dark_accent(accent)
+        quoted_slug = quote(course_slug, safe="")
+        logo_url = (
+            f"/c/{quoted_slug}/theme/logo"
+            if can_view_course_branding and course_theme.logo
+            else None
+        )
+        favicon_url = (
+            f"/c/{quoted_slug}/theme/favicon"
+            if can_view_course_branding and course_theme.favicon
+            else None
+        )
+        return ResolvedTheme(
+            accent=accent,
+            accent_dark=accent_dark,
+            accent_ink=accessible_ink(accent),
+            accent_dark_ink=accessible_ink(accent_dark),
+            mode=course_theme.mode,
+            font=course_theme.font,
+            logo_url=logo_url,
+            favicon_url=favicon_url,
+            scope=f"course:{course_slug}",
+        )
+
+    accent = platform_theme.accent
+    accent_dark = platform_theme.accent_dark or compute_accessible_dark_accent(accent)
+    return ResolvedTheme(
+        accent=accent,
+        accent_dark=accent_dark,
+        accent_ink=accessible_ink(accent),
+        accent_dark_ink=accessible_ink(accent_dark),
+        mode=platform_theme.mode,
+        font="editorial",
+        logo_url="/platform/theme/logo" if platform_theme.logo else None,
+        favicon_url="/platform/theme/favicon" if platform_theme.favicon else None,
+        scope="platform",
+    )
+
+
+def build_course_switcher(
+    state: AppState,
+    *,
+    active_slug: str | None = None,
+) -> list[CourseSwitcherItem]:
+    """Return course switcher pills for listed courses plus the active unlisted course."""
+    items: list[CourseSwitcherItem] = []
+    for entry in state.config.courses:
+        if not entry.listed and entry.slug != active_slug:
+            continue
+        manifest = load_cached_manifest(state, entry)
+        label = manifest.code if manifest and manifest.code else entry.slug
+        title = manifest.title if manifest else entry.slug
+        items.append(
+            CourseSwitcherItem(
+                slug=entry.slug,
+                label=label,
+                title=title,
+                is_active=(entry.slug == active_slug),
+            )
+        )
+    return items
+
+
+def _resolve_active_role(
+    *,
+    lang: str,
+    admin_session: SessionPayload | None,
+    course_session: SessionPayload | None,
+) -> dict[str, str] | None:
+    role: Role | None = None
+    if admin_session is not None:
+        role = admin_session.role
+    elif course_session is not None:
+        role = course_session.role
+    if role is None:
+        return None
+    role_key = f"auth.role_{role.value.replace('-', '_')}"
+    return {"value": role.value, "label": t(lang, role_key)}
+
+
+def guess_asset_media_type(target: Path) -> str:
+    """Return an explicit MIME type for local branding and course assets."""
+    suffix = target.suffix.lower()
+    if suffix == ".svg":
+        return "image/svg+xml"
+    if suffix == ".ico":
+        return "image/x-icon"
+    guessed_type, _ = mimetypes.guess_type(target.name)
+    return guessed_type or "application/octet-stream"
+
+
+def serve_confined_asset(
+    root: Path,
+    rel_path: str | None,
+    *,
+    lang: str,
+) -> FileResponse:
+    """Serve a single asset strictly confined within ``root``.
+
+    Returns ``404`` when unset or missing on disk, and ``403`` on dotfiles,
+    invalid relative paths, traversal attempts, or escaping symlinks.
+    """
+    if not rel_path:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
+
+    resolved_root = root.resolve()
+    try:
+        safe_rel = validate_relative_path(rel_path)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+
+    if safe_rel == "." or any(part.startswith(".") for part in PurePosixPath(safe_rel).parts):
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
+
+    try:
+        target = resolve_safe_path(resolved_root, safe_rel, must_exist=False)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+
+    if not target.is_relative_to(resolved_root):
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
+
+    return FileResponse(path=target, media_type=guess_asset_media_type(target))
 _IMG_SRC_RE = re.compile(
     r'(<img\b[^>]*?\bsrc=)(["\'])([^"\']+)\2',
     re.IGNORECASE,
@@ -246,6 +418,20 @@ def build_course_context(
     perms: CoursePermissions,
 ) -> dict[str, Any]:
     """Return standard base-layout context values for course-scoped HTML pages."""
+    state = get_state(request)
+    course_session = get_course_session(request, course.slug)
+    specs = build_session_drip_specs(manifest)
+    drip_summary = (
+        state.drip_repo.get_summary(course.slug, specs)
+        if perms.can_view_course and specs
+        else None
+    )
+    resolved_theme = resolve_theme(
+        state.config.platform.theme,
+        manifest.theme,
+        course_slug=course.slug,
+        can_view_course_branding=perms.can_view_course,
+    )
     return {
         "lang": manifest.language,
         "course": course,
@@ -253,8 +439,10 @@ def build_course_context(
         "course_slug": course.slug,
         "course_title": manifest.title,
         "course_accent": manifest.theme.accent,
+        "theme": resolved_theme,
         "course_perms": perms,
-        "course_session": get_course_session(request, course.slug),
+        "course_session": course_session,
+        "drip_summary": drip_summary,
         "has_resources": manifest.has_resources(),
         "has_assessments": manifest.has_assessments(),
     }
@@ -271,13 +459,26 @@ def render_template(
     state = get_state(request)
     templates = get_templates(request)
     lang = context.get("lang") or state.config.platform.default_language
+    admin_session = context.get("admin_session", get_admin_session(request))
+    course_session = context.get("course_session")
+    course_slug = context.get("course_slug")
+    resolved_theme = context.get("theme") or resolve_theme(state.config.platform.theme)
     merged: dict[str, Any] = {
         "lang": lang,
         "platform": state.config.platform,
-        "course_accent": DEFAULT_ACCENT,
-        "admin_session": get_admin_session(request),
+        "theme": resolved_theme,
+        "course_accent": resolved_theme.accent,
+        "admin_session": admin_session,
+        "course_session": course_session,
+        "active_role": _resolve_active_role(
+            lang=lang,
+            admin_session=admin_session,
+            course_session=course_session,
+        ),
+        "course_switcher": build_course_switcher(state, active_slug=course_slug),
         "course_slug": None,
         "course_title": None,
+        "drip_summary": None,
         "current_path": request.url.path,
         **context,
     }

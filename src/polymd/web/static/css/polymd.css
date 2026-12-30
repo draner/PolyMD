@@ -3,20 +3,161 @@
  */
 
 :root {
-  --polymd-accent: #1e3a8a;
-  --polymd-surface: #f8fafc;
-  --polymd-card: #ffffff;
-  --polymd-ink: #0f172a;
-  --polymd-ink-muted: #334155;
-  --polymd-border: #cbd5e1;
-  --polymd-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --polymd-font-mono: ui-monospace, "Cascadia Code", "Fira Code", Menlo, Monaco, Consolas, monospace;
+  /* Offline typography stacks (zero external font CDNs). */
+  --font-serif: "Newsreader", "Iowan Old Style", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Warm academic paper palette (Variant C — Polytechnique Studio). */
+  --bg-page: #fbfaf8;
+  --bg-card: #ffffff;
+  --bg-subtle: #fcfbf9;
+  --bg-paper-2: #f5f3ef;
+  --bg-hover: #f5f5f4;
+  --border: #e7e5e4;
+  --border-warm: #e7e4de;
+  --border-strong: #d6d3d1;
+
+  --ink: #1c1917;
+  --ink-body: #44403c;
+  --ink-muted: #57534e;
+  --ink-soft: #78716c;
+  --ink-faint: #a8a29e;
+
+  --emblem-bg: #0f172a;
+  --emblem-ink: #f8fafc;
+
+  --studio-top-bg: #0f172a;
+  --studio-top-border: #1e293b;
+
+  /* Course/Platform accent defaults (overridden inline per request). */
+  --accent: #1e3a8a;
+  --accent-dark: #60a5fa;
+  --accent-ink: #ffffff;
+  --accent-dark-ink: #1c1917;
+  --polymd-accent-active: var(--accent);
+  --polymd-accent-ink-active: var(--accent-ink);
+  --accent-soft: #f0f4fc;
+  --accent-soft: color-mix(in srgb, var(--polymd-accent-active) 10%, var(--bg-card));
+  --accent-border: #bfdbfe;
+  --accent-border: color-mix(in srgb, var(--polymd-accent-active) 30%, var(--border));
+
+  /* Academic semantic tokens. */
+  --green: #2d5a3f;
+  --green-bg: #f2f7f4;
+  --green-border: #bbf7d0;
+  --ochre: #854d0e;
+  --ochre-bg: #f3efe6;
+  --ochre-border: #e7e2d6;
+  --amber: #b45309;
+  --amber-bg: #fefce8;
+  --amber-border: #fde68a;
+  --crimson: #991b1b;
+  --crimson-2: #9f1239;
+  --crimson-bg: #fdf2f8;
+  --crimson-bg-soft: #fff1f2;
+  --crimson-border: #fbcfe8;
+
+  /* One-Dark code blocks. */
+  --code-bg: #18181b;
+  --code-border: #27272a;
+  --code-ink: #f4f4f5;
+
+  --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 12px rgba(28, 25, 23, 0.025);
+
+  /* Legacy v0.1.0 variable aliases mapped to Polytechnique Studio tokens. */
+  --polymd-accent: var(--polymd-accent-active);
+  --polymd-surface: var(--bg-page);
+  --polymd-card: var(--bg-card);
+  --polymd-ink: var(--ink);
+  --polymd-ink-muted: var(--ink-muted);
+  --polymd-border: var(--border);
+  --polymd-font-sans: var(--font-sans);
+  --polymd-font-mono: var(--font-mono);
+}
+
+[data-theme="dark"] {
+  --bg-page: #141311;
+  --bg-card: #1c1b18;
+  --bg-subtle: #21201c;
+  --bg-paper-2: #24221e;
+  --bg-hover: #292722;
+  --border: #302d28;
+  --border-warm: #35322c;
+  --border-strong: #444038;
+
+  --ink: #f5f3ef;
+  --ink-body: #e2ddd4;
+  --ink-muted: #c9c3b8;
+  --ink-soft: #b8b2a8;
+  --ink-faint: #8c867c;
+
+  --emblem-bg: #292524;
+  --emblem-ink: #fafaf9;
+
+  --studio-top-bg: #090b10;
+  --studio-top-border: #272522;
+
+  --polymd-accent-active: var(--accent-dark);
+  --polymd-accent-ink-active: var(--accent-dark-ink);
+
+  --green: #6ee7b7;
+  --green-bg: rgba(45, 90, 63, 0.34);
+  --green-border: rgba(110, 231, 183, 0.32);
+
+  --ochre: #fcd34d;
+  --ochre-bg: rgba(180, 83, 9, 0.22);
+  --ochre-border: rgba(252, 211, 77, 0.28);
+  --amber: #fbbf24;
+  --amber-bg: rgba(180, 83, 9, 0.2);
+  --amber-border: rgba(251, 191, 36, 0.32);
+
+  --crimson: #fda4af;
+  --crimson-2: #fb7185;
+  --crimson-bg: rgba(153, 27, 27, 0.28);
+  --crimson-bg-soft: rgba(159, 18, 57, 0.2);
+  --crimson-border: rgba(253, 164, 175, 0.32);
+
+  --code-bg: #0f0f11;
+  --code-border: #27272a;
+  --code-ink: #f4f4f5;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.38);
+}
+
+/* Offline typography presets driven by html[data-font]. */
+html[data-font="editorial"] .polymd-body {
+  font-family: var(--font-sans);
+}
+
+html[data-font="editorial"] h1,
+html[data-font="editorial"] h2,
+html[data-font="editorial"] h3,
+html[data-font="editorial"] .font-serif {
+  font-family: var(--font-serif);
+}
+
+html[data-font="serif"] .polymd-body,
+html[data-font="serif"] h1,
+html[data-font="serif"] h2,
+html[data-font="serif"] h3 {
+  font-family: var(--font-serif);
+}
+
+html[data-font="sans"] .polymd-body,
+html[data-font="sans"] h1,
+html[data-font="sans"] h2,
+html[data-font="sans"] h3 {
+  font-family: var(--font-sans);
 }
 
 .polymd-body {
-  font-family: var(--polymd-font-sans);
-  background-color: var(--polymd-surface);
-  color: var(--polymd-ink);
+  font-family: var(--font-sans);
+  background-color: var(--bg-page);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Skip link: visually hidden until keyboard focus. */
@@ -26,8 +167,8 @@
   top: 0;
   z-index: 100;
   padding: 0.75rem 1.25rem;
-  background-color: var(--polymd-accent);
-  color: #ffffff;
+  background-color: var(--polymd-accent-active);
+  color: var(--polymd-accent-ink-active);
   font-weight: 600;
   border-radius: 0 0 0.5rem 0;
   text-decoration: none;
@@ -35,28 +176,29 @@
 
 .skip-link:focus {
   left: 0;
-  outline: 3px solid #0f172a;
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
 /* Accessible focus indicator across all interactive elements. */
 :focus-visible {
-  outline: 3px solid var(--polymd-accent);
+  outline: 2.5px solid var(--polymd-accent-active);
   outline-offset: 2px;
 }
 
 .polymd-brand-mark,
 .polymd-btn-primary {
-  background-color: var(--polymd-accent);
+  background-color: var(--polymd-accent-active);
+  color: var(--polymd-accent-ink-active);
 }
 
 .polymd-card-accent-bar {
-  background-color: var(--card-accent, var(--polymd-accent));
+  background-color: var(--card-accent, var(--polymd-accent-active));
 }
 
 .polymd-nav-link[aria-current="page"] {
-  color: var(--polymd-accent);
-  background-color: #eff6ff;
+  color: var(--polymd-accent-active);
+  background-color: var(--accent-soft);
 }
 
 /* Screen-reader only helper (safe even if Tailwind utilities vary). */
@@ -119,27 +261,30 @@
 }
 
 .polymd-prose code {
-  font-family: var(--polymd-font-mono);
-  font-size: 0.9em;
-  background-color: #f1f5f9;
-  color: #0f172a;
-  padding: 0.15rem 0.35rem;
-  border-radius: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background-color: var(--ochre-bg);
+  color: var(--ochre);
+  border: 1px solid var(--ochre-border);
+  padding: 0.1rem 0.34rem;
+  border-radius: 0.28rem;
 }
 
 .polymd-prose pre {
-  font-family: var(--polymd-font-mono);
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   line-height: 1.55;
   overflow-x: auto;
   border-radius: 0.5rem;
   padding: 1rem;
-  background-color: #0f172a;
-  color: #f8fafc;
+  background-color: var(--code-bg);
+  border: 1px solid var(--code-border);
+  color: var(--code-ink);
 }
 
 .polymd-prose pre code {
   background: transparent;
+  border: 0;
   color: inherit;
   padding: 0;
 }
@@ -152,24 +297,24 @@
 
 .polymd-prose th,
 .polymd-prose td {
-  border: 1px solid var(--polymd-border);
+  border: 1px solid var(--border);
   padding: 0.5rem 0.75rem;
   text-align: left;
 }
 
 .polymd-prose th {
-  background-color: #f1f5f9;
+  background-color: var(--bg-subtle);
   font-weight: 600;
 }
 
 /* GitHub-style alert callouts produced by polymd.markdown.render_markdown. */
 .polymd-alert {
-  border-left: 4px solid var(--polymd-accent);
+  border-left: 4px solid var(--polymd-accent-active);
   border-radius: 0.5rem;
   padding: 0.85rem 1rem;
   margin: 1rem 0;
-  background-color: #eff6ff;
-  color: #0f172a;
+  background-color: var(--accent-soft);
+  color: var(--ink);
 }
 
 .polymd-alert-title {
@@ -179,23 +324,23 @@
 }
 
 .polymd-alert-note {
-  border-color: #1d4ed8;
-  background-color: #eff6ff;
+  border-color: var(--polymd-accent-active);
+  background-color: var(--accent-soft);
 }
 
 .polymd-alert-tip {
-  border-color: #047857;
-  background-color: #ecfdf5;
+  border-color: var(--green);
+  background-color: var(--green-bg);
 }
 
 .polymd-alert-important {
-  border-color: #6d28d9;
-  background-color: #f5f3ff;
+  border-color: var(--ochre);
+  background-color: var(--ochre-bg);
 }
 
 .polymd-alert-warning {
-  border-color: #b45309;
-  background-color: #fffbeb;
+  border-color: var(--amber);
+  background-color: var(--amber-bg);
 }
 
 .polymd-alert-caution {
@@ -1797,6 +1942,777 @@
   border-top: 1px solid #e2e8f0;
 }
 
+/* =====================================================================
+ * POLYTECHNIQUE STUDIO (Variant C) DESIGN SYSTEM
+ * 2-tier Command Header, buttons, badges, workbench layouts, Drip pills,
+ * evaluation report styling, and dark-mode harmonization.
+ * ===================================================================== */
+
+.studio-top {
+  background: var(--studio-top-bg);
+  color: #e2e8f0;
+  border-bottom: 1px solid var(--studio-top-border);
+  font-size: 12px;
+}
+
+.studio-top-inner {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.34rem;
+  padding-bottom: 0.34rem;
+  flex-wrap: wrap;
+}
+
+.studio-top-left,
+.studio-top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.studio-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #f8fafc;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 5px;
+  padding: 0.1rem 0.2rem;
+}
+
+.studio-brand:hover {
+  color: #ffffff;
+  text-decoration: none;
+  opacity: 0.92;
+}
+
+.studio-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.studio-logo {
+  height: 24px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.studio-brand-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.studio-divider {
+  color: #475569;
+  user-select: none;
+}
+
+.studio-course-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.studio-course-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 5px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.studio-course-pill:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
+}
+
+.studio-course-pill.is-active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.studio-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.studio-role-super-admin,
+.studio-role-teacher {
+  color: #fef08a;
+  border-color: rgba(254, 240, 138, 0.35);
+  background: rgba(180, 83, 9, 0.24);
+}
+
+.studio-role-demo {
+  color: #a7f3d0;
+  border-color: rgba(167, 243, 208, 0.35);
+  background: rgba(45, 90, 63, 0.32);
+}
+
+.studio-lang-pill {
+  align-items: center;
+  padding: 0.14rem 0.42rem;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.studio-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0.18rem 0.52rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.studio-top-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.studio-subbar {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  box-shadow: var(--shadow-xs);
+}
+
+.studio-subbar-inner {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+  flex-wrap: wrap;
+}
+
+.studio-subbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-wrap: wrap;
+}
+
+.studio-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.36rem 0.68rem;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-body);
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.studio-nav-link:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.studio-nav-link[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--polymd-accent-active);
+  font-weight: 600;
+}
+
+.studio-subbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.studio-drip-pill {
+  font-size: 0.72rem;
+}
+
+.studio-footer {
+  background: var(--bg-card);
+  border-top: 1px solid var(--border);
+  color: var(--ink-soft);
+}
+
+.studio-page-intro > div {
+  border-bottom: 1px solid var(--border);
+}
+
+.studio-display-title {
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+
+.studio-subtitle,
+.studio-card-subtitle {
+  color: var(--ink-muted);
+}
+
+.studio-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.studio-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.studio-card-title {
+  color: var(--ink);
+}
+
+.studio-card-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.studio-card-body {
+  color: var(--ink-body);
+}
+
+.studio-card-meta {
+  border-top: 1px solid var(--border-warm);
+  color: var(--ink-soft);
+}
+
+.studio-inline-warn {
+  color: var(--amber);
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+}
+
+.studio-empty-state,
+.studio-error-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xs);
+}
+
+.studio-error-code {
+  color: var(--ink-soft);
+}
+
+/* Shared Studio primitives for #40 (course/session/resources/assessments) and #37 (admin). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.46rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--bg-hover);
+  text-decoration: none;
+}
+
+.btn-xs {
+  padding: 0.28rem 0.58rem;
+  font-size: 0.72rem;
+}
+
+.btn-dark {
+  background: var(--emblem-bg);
+  border-color: var(--emblem-bg);
+  color: var(--emblem-ink);
+}
+
+.btn-dark:hover {
+  opacity: 0.92;
+  background: var(--emblem-bg);
+}
+
+.btn-accent {
+  background: var(--polymd-accent-active);
+  border-color: var(--polymd-accent-active);
+  color: var(--polymd-accent-ink-active);
+}
+
+.btn-accent:hover {
+  opacity: 0.92;
+  background: var(--polymd-accent-active);
+}
+
+.btn-green {
+  background: #2d5a3f;
+  border-color: #2d5a3f;
+  color: #ffffff;
+}
+
+.btn-green:hover {
+  background: #234430;
+}
+
+.btn-amber {
+  background: #b45309;
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+.btn-amber:hover {
+  background: #92400e;
+}
+
+.btn-crimson {
+  background: var(--crimson-bg-soft);
+  border-color: var(--crimson-border);
+  color: var(--crimson);
+}
+
+.btn-crimson:hover {
+  background: var(--crimson-bg);
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.16rem 0.5rem;
+  border-radius: 5px;
+  background: var(--bg-paper-2);
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.badge-accent {
+  background: var(--accent-soft);
+  color: var(--polymd-accent-active);
+  border-color: var(--accent-border);
+}
+
+.badge-green {
+  background: var(--green-bg);
+  color: var(--green);
+  border-color: var(--green-border);
+}
+
+.badge-amber {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border-color: var(--amber-border);
+}
+
+.badge-crimson {
+  background: var(--crimson-bg);
+  color: var(--crimson);
+  border-color: var(--crimson-border);
+}
+
+.badge-pill {
+  border-radius: 999px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+/* Workbench, Tabs, Reader Grids & Responsive Splits */
+.workbench-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.studio-session-frame {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.15rem 1.4rem;
+  box-shadow: var(--shadow-xs);
+}
+
+.segmented-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  background: var(--bg-paper-2);
+  padding: 0.24rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-warm);
+}
+
+.seg-tab {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 0.36rem 0.72rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.seg-tab:hover {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+.seg-tab[aria-selected="true"],
+.seg-tab.is-active {
+  background: var(--bg-card);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+
+.seg-tab.is-solution[aria-selected="true"],
+.seg-tab.is-solution.is-active {
+  background: var(--crimson-bg);
+  color: var(--crimson);
+}
+
+.pill-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pill-tab {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--ink-muted);
+  padding: 0.34rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pill-tab:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.pill-tab[aria-selected="true"],
+.pill-tab.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--polymd-accent-active);
+  font-weight: 600;
+}
+
+.reader-grid {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.reader-grid-right {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.toc-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  position: sticky;
+  top: 72px;
+}
+
+.toc-card-solution {
+  border-color: var(--crimson-border);
+  background: var(--crimson-bg-soft);
+}
+
+.content-width-standard {
+  max-width: 72ch;
+}
+
+.content-width-wide {
+  max-width: 100%;
+}
+
+.split-5-7 {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.35rem;
+  align-items: start;
+}
+
+.split-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.15rem;
+}
+
+.split-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.15rem;
+}
+
+.kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.kpi-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+/* Color-coded Drip Content Matrix Pills */
+.drip-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.2rem;
+  padding: 0.24rem 0.56rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 80ms ease;
+}
+
+.drip-pill.is-off {
+  background: var(--bg-paper-2);
+  color: var(--ink-soft);
+  border-color: var(--border);
+}
+
+.drip-pill.is-on-lesson {
+  background: #2d5a3f;
+  color: #ffffff;
+}
+
+.drip-pill.is-on-slides {
+  background: #1e3a8a;
+  color: #ffffff;
+}
+
+.drip-pill.is-on-lab {
+  background: #44403c;
+  color: #ffffff;
+}
+
+.drip-pill.is-on-quiz {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.drip-pill.is-on-solution {
+  background: #991b1b;
+  color: #ffffff;
+}
+
+/* Cohort Report & Analytics Primitives */
+.eval-h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.95rem;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-left: 4px solid var(--polymd-accent-active);
+  border-radius: 8px;
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.eval-h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-warm);
+  border-left: 3px solid var(--ink-soft);
+  border-radius: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.eval-score-full {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1px solid var(--green-border);
+}
+
+.eval-score-partial {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber);
+  border: 1px solid var(--amber-border);
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 44px;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.76rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 60;
+}
+
+.modal-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 1.4rem;
+  width: 100%;
+  max-width: 460px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Gentle dark-mode harmonization for existing Tailwind utility classes until #40/#37 migrate them. */
+[data-theme="dark"] .bg-white {
+  background-color: var(--bg-card);
+}
+
+[data-theme="dark"] .bg-slate-50,
+[data-theme="dark"] .bg-slate-100 {
+  background-color: var(--bg-subtle);
+}
+
+[data-theme="dark"] .border-slate-100,
+[data-theme="dark"] .border-slate-200,
+[data-theme="dark"] .border-slate-300 {
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .text-slate-900,
+[data-theme="dark"] .text-slate-800 {
+  color: var(--ink);
+}
+
+[data-theme="dark"] .text-slate-700,
+[data-theme="dark"] .text-slate-600 {
+  color: var(--ink-muted);
+}
+
+@media (max-width: 1024px) {
+  .workbench-home,
+  .reader-grid,
+  .reader-grid-right,
+  .split-5-7 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi-grid-4,
+  .kpi-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Respect user motion preferences. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1811,6 +2727,8 @@
 
 /* Clean printing for lessons and reports. */
 @media print {
+  .studio-top,
+  .studio-subbar,
   .polymd-header,
   .skip-link,
   footer,

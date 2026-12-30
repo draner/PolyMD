@@ -64,6 +64,8 @@ src/polymd/
 | Route | Auth / Role | Purpose |
 |---|---|---|
 | `GET /healthz` | Public | Lightweight container healthcheck (`200 OK`). |
+| `GET /platform/theme/logo` | Public | Serve optional `platform.theme.logo` confined relative to `polymd.yaml` (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
+| `GET /platform/theme/favicon` | Public | Serve optional `platform.theme.favicon` confined relative to `polymd.yaml` (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
 | `GET /` | Public | Platform catalog listing all courses with `listed: true`. |
 | `GET /login` / `POST /login` | Public | Super-Admin sign-in portal (`POLYMD_ADMIN_KEY`). |
 | `GET /logout` | Any | Clear `polymd_admin_session` cookie (supports `?course=<slug>` for a single course cookie or `?all=1` to clear all course cookies). |
@@ -76,6 +78,8 @@ src/polymd/
 | `GET /c/{slug}/slides/{session_id}` | Course Access Mode + Drip (`slides`) | Full-screen Marp presentation viewer embedding precompiled `.html` in an `<iframe>` and linking `.pdf` downloads, with localized fallback when only `.md` source exists. |
 | `GET /c/{slug}/slides/{session_id}/raw` | Course Access Mode + Drip (`slides`) | Serve precompiled Marp `.html` directly (`text/html`) for same-origin iframe embedding, injecting `<base href="/c/{slug}/slides/{session_id}/assets/">` when no `<base>` tag is present so relative slide assets resolve cleanly. |
 | `GET /c/{slug}/slides/{session_id}/assets/{asset_path:path}` | Course Access Mode + Drip (`slides`) | Serve relative slide images/assets strictly confined to the slides directory and course root (`403` on traversal/symlink escape). |
+| `GET /c/{slug}/theme/logo` | Course Access Mode | Serve optional course `theme.logo` confined to the course root (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
+| `GET /c/{slug}/theme/favicon` | Course Access Mode | Serve optional course `theme.favicon` confined to the course root (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
 | `GET /c/{slug}/assets/{asset_path:path}` | Course Access Mode | Serve course-confined static assets referenced by rendered Markdown documents (`403` on dotfiles, `.git`, traversal, or symlink escape); rendered HTML rewrites local relative `<img src="...">` paths to this route. |
 | `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
 | `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
@@ -136,7 +140,7 @@ File-backed SQLite URLs automatically create missing parent directories and enab
 
 ---
 
-## 6. Offline Frontend & Accessibility
+## 6. Offline Frontend, Polytechnique Studio Design System & Accessibility
 
 - Zero external runtime CDNs: all frontend assets are vendored locally under `src/polymd/web/static/vendor/` and served via `/static/`:
   - `tailwind/tailwind.min.css` — precompiled static Tailwind CSS v3.4.17 bundle (compiled offline from templates/JS and curated utility safelist; rebuild with `tailwindcss -i input.css -o src/polymd/web/static/vendor/tailwind/tailwind.min.css --minify` when introducing new Tailwind classes).
@@ -144,6 +148,13 @@ File-backed SQLite URLs automatically create missing parent directories and enab
   - `lucide/lucide.min.js` — Lucide icons 0.487.0.
   - `katex/katex.min.css`, `katex/katex.min.js`, `katex/auto-render.min.js`, and `katex/fonts/*.woff2` — KaTeX 0.16.22 with 20 local WOFF2 fonts (CSS trimmed to `.woff2` only so zero 404 font requests occur offline).
   - `mermaid/mermaid.min.js` — Mermaid 11.6.0.
+- **Polytechnique Studio (Variant C) theming (`polymd.css`, `polymd.js`, `base.html`)**:
+  - Warm academic paper light palette (`--bg-page: #fbfaf8`, `--bg-card: #ffffff`, `--ink: #1c1917`, `--border: #e7e5e4`, ochre inline code chips, olive green published/correct, crimson `#991b1b` solution accents, One-Dark `#18181b` code blocks) and warm charcoal dark mode (`[data-theme="dark"]`: `--bg-page: #141311`, `--bg-card: #1c1b18`, `--ink: #f5f3ef`, `--border: #302d28`).
+  - Inline `--polymd-accent`, `--accent`, `--accent-dark` (explicit or deterministic WCAG AA fallback via `compute_accessible_dark_accent()`), `--accent-ink`, and `--accent-dark-ink` tokens honor `platform.theme` on `/`, `/login`, and `/admin`, and `course.theme` on `/c/{slug}/...`.
+  - Synchronous no-flash theme initializer (`/static/js/theme-init.js`, zero inline `<script>` tags) + accessible `[data-theme-toggle]` button resolve `localStorage["polymd-theme"]` -> `data-theme-mode` (`light | dark | auto`) -> `prefers-color-scheme`.
+  - Offline typography presets (`html[data-font="editorial" | "serif" | "sans"]`) using local system stacks only.
+  - 2-tier Command Header: dark `#0f172a` `.studio-top` bar (brand/logo, course switcher pills covering `listed: true` courses plus the active unlisted course, role badge, language pill, theme toggle) above sticky `.studio-subbar` navigation bar with live **Drip Content** progress pill (`[data-drip-progress-pill]`) on course pages.
+  - Course branding URLs (`/c/{slug}/theme/logo`, `/c/{slug}/theme/favicon`) are only emitted when `perms.can_view_course` is true, preventing redirect leaks on password-gated `/c/{slug}/login` pages.
 - HTTP responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` (required so precompiled Marp slide HTML renders inside the slide viewer `<iframe>`), and `Referrer-Policy: strict-origin-when-cross-origin`.
 - Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link targeting `#main-content`, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, `:focus-visible` outlines, and WCAG AA contrast.
 - Respects `prefers-reduced-motion`.
