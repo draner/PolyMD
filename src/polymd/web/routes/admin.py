@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import re
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -11,13 +14,28 @@ from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from polymd.auth import COURSE_COOKIE_PREFIX, Role, decode_session_cookie
-from polymd.config import CourseEntry, CourseManifest
-from polymd.db import CONTENT_TYPES, ContentType, DripSummary
+from polymd.config import CourseEntry, CourseManifest, PathTraversalError, resolve_safe_path
+from polymd.db import (
+    CONTENT_TYPES,
+    DEFAULT_AGGREGATION_POLICY,
+    CohortReportEntry,
+    ContentType,
+    CourseAnalytics,
+    DripSummary,
+    QuizSpec,
+    QuizSubmissionRecord,
+    ScoreAggregationPolicy,
+    build_course_analytics,
+    select_retained_submission,
+    validate_aggregation_policy,
+)
 from polymd.i18n import t
+from polymd.markdown import MarkdownError, parse_cohort_report, parse_quiz
 from polymd.sync import SyncResult, resolve_webhook_secret, verify_webhook_signature
 from polymd.web.deps import (
     build_course_context,
     build_course_login_redirect,
+    build_render_labels,
     build_session_drip_specs,
     ensure_course_drip_defaults,
     get_admin_session,
@@ -29,6 +47,10 @@ from polymd.web.deps import (
     render_template,
     require_course_and_manifest,
 )
+from polymd.web.routes.quiz import FINAL_EXAM_QUIZ_ID
+
+if TYPE_CHECKING:
+    from polymd.web.app import AppState
 
 router = APIRouter()
 
@@ -134,7 +156,12 @@ def _require_super_admin_api(request: Request) -> None:
     raise HTTPException(status_code=401, detail=t(lang, "errors.message_401"))
 
 
-def _require_course_manager_api(request: Request, slug: str) -> CourseEntry:
+def _require_course_manager_api(
+    request: Request,
+    slug: str,
+    *,
+    forbidden_if_other_course_session: bool = False,
+) -> CourseEntry:
     state = get_state(request)
     course = state.config.get_course(slug)
     if course is None:
@@ -146,6 +173,8 @@ def _require_course_manager_api(request: Request, slug: str) -> CourseEntry:
     manifest = load_cached_manifest(state, course)
     lang = manifest.language if manifest is not None else state.config.platform.default_language
     if perms.role is None:
+        if forbidden_if_other_course_session and _has_any_valid_course_session(request):
+            raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
         raise HTTPException(status_code=401, detail=t(lang, "errors.message_401"))
     if not perms.can_manage_course:
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
@@ -502,5 +531,428 @@ async def course_admin_quiz_export_csv(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{course.slug}-quiz-submissions.csv"',
+        },
+    )
+
+
+def _parse_aggregation_param(
+    raw: str | None,
+    *,
+    lang: str,
+) -> ScoreAggregationPolicy:
+    candidate = raw if raw not in (None, "") else DEFAULT_AGGREGATION_POLICY
+    try:
+        return validate_aggregation_policy(candidate)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=t(lang, "errors.message_400")) from exc
+
+
+def _resolve_quiz_title(
+    state: AppState,
+    course: CourseEntry,
+    rel_path: str,
+    fallback: str,
+) -> str:
+    try:
+        course_root = state.sync_service.resolve_course_root(course)
+        safe_path = resolve_safe_path(course_root, rel_path, must_exist=True)
+        quiz_doc = parse_quiz(safe_path, course_root=course_root, strict=False)
+    except (PathTraversalError, FileNotFoundError, MarkdownError, OSError):
+        return fallback
+    return quiz_doc.title or fallback
+
+
+def _load_configured_quizzes(
+    state: AppState,
+    course: CourseEntry,
+    manifest: CourseManifest,
+) -> list[QuizSpec]:
+    specs: list[QuizSpec] = []
+    for session in manifest.sessions:
+        if session.quiz:
+            title = _resolve_quiz_title(state, course, session.quiz, session.title)
+            specs.append(QuizSpec(quiz_id=session.id, title=title))
+    if manifest.assessments is not None and manifest.assessments.final_exam:
+        fallback = t(manifest.language, "quiz.final_exam_heading")
+        title = _resolve_quiz_title(state, course, manifest.assessments.final_exam, fallback)
+        specs.append(QuizSpec(quiz_id=FINAL_EXAM_QUIZ_ID, title=title))
+    return specs
+
+
+def _load_cohort_report_entries(
+    state: AppState,
+    course: CourseEntry,
+    manifest: CourseManifest,
+) -> list[CohortReportEntry]:
+    if manifest.assessments is None or manifest.assessments.reports is None:
+        return []
+    try:
+        course_root = state.sync_service.resolve_course_root(course)
+        safe_dir = resolve_safe_path(
+            course_root, manifest.assessments.reports.dir, must_exist=True
+        )
+        doc = parse_cohort_report(
+            safe_dir,
+            course_root,
+            render_labels=build_render_labels(manifest.language),
+        )
+    except (PathTraversalError, FileNotFoundError, MarkdownError, OSError):
+        return []
+    return [
+        CohortReportEntry(
+            report_id=report.id,
+            team_name=report.name,
+            members=report.members,
+            final_score=report.final_score,
+        )
+        for report in doc.reports
+    ]
+
+
+_CSV_DELIMITERS: dict[str, str] = {"comma": ",", "semicolon": ";"}
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_SAFE_FILENAME_RE = re.compile(r"[^a-zA-Z0-9_-]+")
+
+
+def _parse_delimiter_param(raw: str, *, lang: str) -> str:
+    delimiter = _CSV_DELIMITERS.get(raw)
+    if delimiter is None:
+        raise HTTPException(status_code=400, detail=t(lang, "errors.message_400"))
+    return delimiter
+
+
+def _csv_safe(value: Any) -> Any:
+    if isinstance(value, str) and value.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
+def _render_csv_response(
+    *,
+    header: list[str],
+    rows: list[list[Any]],
+    filename: str,
+    delimiter: str,
+    bom: bool,
+) -> Response:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter=delimiter, lineterminator="\r\n")
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow([_csv_safe(cell) for cell in row])
+    text = f"\ufeff{buffer.getvalue()}" if bom else buffer.getvalue()
+    return Response(
+        content=text.encode("utf-8"),
+        status_code=200,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
+def _compute_course_analytics(
+    state: AppState,
+    course: CourseEntry,
+    manifest: CourseManifest,
+    *,
+    policy: ScoreAggregationPolicy,
+) -> tuple[CourseAnalytics, bool]:
+    submissions = state.quiz_repo.list_submissions(course.slug)
+    configured_quizzes = _load_configured_quizzes(state, course, manifest)
+    cohort_entries = _load_cohort_report_entries(state, course, manifest)
+    analytics = build_course_analytics(
+        course.slug,
+        submissions,
+        configured_quizzes,
+        policy=policy,
+        cohort_reports=cohort_entries,
+    )
+    return analytics, bool(cohort_entries)
+
+
+def _build_analytics_payload(
+    analytics: CourseAnalytics,
+    *,
+    quiz_id_filter: str | None,
+) -> dict[str, Any]:
+    raw = analytics.to_dict()
+    quizzes = (
+        [q for q in raw["quizzes"] if q["quiz_id"] == quiz_id_filter]
+        if quiz_id_filter
+        else raw["quizzes"]
+    )
+    submissions = (
+        [s for s in raw["submissions"] if s["quiz_id"] == quiz_id_filter]
+        if quiz_id_filter
+        else raw["submissions"]
+    )
+    return {
+        "course_slug": analytics.course_slug,
+        "aggregation": analytics.policy,
+        "quiz_id_filter": quiz_id_filter,
+        "summary": {
+            "total_submissions": analytics.total_submissions,
+            "distinct_students": analytics.distinct_students,
+            "active_quiz_count": analytics.total_active_quizzes,
+            "archived_quiz_count": analytics.archived_quiz_count,
+        },
+        "quizzes": quizzes,
+        "gradebook": {
+            "quizzes": raw["gradebook_columns"],
+            "rows": raw["gradebook"],
+        },
+        "submissions": submissions,
+    }
+
+
+@router.get("/api/c/{slug}/admin/analytics", response_class=JSONResponse)
+async def course_admin_analytics(
+    request: Request,
+    slug: str,
+    aggregation: str = DEFAULT_AGGREGATION_POLICY,
+    quiz_id: str | None = None,
+) -> JSONResponse:
+    """Return structured per-quiz and Gradebook analytics under a Score Aggregation Policy."""
+    course = _require_course_manager_api(
+        request,
+        slug,
+        forbidden_if_other_course_session=True,
+    )
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, course.slug)
+    policy = _parse_aggregation_param(aggregation, lang=manifest.language)
+    quiz_id_filter = quiz_id.strip() if quiz_id and quiz_id.strip() else None
+    analytics, _ = _compute_course_analytics(state, course, manifest, policy=policy)
+    return JSONResponse(
+        status_code=200,
+        content=_build_analytics_payload(analytics, quiz_id_filter=quiz_id_filter),
+    )
+
+
+@router.get("/api/c/{slug}/admin/export/gradebook.csv")
+async def course_admin_export_gradebook_csv(
+    request: Request,
+    slug: str,
+    aggregation: str = DEFAULT_AGGREGATION_POLICY,
+    delimiter: str = "comma",
+    bom: bool = False,
+) -> Response:
+    """Export the Course Gradebook matrix as a spreadsheet-ready UTF-8 CSV download."""
+    course = _require_course_manager_api(
+        request,
+        slug,
+        forbidden_if_other_course_session=True,
+    )
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, course.slug)
+    policy = _parse_aggregation_param(aggregation, lang=manifest.language)
+    delim_char = _parse_delimiter_param(delimiter, lang=manifest.language)
+    analytics, has_cohort_reports = _compute_course_analytics(
+        state, course, manifest, policy=policy
+    )
+
+    header = ["student_name", "student_key"]
+    for col in analytics.gradebook_columns:
+        header.extend([f"{col.quiz_id}_score", f"{col.quiz_id}_pct"])
+    header.extend(["completed", "total_active", "avg_attempted_pct", "avg_all_pct"])
+    if has_cohort_reports:
+        header.append("cohort_report_score")
+
+    rows: list[list[Any]] = []
+    for row in analytics.gradebook_rows:
+        csv_row: list[Any] = [row.student_name, row.student_key]
+        for col in analytics.gradebook_columns:
+            cell = row.scores.get(col.quiz_id)
+            if cell is not None:
+                csv_row.extend([cell.score, cell.percentage])
+            else:
+                csv_row.extend(["", ""])
+        csv_row.extend(
+            [
+                row.completed,
+                row.total_active,
+                row.avg_attempted_pct if row.avg_attempted_pct is not None else "",
+                row.avg_all_pct,
+            ]
+        )
+        if has_cohort_reports:
+            csv_row.append(
+                row.cohort_report_score if row.cohort_report_score is not None else ""
+            )
+        rows.append(csv_row)
+
+    return _render_csv_response(
+        header=header,
+        rows=rows,
+        filename=f"{course.slug}-gradebook.csv",
+        delimiter=delim_char,
+        bom=bom,
+    )
+
+
+def _quiz_question_sort_key(key: str) -> tuple[int, int | str]:
+    return (0, int(key)) if key.isdigit() else (1, key)
+
+
+@router.get("/api/c/{slug}/admin/export/quiz.csv")
+async def course_admin_export_quiz_csv(
+    request: Request,
+    slug: str,
+    quiz_id: str = "",
+    aggregation: str | None = None,
+    delimiter: str = "comma",
+    bom: bool = False,
+) -> Response:
+    """Export detailed per-submission CSV for one quiz with one column pair per question."""
+    course = _require_course_manager_api(
+        request,
+        slug,
+        forbidden_if_other_course_session=True,
+    )
+    state = get_state(request)
+    manifest = load_cached_manifest(state, course)
+    lang = manifest.language if manifest is not None else state.config.platform.default_language
+
+    target_quiz_id = quiz_id.strip()
+    if not target_quiz_id:
+        raise HTTPException(status_code=400, detail=t(lang, "errors.message_400"))
+
+    delim_char = _parse_delimiter_param(delimiter, lang=lang)
+    policy: ScoreAggregationPolicy | None = None
+    if aggregation not in (None, ""):
+        policy = _parse_aggregation_param(aggregation, lang=lang)
+
+    records = state.quiz_repo.list_submissions(course.slug, quiz_id=target_quiz_id)
+    if policy is not None and records:
+        by_student: dict[str, list[QuizSubmissionRecord]] = {}
+        for rec in records:
+            by_student.setdefault(rec.student_key, []).append(rec)
+        retained = [
+            select_retained_submission(attempts, policy)
+            for attempts in by_student.values()
+        ]
+        records = sorted(
+            retained,
+            key=lambda r: (r.submitted_at, r.id),
+            reverse=True,
+        )
+
+    question_keys: set[str] = set()
+    for rec in records:
+        raw_correct = rec.answers_json.get("correct")
+        raw_selected = rec.answers_json.get("selected")
+        if isinstance(raw_correct, dict):
+            question_keys.update(str(k) for k in raw_correct)
+        if isinstance(raw_selected, dict):
+            question_keys.update(str(k) for k in raw_selected)
+    ordered_questions = sorted(question_keys, key=_quiz_question_sort_key)
+
+    header = [
+        "id",
+        "course_slug",
+        "quiz_id",
+        "student_name",
+        "student_key",
+        "is_single_attempt",
+        "score",
+        "total",
+        "percentage",
+        "ip_address",
+        "submitted_at",
+    ]
+    for q_key in ordered_questions:
+        header.extend([f"Q{q_key}_answer", f"Q{q_key}_correct"])
+
+    rows: list[list[Any]] = []
+    for rec in records:
+        selected_map = rec.answers_json.get("selected")
+        correct_map = rec.answers_json.get("correct")
+        selected = selected_map if isinstance(selected_map, dict) else {}
+        correct = correct_map if isinstance(correct_map, dict) else {}
+        csv_row: list[Any] = [
+            rec.id,
+            rec.course_slug,
+            rec.quiz_id,
+            rec.student_name,
+            rec.student_key,
+            "true" if rec.is_single_attempt else "false",
+            rec.score,
+            rec.total,
+            rec.percentage,
+            rec.ip_address or "",
+            rec.submitted_at.isoformat(),
+        ]
+        for q_key in ordered_questions:
+            raw_ans = selected.get(q_key)
+            ans_val = str(raw_ans).strip().upper() if raw_ans is not None else ""
+            if q_key in correct:
+                corr_val = "true" if bool(correct[q_key]) else "false"
+            else:
+                corr_val = ""
+            csv_row.extend([ans_val, corr_val])
+        rows.append(csv_row)
+
+    safe_quiz_slug = _SAFE_FILENAME_RE.sub("_", target_quiz_id).strip("_") or "quiz"
+    return _render_csv_response(
+        header=header,
+        rows=rows,
+        filename=f"{course.slug}-quiz-{safe_quiz_slug}.csv",
+        delimiter=delim_char,
+        bom=bom,
+    )
+
+
+@router.get("/api/c/{slug}/admin/export/analytics.json", response_class=JSONResponse)
+async def course_admin_export_analytics_json(
+    request: Request,
+    slug: str,
+    aggregation: str = DEFAULT_AGGREGATION_POLICY,
+    quiz_id: str | None = None,
+) -> JSONResponse:
+    """Export structured Course analytics and Gradebook data as a JSON attachment."""
+    course = _require_course_manager_api(
+        request,
+        slug,
+        forbidden_if_other_course_session=True,
+    )
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, course.slug)
+    policy = _parse_aggregation_param(aggregation, lang=manifest.language)
+    quiz_id_filter = quiz_id.strip() if quiz_id and quiz_id.strip() else None
+    analytics, _ = _compute_course_analytics(state, course, manifest, policy=policy)
+    return JSONResponse(
+        status_code=200,
+        content=_build_analytics_payload(analytics, quiz_id_filter=quiz_id_filter),
+        headers={
+            "Content-Disposition": f'attachment; filename="{course.slug}-analytics.json"',
+        },
+    )
+
+
+@router.delete("/api/c/{slug}/admin/submissions/{submission_id}", response_class=JSONResponse)
+async def course_admin_delete_submission(
+    request: Request,
+    slug: str,
+    submission_id: int,
+) -> JSONResponse:
+    """Delete a single Quiz Submission strictly scoped to ``slug``."""
+    course = _require_course_manager_api(
+        request,
+        slug,
+        forbidden_if_other_course_session=True,
+    )
+    state = get_state(request)
+    manifest = load_cached_manifest(state, course)
+    lang = manifest.language if manifest is not None else state.config.platform.default_language
+    deleted = state.quiz_repo.delete_submission(course.slug, submission_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.message_404"))
+    return JSONResponse(
+        status_code=200,
+        content={
+            "deleted": True,
+            "submission_id": submission_id,
+            "course_slug": course.slug,
         },
     )
