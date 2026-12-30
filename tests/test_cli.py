@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 
 import polymd.cli as cli_module
 from polymd.cli import app
-from polymd.config import load_course_manifest
+from polymd.config import contrast_ratio, load_course_manifest
 
 runner = CliRunner()
 
@@ -25,9 +25,15 @@ EXPECTED_SCAFFOLD_FILES = (
     ".github/workflows/build-slides.yml",
     "lessons/01_intro.md",
     "slides/session_01.md",
+    "slides/session_01.html",
     "labs/01_lab.md",
     "labs/starter_note.txt",
     "assessments/session_01_quiz.md",
+    "assessments/rubric.md",
+    "assessments/peer_review.md",
+    "assessments/final_exam.md",
+    "evaluations/2026/README.md",
+    "evaluations/2026/report_team_alpha.md",
     "solutions/01_solution.md",
     "docs/cheatsheet.md",
     "data/references/sample_item.md",
@@ -46,6 +52,28 @@ def test_init_scaffolds_complete_english_course(tmp_path: Path) -> None:
     manifest = load_course_manifest(target)
     assert manifest.language == "en"
     assert manifest.code == "COURSE-101"
+    assert manifest.theme.accent == "#1e3a8a"
+    assert manifest.theme.accent_dark == "#93c5fd"
+    assert manifest.theme.mode == "auto"
+    assert manifest.theme.font == "editorial"
+    assert contrast_ratio(manifest.theme.accent, "#ffffff") >= 4.5
+    assert contrast_ratio(manifest.theme.accent_dark, "#1c1b18") >= 4.5
+    assert manifest.layout.sessions_view == "timeline"
+    assert manifest.layout.show_toc is True
+    assert manifest.layout.show_durations is True
+    assert manifest.layout.content_width == "standard"
+    assert manifest.has_resources()
+    assert manifest.has_assessments()
+    assert manifest.assessments is not None
+    assert manifest.assessments.rubric == "assessments/rubric.md"
+    assert manifest.assessments.peer_review == "assessments/peer_review.md"
+    assert manifest.assessments.final_exam == "assessments/final_exam.md"
+    assert manifest.assessments.reports is not None
+    assert manifest.assessments.reports.dir == "evaluations/2026"
+
+    slides_html = (target / "slides" / "session_01.html").read_text(encoding="utf-8")
+    assert "http://" not in slides_html.lower()
+    assert "https://" not in slides_html.lower()
 
     for wf in (
         target / ".forgejo" / "workflows" / "build-slides.yml",
@@ -63,7 +91,18 @@ def test_init_supports_french_custom_title_and_code(tmp_path: Path) -> None:
 
     result = runner.invoke(
         app,
-        ["init", str(target), "--lang", "fr", "--title", custom_title, "--code", custom_code],
+        [
+            "init",
+            str(target),
+            "--template",
+            "full",
+            "--lang",
+            "fr",
+            "--title",
+            custom_title,
+            "--code",
+            custom_code,
+        ],
     )
 
     assert result.exit_code == 0, result.output
@@ -74,10 +113,20 @@ def test_init_supports_french_custom_title_and_code(tmp_path: Path) -> None:
     assert manifest.language == "fr"
     assert manifest.title == custom_title
     assert manifest.code == custom_code
+    assert manifest.theme.accent_dark is not None
+    assert contrast_ratio(manifest.theme.accent, "#ffffff") >= 4.5
+    assert contrast_ratio(manifest.theme.accent_dark, "#1c1b18") >= 4.5
+    assert manifest.has_resources()
+    assert manifest.has_assessments()
     assert custom_title in (target / "README.md").read_text(encoding="utf-8")
-    assert "Réponse exacte" in (target / "assessments" / "session_01_quiz.md").read_text(
-        encoding="utf-8"
-    )
+    quiz_text = (target / "assessments" / "session_01_quiz.md").read_text(encoding="utf-8")
+    assert "> **Answer: B**" in quiz_text
+    assert "> *Explanation:*" in quiz_text
+    final_exam_text = (target / "assessments" / "final_exam.md").read_text(encoding="utf-8")
+    assert "> **Answer:" in final_exam_text
+    slides_html = (target / "slides" / "session_01.html").read_text(encoding="utf-8")
+    assert "http://" not in slides_html.lower()
+    assert "https://" not in slides_html.lower()
 
 
 def test_init_refuses_non_empty_directory_without_force(tmp_path: Path) -> None:
@@ -113,6 +162,17 @@ def test_init_rejects_unsupported_language(tmp_path: Path) -> None:
     assert not target.exists()
 
 
+def test_init_rejects_unknown_template(tmp_path: Path) -> None:
+    target = tmp_path / "bad-template"
+
+    result = runner.invoke(app, ["init", str(target), "--template", "minimal"])
+
+    assert result.exit_code == 1
+    assert "minimal" in result.output
+    assert "full" in result.output
+    assert not target.exists()
+
+
 def test_init_rejects_existing_file_as_target(tmp_path: Path) -> None:
     target = tmp_path / "a-file"
     target.write_text("not a directory", encoding="utf-8")
@@ -128,10 +188,10 @@ def test_scaffolded_course_passes_validate(tmp_path: Path, lang: str) -> None:
     init_result = runner.invoke(app, ["init", str(target), "--lang", lang])
     assert init_result.exit_code == 0, init_result.output
 
-    val_result = runner.invoke(app, ["validate", str(target)])
+    val_result = runner.invoke(app, ["validate", "--strict", str(target)])
 
     assert val_result.exit_code == 0, val_result.output
-    assert "warning" in val_result.output.lower()
+    assert "0 error(s), 0 warning(s)" in val_result.output
 
 
 def _write(path: Path, content: str) -> None:
@@ -424,19 +484,39 @@ def test_wheel_packages_all_scaffold_template_assets(tmp_path: Path) -> None:
     with zipfile.ZipFile(wheels[0]) as zf:
         names = set(zf.namelist())
 
+    scaffold_content_files = (
+        "course.yaml",
+        "README.md",
+        "lessons/01_intro.md",
+        "slides/session_01.md",
+        "slides/session_01.html",
+        "labs/01_lab.md",
+        "labs/starter_note.txt",
+        "assessments/session_01_quiz.md",
+        "assessments/rubric.md",
+        "assessments/peer_review.md",
+        "assessments/final_exam.md",
+        "evaluations/2026/README.md",
+        "evaluations/2026/report_team_alpha.md",
+        "solutions/01_solution.md",
+        "docs/cheatsheet.md",
+        "data/references/sample_item.md",
+    )
     required = {
         "polymd/templates_scaffold/gitignore.tmpl",
         "polymd/templates_scaffold/workflows/forgejo-build-slides.yml",
         "polymd/templates_scaffold/workflows/github-build-slides.yml",
-        "polymd/templates_scaffold/en/course.yaml",
-        "polymd/templates_scaffold/en/README.md",
-        "polymd/templates_scaffold/en/assessments/session_01_quiz.md",
-        "polymd/templates_scaffold/fr/course.yaml",
-        "polymd/templates_scaffold/fr/README.md",
-        "polymd/templates_scaffold/fr/assessments/session_01_quiz.md",
+        *(f"polymd/templates_scaffold/full/en/{rel}" for rel in scaffold_content_files),
+        *(f"polymd/templates_scaffold/full/fr/{rel}" for rel in scaffold_content_files),
     }
     missing = required - names
     assert not missing, f"Missing scaffold assets in wheel: {sorted(missing)}"
+    legacy = {
+        name
+        for name in names
+        if name.startswith(("polymd/templates_scaffold/en/", "polymd/templates_scaffold/fr/"))
+    }
+    assert not legacy, f"Unexpected legacy scaffold assets in wheel: {sorted(legacy)}"
 
 
 # ---------------------------------------------------------------------------

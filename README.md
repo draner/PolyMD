@@ -26,13 +26,13 @@ PolyMD turns standalone Git repositories of Markdown files into a polished, acce
 ## CLI Usage
 
 ```bash
-# Scaffold a new bilingual course repository (with Forgejo & GitHub Marp CI workflows)
-polymd init my-course --lang en --title "Intro to Python" --code "CS-101"
+# Scaffold a new bilingual course repository (full Starter Template, Forgejo & GitHub Marp CI workflows)
+polymd init my-course --template full --lang en --title "Intro to Python" --code "CS-101"
 polymd init mon-cours --lang fr --force
 
 # Validate a course directory or polymd.yaml Platform Config offline
-polymd validate my-course                  # Exits 0 on warnings (e.g. uncompiled slides), 1 on errors
-polymd validate --strict my-course         # Exits 1 on errors OR warnings
+polymd validate my-course                  # Exits 0 on warnings, 1 on errors
+polymd validate --strict my-course         # Exits 1 on errors OR warnings (freshly initialized courses pass with 0/0)
 polymd validate --format json my-course    # Machine-readable JSON summary & diagnostics on stdout
 polymd validate polymd.yaml                # Auto-detects .yaml/.yml Platform Config (or pass --platform/--course)
 
@@ -46,12 +46,13 @@ polymd serve --course my-course --host 127.0.0.1 --port 8080 --reload
 ```
 
 `polymd init` options:
-- `--lang en|fr` (default: `en`) — Language for the scaffolded manifest, sample documents, and quiz markers.
+- `--template full` (default: `full`) — Packaged **Starter Template** name (unknown names exit `1`).
+- `--lang en|fr` (default: `en`) — Language for the scaffolded manifest and sample document content (quiz answer blockquotes use canonical English `> **Answer: X**` / `> *Explanation:*` markers in both languages per [ADR-0009](docs/adr/0009-decoupled-ui-locales-and-fixed-markdown-syntax.md)).
 - `--title <text>` — Custom course title written to `course.yaml` and `README.md`.
 - `--code <text>` — Short course code badge (default: `COURSE-101`).
 - `--force` — Allow scaffolding into an existing non-empty directory.
 
-Generated files include `course.yaml`, `README.md`, `.gitignore`, `.forgejo/workflows/build-slides.yml`, `.github/workflows/build-slides.yml`, and sample `lesson`, Marp `slides`, `lab` (+ attachment), `quiz`, `solution`, resource `page`, and `collection` item files. Templates are stored under non-dot names inside `src/polymd/templates_scaffold/` so wheel distributions always include them.
+Generated files cover all 8 standardized Document Types out of the box and pass `polymd validate --strict` with `0 error(s), 0 warning(s)`: `course.yaml` (including declarative `v0.2.0` `theme:` with WCAG AA colors and `layout:` blocks), `README.md`, `.gitignore`, `.forgejo/workflows/build-slides.yml`, `.github/workflows/build-slides.yml`, `lessons/01_intro.md`, `slides/session_01.md` + minimal precompiled offline `slides/session_01.html`, `labs/01_lab.md` + `labs/starter_note.txt`, `assessments/session_01_quiz.md`, `solutions/01_solution.md`, `docs/cheatsheet.md`, `data/references/sample_item.md`, `assessments/rubric.md`, `assessments/peer_review.md`, `assessments/final_exam.md` (`single_attempt`, `max_score`, `bonus_from`), and `evaluations/2026/` (`README.md` + `report_team_alpha.md`). Templates live under `src/polymd/templates_scaffold/<template>/<lang>/` with non-dot filenames for `.gitignore` and CI workflows so wheel distributions always include every asset.
 
 `polymd validate <target>` options:
 - `--strict` — Treat warnings as errors (exit code `1`).
