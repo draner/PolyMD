@@ -93,7 +93,8 @@ src/polymd/
 - **Path traversal prevention**: All file downloads and slide assets are resolved relative to the course root and rejected if they escape it.
 - **Rate limiting & lockout**: Proxy-aware client IP extraction (`X-Forwarded-For` / `X-Real-IP`), login brute-force lockout, and sliding-window rate limits for login, quiz submission, and webhook calls.
 - **Server-side grading**: Quiz answers and scores are never trusted from the client; grading runs exclusively against parsed Markdown quiz definitions on the server.
-- **Webhook verification**: Supports Forgejo/GitHub HMAC-SHA256 signatures (`X-Hub-Signature-256` / `X-Forgejo-Signature`) as well as constant-time Bearer token comparison against the course's `webhook_secret_env`.
+- **Webhook verification**: `polymd.sync.verify_webhook_signature()` validates Forgejo/GitHub HMAC-SHA256 signatures (`X-Hub-Signature-256` with required `sha256=` prefix, `X-Forgejo-Signature` with optional `sha256=` prefix) as well as constant-time `Authorization: Bearer <secret>` comparison against the course's `webhook_secret_env`, rejecting unset or empty secrets immediately.
+- **Git sync resilience & credential isolation**: `polymd.sync.CourseSyncService` executes Git with `shell=False`, `GIT_TERMINAL_PROMPT=0`, configurable `sync_timeout_seconds`, and per-`course_slug` locks. HTTPS tokens from `token_env` are passed via ephemeral `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` HTTP `extraheader` entries (never in URLs, `argv`, or `.git/config`), SSH keys use `GIT_SSH_COMMAND` with `IdentitiesOnly=yes`, `BatchMode=yes`, and `StrictHostKeyChecking=accept-new`, and `redact_secrets()` strips both raw and base64-encoded secrets from logs, errors, and persisted `last_error` fields. Failed initial clones clean up partial directories; failed subsequent pulls preserve the last good checkout and prior `commit_sha`.
 
 ---
 
