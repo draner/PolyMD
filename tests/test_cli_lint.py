@@ -368,6 +368,8 @@ def test_validate_wcag_contrast_warns_and_fails_strict_on_low_contrast(
     assert "low_contrast_accent" in by_code
     assert "low_contrast_accent_dark" in by_code
     assert "1.53:1" in by_code["low_contrast_accent"]["message"]
+    assert "white button ink" not in by_code["low_contrast_accent"]["message"].lower()
+    assert "automatically" in by_code["low_contrast_accent"]["hint"].lower()
     assert by_code["low_contrast_accent"]["hint"]
     assert "1.66:1" in by_code["low_contrast_accent_dark"]["message"]
     assert by_code["low_contrast_accent_dark"]["hint"]

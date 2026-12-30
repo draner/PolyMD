@@ -27,6 +27,7 @@ from polymd.db import (
     QuizSubmissionRecord,
     ScoreAggregationPolicy,
     build_course_analytics,
+    question_sort_key,
     select_retained_submission,
     validate_aggregation_policy,
 )
@@ -320,6 +321,11 @@ def _build_admin_js_labels(lang: str) -> dict[str, str]:
         "quiz_unanswered_label": t(lang, "admin.quiz_unanswered_label"),
         "quiz_no_attempts": t(lang, "admin.quiz_no_attempts"),
         "question_label": t(lang, "quiz.question_label"),
+        "student_column": t(lang, "admin.student_column"),
+        "gb_completed_col": t(lang, "admin.gb_completed_col"),
+        "gb_avg_attempted_col": t(lang, "admin.gb_avg_attempted_col"),
+        "gb_avg_all_col": t(lang, "admin.gb_avg_all_col"),
+        "gb_cohort_col": t(lang, "admin.gb_cohort_col"),
         "gb_cohort_note": t(lang, "admin.gb_cohort_note"),
         "gb_no_students": t(lang, "admin.gb_no_students"),
         "archived_short": t(lang, "admin.archived_short"),
@@ -875,10 +881,6 @@ async def course_admin_export_gradebook_csv(
     )
 
 
-def _quiz_question_sort_key(key: str) -> tuple[int, int | str]:
-    return (0, int(key)) if key.isdigit() else (1, key)
-
-
 @router.get("/api/c/{slug}/admin/export/quiz.csv")
 async def course_admin_export_quiz_csv(
     request: Request,
@@ -930,7 +932,7 @@ async def course_admin_export_quiz_csv(
             question_keys.update(str(k) for k in raw_correct)
         if isinstance(raw_selected, dict):
             question_keys.update(str(k) for k in raw_selected)
-    ordered_questions = sorted(question_keys, key=_quiz_question_sort_key)
+    ordered_questions = sorted(question_keys, key=question_sort_key)
 
     header = [
         "id",

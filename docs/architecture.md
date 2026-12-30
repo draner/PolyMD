@@ -1,6 +1,6 @@
 # PolyMD Architecture
 
-This document describes the architecture for PolyMD `v0.1.0`. Key design choices are captured in [`docs/adr/`](adr/).
+This document describes the architecture for PolyMD `v0.2.0`. Key design choices are captured in [`docs/adr/`](adr/).
 
 ---
 

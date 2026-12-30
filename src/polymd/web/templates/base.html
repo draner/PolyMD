@@ -21,7 +21,7 @@
       <div class="studio-top-left">
         <a href="/" class="studio-brand">
           {% if theme.logo_url %}
-          <img src="{{ theme.logo_url }}" alt="{{ platform.title }}" class="studio-logo">
+          <img src="{{ theme.logo_url }}" alt="{{ course_title if theme.scope.startswith('course:') and course_title else platform.title }}" class="studio-logo">
           {% else %}
           <span class="polymd-brand-mark studio-brand-mark" aria-hidden="true">Σ</span>
           {% endif %}

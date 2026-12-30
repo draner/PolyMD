@@ -272,6 +272,7 @@
         data-item-summary="{{ item.summary }}"
         data-item-download-url="{{ item.download_url }}"
         data-item-tags="{{ item.tags | join(',') }}"
+        data-item-metadata='{{ item.metadata | tojson }}'
       >
         {{ item.html | safe }}
       </template>

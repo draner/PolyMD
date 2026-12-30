@@ -315,21 +315,24 @@
         gbLink.setAttribute("href", gbCsvBase + "?" + gbParams.toString());
       }
 
-      var quizParams = new URLSearchParams({
-        quiz_id: state.selectedQuizId || "",
-        aggregation: state.aggregation,
-      });
-      if (state.excelFr) {
-        quizParams.set("delimiter", "semicolon");
-        quizParams.set("bom", "true");
-      }
       var quizLink = root.querySelector("[data-export-quiz]");
       if (quizLink && quizCsvBase) {
-        quizLink.setAttribute("href", quizCsvBase + "?" + quizParams.toString());
         if (state.selectedQuizId) {
+          var quizParams = new URLSearchParams({
+            quiz_id: state.selectedQuizId,
+            aggregation: state.aggregation,
+          });
+          if (state.excelFr) {
+            quizParams.set("delimiter", "semicolon");
+            quizParams.set("bom", "true");
+          }
+          quizLink.setAttribute("href", quizCsvBase + "?" + quizParams.toString());
           quizLink.removeAttribute("aria-disabled");
+          quizLink.removeAttribute("tabindex");
         } else {
+          quizLink.removeAttribute("href");
           quizLink.setAttribute("aria-disabled", "true");
+          quizLink.setAttribute("tabindex", "-1");
         }
       }
 
@@ -613,6 +616,8 @@
       if (!selectedQuiz && quizzes.length) {
         selectedQuiz = quizzes[0];
         state.selectedQuizId = selectedQuiz.quiz_id;
+      } else if (!selectedQuiz) {
+        state.selectedQuizId = "";
       }
 
       // Render quiz picker table
@@ -652,7 +657,48 @@
       }
       renderDrilldown(selectedQuiz || null);
 
-      // Render gradebook body (head columns stay consistent per course manifest + archived)
+      // Render gradebook head & body together so archived quiz removal stays aligned.
+      var gbHead = root.querySelector("[data-gb-table-head]");
+      if (gbHead) {
+        gbHead.textContent = "";
+        var headTr = el("tr");
+        var studentTh = el("th", "", labels.student_column || "Student");
+        studentTh.setAttribute("scope", "col");
+        headTr.appendChild(studentTh);
+
+        gbCols.forEach(function (col) {
+          var qTh = el("th", "polymd-cell-center");
+          qTh.setAttribute("scope", "col");
+          qTh.appendChild(document.createTextNode(col.quiz_id));
+          if (col.archived) {
+            qTh.appendChild(document.createTextNode(" "));
+            qTh.appendChild(
+              el("span", "badge badge-amber", labels.archived_short || "arch.")
+            );
+          }
+          headTr.appendChild(qTh);
+        });
+
+        var compTh = el("th", "polymd-cell-center", labels.gb_completed_col || "Completed");
+        compTh.setAttribute("scope", "col");
+        headTr.appendChild(compTh);
+
+        var avgAttTh = el("th", "admin-cell-num", labels.gb_avg_attempted_col || "Avg (att.)");
+        avgAttTh.setAttribute("scope", "col");
+        headTr.appendChild(avgAttTh);
+
+        var avgAllTh = el("th", "admin-cell-num", labels.gb_avg_all_col || "Avg (all)");
+        avgAllTh.setAttribute("scope", "col");
+        headTr.appendChild(avgAllTh);
+
+        if (state.hasCohort) {
+          var cohortTh = el("th", "admin-cell-num", labels.gb_cohort_col || "Report");
+          cohortTh.setAttribute("scope", "col");
+          headTr.appendChild(cohortTh);
+        }
+        gbHead.appendChild(headTr);
+      }
+
       var gbBody = root.querySelector("[data-gb-table-body]");
       if (gbBody) {
         gbBody.textContent = "";

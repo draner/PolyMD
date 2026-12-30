@@ -563,3 +563,94 @@ def test_static_css_and_js_contain_studio_tokens_and_zero_external_urls() -> Non
     assert "polymd-theme" in init_js
     assert "polymd-theme" in js
     assert "data-theme-toggle" in js
+
+
+def test_legacy_css_primitives_use_theme_variables_and_icon_sizes_exist() -> None:
+    import re
+
+    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+
+    # Missing Tailwind icon utility classes must be defined in polymd.css.
+    assert re.search(r"\.w-3\s*\{[^}]*width:\s*0\.75rem", css)
+    assert re.search(r"\.w-3\\\.5\s*\{[^}]*width:\s*0\.875rem", css)
+    assert re.search(r"\.h-3\\\.5\s*\{[^}]*height:\s*0\.875rem", css)
+
+    # No internal Forgejo ticket labels in public CSS section comments.
+    assert "Ticket #" not in css
+
+    # Extract every rule block for a selector and ensure no dark-mode-breaking hardcoded light colors.
+    def blocks_for(selector: str) -> str:
+        pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
+        return "\n".join(re.findall(pattern, css))
+
+    input_rules = blocks_for(".polymd-input")
+    assert "background-color: var(--bg-card)" in input_rules
+    assert "#ffffff" not in input_rules.lower()
+
+    btn_sec_rules = blocks_for(".polymd-btn-secondary")
+    assert "background-color: var(--bg-card)" in btn_sec_rules
+    assert "#ffffff" not in btn_sec_rules.lower()
+
+    btn_pri_rules = blocks_for(".polymd-btn-primary")
+    assert "#ffffff" not in btn_pri_rules.lower()
+    assert "var(--polymd-accent-active)" in btn_pri_rules
+    assert "var(--polymd-accent-ink-active)" in btn_pri_rules
+
+    breadcrumb_rules = blocks_for(".polymd-breadcrumb-bar")
+    assert "background-color: var(--bg-card)" in breadcrumb_rules
+    assert "#ffffff" not in breadcrumb_rules.lower()
+
+    table_head_rules = blocks_for(".polymd-table thead th") + "\n" + blocks_for(".polymd-table th")
+    assert "var(--bg-page)" in table_head_rules
+    assert "#f8fafc" not in table_head_rules.lower()
+
+    # Studio-harmonized surfaces used by login.html and admin_platform.html.
+    card_rules = blocks_for(".polymd-card")
+    assert "var(--border)" in card_rules
+    assert "#e2e8f0" not in card_rules.lower()
+
+    alert_caution = blocks_for(".polymd-alert-caution")
+    assert "#fef2f2" not in alert_caution.lower()
+    assert "var(--crimson-bg-soft)" in alert_caution
+
+    badge_muted = blocks_for(".polymd-badge-muted")
+    assert "#f1f5f9" not in badge_muted.lower()
+    assert "var(--bg-paper-2)" in badge_muted
+
+
+def test_course_logo_uses_course_title_as_alt_text(tmp_path: Path) -> None:
+    course_dir = _write_minimal_course(
+        tmp_path / "logo-course",
+        """theme:
+  accent: "#1e3a8a"
+  logo: "assets/course-logo.svg"
+""",
+    )
+    (course_dir / "assets").mkdir(parents=True)
+    (course_dir / "assets" / "course-logo.svg").write_text("<svg/>", encoding="utf-8")
+
+    config_file = _write_yaml(
+        tmp_path / "polymd.yaml",
+        f"""platform:
+  title: "Platform Portal"
+  default_language: "en"
+  data_dir: "{(tmp_path / 'data').as_posix()}"
+courses:
+  - slug: "logo-course"
+    source:
+      type: "local"
+      path: "{course_dir.as_posix()}"
+    access:
+      mode: "public"
+""",
+    )
+    app = create_app(
+        load_platform_config(config_file),
+        _test_settings(),
+        run_startup_sync=False,
+    )
+    with TestClient(app) as client:
+        html = client.get("/c/logo-course").text
+        assert 'src="/c/logo-course/theme/logo" alt="Applied Systems"' in html
+        assert 'src="/c/logo-course/theme/logo" alt="Platform Portal"' not in html
+
