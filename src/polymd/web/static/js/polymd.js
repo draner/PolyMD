@@ -28,6 +28,33 @@
   }
 
   var THEME_STORAGE_KEY = "polymd-theme";
+  var mermaidReady = false;
+  var lastMermaidTheme = null;
+
+  function renderMermaidDiagrams() {
+    var diagrams = Array.from(document.querySelectorAll(".mermaid"));
+    if (!diagrams.length || !window.mermaid) {
+      return;
+    }
+    var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    var nextMermaidTheme = isDark ? "dark" : "neutral";
+    diagrams.forEach(function (el) {
+      if (!el.hasAttribute("data-mermaid-source")) {
+        el.setAttribute("data-mermaid-source", el.textContent || "");
+      } else {
+        el.removeAttribute("data-processed");
+        el.textContent = el.getAttribute("data-mermaid-source") || "";
+      }
+    });
+    window.mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: nextMermaidTheme,
+    });
+    lastMermaidTheme = nextMermaidTheme;
+    mermaidReady = true;
+    window.mermaid.run({ nodes: diagrams });
+  }
 
   function applyTheme(nextTheme) {
     var root = document.documentElement;
@@ -50,6 +77,10 @@
       }
     });
     initIcons();
+    var targetMermaidTheme = isDark ? "dark" : "neutral";
+    if (mermaidReady && lastMermaidTheme !== targetMermaidTheme) {
+      renderMermaidDiagrams();
+    }
   }
 
   function initThemeToggle() {
@@ -91,17 +122,7 @@
   }
 
   function initMermaid() {
-    const diagrams = document.querySelectorAll(".mermaid");
-    if (!diagrams.length || !window.mermaid) {
-      return;
-    }
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    window.mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-      theme: isDark ? "dark" : "neutral",
-    });
-    window.mermaid.run({ nodes: diagrams });
+    renderMermaidDiagrams();
   }
 
   function initCopyButtons() {
@@ -175,6 +196,11 @@
   }
 
   function initReadingProgressAndToc() {
+    const progressApi = window.PolyMDReadingProgress;
+    if (!progressApi) {
+      return;
+    }
+
     const bar = document.getElementById("polymd-reading-progress-fill");
     const progressEl = bar ? bar.closest('[role="progressbar"]') : null;
     const progressTextEls = Array.from(document.querySelectorAll("[data-reading-progress-text]"));
@@ -182,12 +208,42 @@
     const article = document.querySelector("[data-reading-article]");
     const tocLinks = Array.from(document.querySelectorAll("[data-toc-link]"));
 
-    if ((bar || progressBarEls.length || progressTextEls.length) && article) {
-      const updateProgress = function () {
+    const hasProgressTargets =
+      Boolean(article) && Boolean(bar || progressBarEls.length || progressTextEls.length);
+    const tocEntries = [];
+    tocLinks.forEach(function (link) {
+      const id = link.getAttribute("data-toc-link");
+      const heading = id ? document.getElementById(id) : null;
+      if (id && heading) {
+        tocEntries.push({ id: id, heading: heading, link: link });
+      }
+    });
+
+    if (!hasProgressTargets && !tocEntries.length) {
+      return;
+    }
+
+    const BOTTOM_TOLERANCE_PX = 2;
+    const TOC_REFERENCE_OFFSET_PX = 120;
+
+    const update = function () {
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+      const documentHeight = Math.max(
+        document.documentElement.scrollHeight || 0,
+        document.body ? document.body.scrollHeight || 0 : 0
+      );
+
+      if (hasProgressTargets) {
         const rect = article.getBoundingClientRect();
-        const total = Math.max(1, article.offsetHeight - window.innerHeight * 0.5);
-        const scrolled = Math.min(total, Math.max(0, -rect.top));
-        const pct = Math.round((scrolled / total) * 100);
+        const pct = progressApi.calculateReadingProgress({
+          articleTop: rect.top + scrollY,
+          articleHeight: rect.height || article.offsetHeight || 0,
+          scrollY: scrollY,
+          viewportHeight: viewportHeight,
+          documentHeight: documentHeight,
+          tolerancePx: BOTTOM_TOLERANCE_PX,
+        });
         if (bar) {
           bar.style.width = pct + "%";
         }
@@ -200,46 +256,37 @@
         progressTextEls.forEach(function (el) {
           el.textContent = pct + "%";
         });
-      };
-      window.addEventListener("scroll", updateProgress, { passive: true });
-      updateProgress();
-    }
+      }
 
-    if (tocLinks.length && "IntersectionObserver" in window) {
-      const linkById = new Map();
-      const headings = [];
-      tocLinks.forEach(function (link) {
-        const id = link.getAttribute("data-toc-link");
-        const heading = id ? document.getElementById(id) : null;
-        if (id && heading) {
-          linkById.set(id, link);
-          headings.push(heading);
-        }
-      });
+      if (tocEntries.length) {
+        const maxScroll = Math.max(0, documentHeight - viewportHeight);
+        const atBottom = maxScroll <= BOTTOM_TOLERANCE_PX || scrollY >= maxScroll - BOTTOM_TOLERANCE_PX;
+        const positions = tocEntries.map(function (entry) {
+          return {
+            id: entry.id,
+            top: entry.heading.getBoundingClientRect().top + scrollY,
+          };
+        });
+        const activeId = progressApi.selectActiveTocHeading(positions, {
+          referenceY: scrollY + TOC_REFERENCE_OFFSET_PX,
+          atBottom: atBottom,
+        });
+        tocLinks.forEach(function (link) {
+          const isActive = Boolean(activeId && link.getAttribute("data-toc-link") === activeId);
+          link.classList.toggle("polymd-toc-active", isActive);
+          link.classList.toggle("is-active", isActive);
+          if (isActive) {
+            link.setAttribute("aria-current", "true");
+          } else {
+            link.removeAttribute("aria-current");
+          }
+        });
+      }
+    };
 
-      const observer = new IntersectionObserver(
-        function (entries) {
-          entries.forEach(function (entry) {
-            if (!entry.isIntersecting) {
-              return;
-            }
-            tocLinks.forEach(function (l) {
-              l.classList.remove("polymd-toc-active", "is-active");
-              l.removeAttribute("aria-current");
-            });
-            const active = linkById.get(entry.target.id);
-            if (active) {
-              active.classList.add("polymd-toc-active", "is-active");
-              active.setAttribute("aria-current", "true");
-            }
-          });
-        },
-        { rootMargin: "-80px 0px -70% 0px", threshold: 0 }
-      );
-      headings.forEach(function (h) {
-        observer.observe(h);
-      });
-    }
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
+    update();
   }
 
   function formatLabel(template, params) {

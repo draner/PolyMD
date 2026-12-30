@@ -38,14 +38,26 @@ FORBIDDEN_CDNS = (
 )
 
 
+_LICENSE_COMMENT_RE = re.compile(
+    r"/\*!!\s*License:\s*https://unpkg\.com/@marp-team/marp-cli@[^*\s]+/lib/bespoke\.js\.LICENSE\.txt\s*\*/"
+)
+
+
 def _assert_no_external_cdns(html: str, *, route: str) -> None:
+    sanitized = _LICENSE_COMMENT_RE.sub("", html)
     for cdn in FORBIDDEN_CDNS:
-        assert cdn not in html, f"Forbidden CDN '{cdn}' found on {route}"
-    assert not re.search(r'<script[^>]+src=["\']https?://', html, re.IGNORECASE), (
+        assert cdn not in sanitized, f"Forbidden CDN '{cdn}' found on {route}"
+    assert not re.search(r'<script[^>]+src=["\']https?://', sanitized, re.IGNORECASE), (
         f"External script URL found on {route}"
     )
-    assert not re.search(r'<link[^>]+href=["\']https?://', html, re.IGNORECASE), (
+    assert not re.search(r'<link[^>]+href=["\']https?://', sanitized, re.IGNORECASE), (
         f"External stylesheet/link URL found on {route}"
+    )
+    assert not re.search(r'<img[^>]+src=["\']https?://', sanitized, re.IGNORECASE), (
+        f"External image URL found on {route}"
+    )
+    assert not re.search(r'url\(["\']?https?://', sanitized, re.IGNORECASE), (
+        f"External CSS url() found on {route}"
     )
 
 
@@ -144,9 +156,7 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         "/c/demo-course/session/s2?tab=lesson",
         "/c/demo-course/session/s2?tab=slides",
         "/c/demo-course/session/s2?tab=solution",
-        "/c/demo-course/slides/s1",
         "/c/demo-course/slides/s1/raw",
-        "/c/demo-course/slides/s2",
         "/c/demo-course/slides/s2/raw",
         "/c/demo-course/resources",
         "/c/demo-course/assessments",
@@ -155,6 +165,29 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
     with TestClient(app_instance) as client:
         health = client.get("/healthz")
         assert health.status_code == 200
+
+        # Anonymous visitors cannot open the teacher-only Slide Presenter stage or presenter window.
+        for presenter_route in (
+            "/c/demo-course/slides/s1",
+            "/c/demo-course/slides/s2",
+            "/c/demo-course/slides/s1/presenter",
+            "/c/demo-course/slides/s2/presenter",
+        ):
+            blocked = client.get(presenter_route)
+            assert blocked.status_code == 403
+            _assert_no_external_cdns(blocked.text, route=presenter_route)
+
+        # Super-admin can open the Dual-screen Presenter Window with zero external CDNs.
+        admin_login = client.post("/login", data={"password": "demo-admin-key"}, follow_redirects=False)
+        assert admin_login.status_code == 303
+        for presenter_route in (
+            "/c/demo-course/slides/s1/presenter",
+            "/c/demo-course/slides/s2/presenter",
+        ):
+            allowed = client.get(presenter_route)
+            assert allowed.status_code == 200, f"Route {presenter_route} returned {allowed.status_code}"
+            _assert_no_external_cdns(allowed.text, route=presenter_route)
+        client.cookies.clear()
 
         for route in html_routes:
             resp = client.get(route)
@@ -165,14 +198,30 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         assert asset_resp.status_code == 200
         assert "POLY-101" in asset_resp.text
 
-        # Raw slide HTML injects <base> so relative slide assets resolve inside the iframe.
-        raw_s1 = client.get("/c/demo-course/slides/s1/raw")
-        assert raw_s1.status_code == 200
-        base_href = "/c/demo-course/slides/s1/assets/"
-        assert f'<base href="{base_href}">' in raw_s1.text
+        # Anonymous visitors on /raw never receive private Marp speaker-note divs
+        # and cannot open Marp's native ?view=presenter popup.
+        for sid in ("s1", "s2"):
+            raw_resp = client.get(f"/c/demo-course/slides/{sid}/raw")
+            assert raw_resp.status_code == 200
+            _assert_no_external_cdns(raw_resp.text, route=f"/c/demo-course/slides/{sid}/raw")
+            assert not re.search(r'<div[^>]*class="[^"]*\bbespoke-marp-note\b', raw_resp.text)
+            assert len(re.findall(r"<section\b", raw_resp.text)) >= 5
+            base_href = f"/c/demo-course/slides/{sid}/assets/"
+            assert f'<base href="{base_href}">' in raw_resp.text
+            assert client.get(f"/c/demo-course/slides/{sid}/raw?view=presenter").status_code == 403
+
+        # Managers (super-admin) still receive .bespoke-marp-note speaker-note divs on /raw.
+        admin_login = client.post("/login", data={"password": "demo-admin-key"}, follow_redirects=False)
+        assert admin_login.status_code == 303
+        for sid in ("s1", "s2"):
+            mgr_raw = client.get(f"/c/demo-course/slides/{sid}/raw")
+            assert mgr_raw.status_code == 200
+            assert re.search(r'<div[^>]*class="[^"]*\bbespoke-marp-note\b', mgr_raw.text)
+        client.cookies.clear()
+
         from urllib.parse import urljoin
 
-        resolved_badge = urljoin(base_href, "images/badge.svg")
+        resolved_badge = urljoin("/c/demo-course/slides/s1/assets/", "images/badge.svg")
         assert client.get(resolved_badge).status_code == 200
 
         # Rendered Markdown HTML views rewrite local relative images to /c/{slug}/assets/...
@@ -229,7 +278,9 @@ def test_demo_course_downloads_collection_search_and_quiz_grading(tmp_path: Path
             pdf_resp = client.get(f"/c/demo-course/download/session/{sid}/slides.pdf")
             assert pdf_resp.status_code == 200
             assert pdf_resp.headers["content-type"].startswith("application/pdf")
-            assert pdf_resp.content.startswith(b"%PDF-1.4")
+            assert pdf_resp.content.startswith(b"%PDF-")
+            assert b"%%EOF" in pdf_resp.content
+            assert len(pdf_resp.content) > 5000
 
         # Lab direct file and ZIP archive downloads.
         json_resp = client.get(

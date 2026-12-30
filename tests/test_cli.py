@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import zipfile
 from pathlib import Path
@@ -40,6 +41,34 @@ EXPECTED_SCAFFOLD_FILES = (
 )
 
 
+FORBIDDEN_CDNS = (
+    "cdn.tailwindcss.com",
+    "cdn.jsdelivr.net",
+    "unpkg.com",
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+    "cdnjs.cloudflare.com",
+)
+
+
+_LICENSE_COMMENT_RE = re.compile(
+    r"/\*!!\s*License:\s*https://unpkg\.com/@marp-team/marp-cli@[^*\s]+/lib/bespoke\.js\.LICENSE\.txt\s*\*/"
+)
+
+
+def _assert_real_offline_marp_html(html: str, *, min_slides: int = 5) -> None:
+    sanitized = _LICENSE_COMMENT_RE.sub("", html)
+    for cdn in FORBIDDEN_CDNS:
+        assert cdn not in sanitized, f"Forbidden CDN '{cdn}' found in compiled slide HTML"
+    assert not re.search(r'<script[^>]+src=["\']https?://', sanitized, re.IGNORECASE)
+    assert not re.search(r'<link[^>]+href=["\']https?://', sanitized, re.IGNORECASE)
+    assert not re.search(r'<img[^>]+src=["\']https?://', sanitized, re.IGNORECASE)
+    assert not re.search(r'url\(["\']?https?://', sanitized, re.IGNORECASE)
+    assert "bespoke-marp-note" in html, "Expected Marp Bespoke speaker notes markup"
+    assert len(re.findall(r"<section\b", html)) >= min_slides
+    assert "minimal offline precompiled placeholder" not in html.lower()
+
+
 def test_init_scaffolds_complete_english_course(tmp_path: Path) -> None:
     target = tmp_path / "my-course"
 
@@ -72,8 +101,7 @@ def test_init_scaffolds_complete_english_course(tmp_path: Path) -> None:
     assert manifest.assessments.reports.dir == "evaluations/2026"
 
     slides_html = (target / "slides" / "session_01.html").read_text(encoding="utf-8")
-    assert "http://" not in slides_html.lower()
-    assert "https://" not in slides_html.lower()
+    _assert_real_offline_marp_html(slides_html, min_slides=5)
 
     for wf in (
         target / ".forgejo" / "workflows" / "build-slides.yml",
@@ -125,8 +153,7 @@ def test_init_supports_french_custom_title_and_code(tmp_path: Path) -> None:
     final_exam_text = (target / "assessments" / "final_exam.md").read_text(encoding="utf-8")
     assert "> **Answer:" in final_exam_text
     slides_html = (target / "slides" / "session_01.html").read_text(encoding="utf-8")
-    assert "http://" not in slides_html.lower()
-    assert "https://" not in slides_html.lower()
+    _assert_real_offline_marp_html(slides_html, min_slides=5)
 
 
 def test_init_refuses_non_empty_directory_without_force(tmp_path: Path) -> None:

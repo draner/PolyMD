@@ -618,6 +618,150 @@ def test_legacy_css_primitives_use_theme_variables_and_icon_sizes_exist() -> Non
     assert "var(--bg-paper-2)" in badge_muted
 
 
+def test_icon_tabs_and_controls_align_inline_without_wrapping() -> None:
+    import re
+
+    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+
+    def blocks_for(selector: str) -> str:
+        pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
+        return "\n".join(re.findall(pattern, css))
+
+    for selector in (".pill-tab", ".seg-tab"):
+        rules = blocks_for(selector)
+        assert "display: inline-flex" in rules, f"{selector} must use display: inline-flex"
+        assert "align-items: center" in rules, f"{selector} must vertically center icons"
+        assert "white-space: nowrap" in rules, f"{selector} must keep icon and label on one line"
+        assert "gap:" in rules, f"{selector} must define icon-to-label gap"
+
+    for selector in (".polymd-btn", ".polymd-badge", ".polymd-tab", ".polymd-chip-link"):
+        rules = blocks_for(selector)
+        assert "white-space: nowrap" in rules, f"{selector} must keep content on one line"
+
+    # Lucide SVGs inside inline-flex controls must not shrink when space is tight.
+    assert re.search(r"\.pill-tab\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.seg-tab\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.btn\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.badge\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+
+
+def test_code_block_wrapper_and_nested_pre_share_seamless_container() -> None:
+    import re
+
+    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+
+    def blocks_for(selector: str) -> str:
+        pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
+        return "\n".join(re.findall(pattern, css))
+
+    wrapper = blocks_for(".polymd-code-block")
+    assert "border: 1px solid var(--code-border)" in wrapper
+    assert "background-color: var(--code-bg)" in wrapper
+    assert "overflow: hidden" in wrapper
+    assert "#334155" not in wrapper.lower()
+
+    header = blocks_for(".polymd-code-header")
+    assert "var(--code-header-bg)" in header
+    assert "var(--code-ink)" in header
+    assert "border-bottom: 1px solid var(--code-border)" in header
+    assert "#1e293b" not in header.lower()
+
+    copy_btn = blocks_for(".polymd-copy-btn")
+    assert "var(--code-btn-bg)" in copy_btn
+    assert "var(--code-btn-border)" in copy_btn
+    assert "var(--code-btn-ink)" in copy_btn
+    assert "#0f172a" not in copy_btn.lower()
+
+    nested_pre_match = re.search(
+        r"\.polymd-prose\s+\.polymd-code-block\s+pre[^{]*\{([^}]*)\}", css
+    )
+    assert nested_pre_match is not None, "Nested .polymd-code-block pre must override prose pre"
+    nested_pre = nested_pre_match.group(1)
+    assert "margin: 0" in nested_pre
+    assert "border: 0" in nested_pre
+    assert "border-radius: 0" in nested_pre
+
+    highlight_match = re.search(r"\.polymd-code-block\s+\.highlight\s*\{([^}]*)\}", css)
+    assert highlight_match is not None, "Nested Pygments .highlight wrapper must be reset"
+    highlight_rules = highlight_match.group(1)
+    assert "margin: 0" in highlight_rules
+    assert "border-radius: 0" in highlight_rules
+
+
+def test_dark_mode_tokens_cover_mermaid_prose_labs_quizzes_and_badges() -> None:
+    import re
+
+    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+
+    def blocks_for(selector: str) -> str:
+        pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
+        return "\n".join(re.findall(pattern, css))
+
+    light_hex_pattern = re.compile(
+        r"#(?:ffffff|f8fafc|f1f5f9|e2e8f0|cbd5e1|94a3b8|eff6ff|93c5fd|"
+        r"ecfdf5|d1fae5|fef2f2|fee2e2|fef3c7|fffbeb|fde68a|fcd34d|"
+        r"065f46|047857|92400e|b91c1c|991b1b|475569|1e293b|0f172a|334155|6ee7b7)",
+        re.IGNORECASE,
+    )
+
+    selectors = (
+        ".polymd-prose h2",
+        ".polymd-mermaid",
+        ".polymd-badge-accent",
+        ".polymd-progress-track",
+        ".polymd-chip",
+        ".polymd-chip-open",
+        ".polymd-chip-locked",
+        ".polymd-tablist",
+        ".polymd-tab:hover",
+        ".polymd-tab-active",
+        ".polymd-tab-lock-badge",
+        ".polymd-doc-toolbar",
+        ".polymd-session-pager",
+        ".polymd-lab-section",
+        ".polymd-lab-command-item",
+        ".polymd-lab-command-meta",
+        ".polymd-lab-command-pre",
+        ".polymd-lab-download-item",
+        ".polymd-quiz-header",
+        ".polymd-quiz-section-heading",
+        ".polymd-quiz-question",
+        ".polymd-badge-bonus",
+        ".polymd-quiz-option",
+        ".polymd-quiz-option:hover",
+        ".polymd-quiz-option:has(input:checked)",
+        ".polymd-quiz-feedback",
+        ".polymd-quiz-summary",
+        ".polymd-quiz-review-item",
+        ".polymd-quiz-review-correct",
+        ".polymd-quiz-review-incorrect",
+        ".polymd-quiz-review-correct .polymd-quiz-review-badge",
+        ".polymd-quiz-review-incorrect .polymd-quiz-review-badge",
+        ".polymd-section-title",
+        ".polymd-collection-controls",
+        ".polymd-select",
+        ".polymd-collection-item",
+        ".polymd-tag",
+        ".polymd-criteria-item",
+        ".polymd-criteria-bonus",
+        ".polymd-check-item",
+        ".polymd-score-bar",
+        ".polymd-report-card-header",
+        ".polymd-report-prose",
+    )
+
+    for selector in selectors:
+        rules = blocks_for(selector)
+        assert rules, f"Selector {selector} not found"
+        match = light_hex_pattern.search(rules)
+        assert match is None, f"{selector} retains hardcoded color {match.group(0)}"
+
+    # Ensure dark-mode accent badge ink uses contrast-safe variable.
+    assert "var(--polymd-accent-ink-active)" in blocks_for(".polymd-badge-accent")
+    assert "var(--bg-card)" in blocks_for(".polymd-mermaid")
+    assert "var(--border)" in blocks_for(".polymd-progress-track")
+
+
 def test_course_logo_uses_course_title_as_alt_text(tmp_path: Path) -> None:
     course_dir = _write_minimal_course(
         tmp_path / "logo-course",
