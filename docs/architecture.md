@@ -84,8 +84,8 @@ src/polymd/
 | `GET /c/{slug}/download/session/{session_id}/slides.pdf` | Course Access Mode + Drip (`slides`) | Download precompiled Marp `.pdf` deck (`application/pdf`). |
 | `GET /c/{slug}/download/session/{session_id}/lab/{download_ref:path}` | Course Access Mode + Drip (`lab`) | Download declared `lab` file (by numeric index or relative path) or on-the-fly ZIP archive (`archive: true`, excluding `.venv`, `.git`, `__pycache__`, and escaping symlinks). |
 | `GET /c/{slug}/download/...` | Course Access Mode | Controlled download for raw Markdown (Base64-embedded images), lab archives, slides PDF, collection items, and report files; rejects path traversal attempts (`403`). |
-| `POST /api/c/{slug}/quiz/submit` | Course Access Mode | Server-graded session quiz submission. |
-| `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (enforces `single_attempt` when configured). |
+| `POST /api/c/{slug}/quiz/submit` | Course Access Mode + Drip (`quiz`) | Server-graded session quiz submission (`quiz_id = session_id`); enforces quiz rate limit (`429`), Unicode full-name validation (`400`), Drip Content lock (`403`, bypassed by `demo`/`teacher`/`super-admin`), and `single_attempt` uniqueness (`409`). |
+| `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (`quiz_id = "final_exam"`, not governed by `drip_states`); enforces rate limit (`429`), full-name validation (`400`), bonus/`max_score` grading, and `single_attempt` uniqueness (`409`). |
 | `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Full-text search endpoint over a course Collection. |
 | `POST /api/c/{slug}/admin/toggle` | `teacher` or `super-admin` | Toggle Drip Content item visibility. |
 | `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as CSV. |

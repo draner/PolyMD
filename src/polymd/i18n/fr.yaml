@@ -154,6 +154,7 @@ quiz:
   result_incorrect: "Incorrect"
   correct_answer_label: "Réponse attendue : {answer}"
   your_answer_label: "Votre réponse : {answer}"
+  explanation_label: "Explication"
   unanswered: "Sans réponse"
   duplicate_error: "Une soumission a déjà été enregistrée pour ce nom sur cet examen."
   invalid_name_error: "Veuillez saisir un nom complet valide (au moins prénom et nom)."
