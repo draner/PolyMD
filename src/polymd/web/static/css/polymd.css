@@ -1072,7 +1072,7 @@ html[data-font="sans"] h3 {
   width: 100%;
   height: 36rem;
   border: 0;
-  background-color: #ffffff;
+  background-color: var(--bg-card);
 }
 
 .polymd-slides-iframe-full {

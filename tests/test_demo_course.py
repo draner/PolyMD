@@ -198,16 +198,26 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         assert asset_resp.status_code == 200
         assert "POLY-101" in asset_resp.text
 
-        # Raw slide HTML injects <base> so relative slide assets resolve inside the iframe,
-        # and contains real precompiled Marp Bespoke slides with speaker notes.
+        # Anonymous visitors on /raw never receive private Marp speaker-note divs
+        # and cannot open Marp's native ?view=presenter popup.
         for sid in ("s1", "s2"):
             raw_resp = client.get(f"/c/demo-course/slides/{sid}/raw")
             assert raw_resp.status_code == 200
             _assert_no_external_cdns(raw_resp.text, route=f"/c/demo-course/slides/{sid}/raw")
-            assert "bespoke-marp-note" in raw_resp.text
+            assert not re.search(r'<div[^>]*class="[^"]*\bbespoke-marp-note\b', raw_resp.text)
             assert len(re.findall(r"<section\b", raw_resp.text)) >= 5
             base_href = f"/c/demo-course/slides/{sid}/assets/"
             assert f'<base href="{base_href}">' in raw_resp.text
+            assert client.get(f"/c/demo-course/slides/{sid}/raw?view=presenter").status_code == 403
+
+        # Managers (super-admin) still receive .bespoke-marp-note speaker-note divs on /raw.
+        admin_login = client.post("/login", data={"password": "demo-admin-key"}, follow_redirects=False)
+        assert admin_login.status_code == 303
+        for sid in ("s1", "s2"):
+            mgr_raw = client.get(f"/c/demo-course/slides/{sid}/raw")
+            assert mgr_raw.status_code == 200
+            assert re.search(r'<div[^>]*class="[^"]*\bbespoke-marp-note\b', mgr_raw.text)
+        client.cookies.clear()
 
         from urllib.parse import urljoin
 

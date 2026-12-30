@@ -101,7 +101,7 @@ Briefly demo how "Élodie Martin" and "martin elodie" normalize to the same key.
 3. Complete the **Session 1 Quiz** (formative, unlimited retries)
 4. Inspect the **Solution** tab once ready to compare approaches
 
-> **Tip:** Press `S` in the presenter window or open the dual-screen notes view to follow these cues live.
+> **Tip:** Press `P` in the Slide Presenter or open the dual-screen notes view to follow these cues live.
 
 <!--
 Wrap up Session 1 and give learners 2–3 minutes to switch to the Lab tab.

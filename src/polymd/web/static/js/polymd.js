@@ -28,6 +28,33 @@
   }
 
   var THEME_STORAGE_KEY = "polymd-theme";
+  var mermaidReady = false;
+  var lastMermaidTheme = null;
+
+  function renderMermaidDiagrams() {
+    var diagrams = Array.from(document.querySelectorAll(".mermaid"));
+    if (!diagrams.length || !window.mermaid) {
+      return;
+    }
+    var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    var nextMermaidTheme = isDark ? "dark" : "neutral";
+    diagrams.forEach(function (el) {
+      if (!el.hasAttribute("data-mermaid-source")) {
+        el.setAttribute("data-mermaid-source", el.textContent || "");
+      } else {
+        el.removeAttribute("data-processed");
+        el.textContent = el.getAttribute("data-mermaid-source") || "";
+      }
+    });
+    window.mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: nextMermaidTheme,
+    });
+    lastMermaidTheme = nextMermaidTheme;
+    mermaidReady = true;
+    window.mermaid.run({ nodes: diagrams });
+  }
 
   function applyTheme(nextTheme) {
     var root = document.documentElement;
@@ -50,6 +77,10 @@
       }
     });
     initIcons();
+    var targetMermaidTheme = isDark ? "dark" : "neutral";
+    if (mermaidReady && lastMermaidTheme !== targetMermaidTheme) {
+      renderMermaidDiagrams();
+    }
   }
 
   function initThemeToggle() {
@@ -91,17 +122,7 @@
   }
 
   function initMermaid() {
-    const diagrams = document.querySelectorAll(".mermaid");
-    if (!diagrams.length || !window.mermaid) {
-      return;
-    }
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    window.mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-      theme: isDark ? "dark" : "neutral",
-    });
-    window.mermaid.run({ nodes: diagrams });
+    renderMermaidDiagrams();
   }
 
   function initCopyButtons() {
