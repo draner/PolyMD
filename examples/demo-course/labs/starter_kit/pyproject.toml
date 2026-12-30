@@ -1,0 +1,5 @@
+[project]
+name = "poly-101-starter"
+version = "0.1.0"
+description = "Starter kit for POLY-101 Lab 1"
+requires-python = ">=3.12"
