@@ -7,203 +7,371 @@
 {% endblock %}
 
 {% block breadcrumb %}
-<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb">
-  <a href="/" class="polymd-breadcrumb-link">{{ t(lang, "nav.catalog") }}</a>
-  <span aria-hidden="true">/</span>
-  <a href="/c/{{ course_slug }}" class="polymd-breadcrumb-link">{{ course_title }}</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">{{ t(lang, "assessments.heading") }}</span>
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
+  <ol class="polymd-breadcrumb-list">
+    <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
+    <li><a href="/c/{{ course_slug }}">{{ course_title }}</a></li>
+    <li aria-current="page">{{ t(lang, "assessments.heading") }}</li>
+  </ol>
 </nav>
 {% endblock %}
 
 {% block content %}
-<header class="polymd-section-header">
-  <h1 class="polymd-page-title">{{ t(lang, "assessments.heading") }}</h1>
-  <p class="polymd-page-subtitle">{{ course_title }}</p>
+<header class="studio-page-header">
+  <h1 class="studio-course-title">{{ t(lang, "assessments.heading") }}</h1>
+  <p class="studio-session-subtitle">{{ course_title }}</p>
 </header>
 
+{% set tab_ns = namespace(items=[]) %}
 {% if rubric_doc %}
-<section class="polymd-section-block" aria-labelledby="assessments-rubric-heading">
-  <h2 id="assessments-rubric-heading" class="polymd-section-title">
-    {{ t(lang, "assessments.rubric_heading") }}
-  </h2>
-  <article class="polymd-card polymd-doc-article">
-    {% if rubric_doc.title %}
-    <h3 class="polymd-card-title">{{ rubric_doc.title }}</h3>
-    {% endif %}
-    <div class="polymd-prose">
-      {{ rubric_doc.html | safe }}
-    </div>
-  </article>
-</section>
+  {% set tab_ns.items = tab_ns.items + [("rubric", t(lang, "assessments.rubric_heading"), "award")] %}
 {% endif %}
-
 {% if peer_review_doc %}
-<section class="polymd-section-block" aria-labelledby="assessments-peer-heading">
-  <h2 id="assessments-peer-heading" class="polymd-section-title">
-    {{ t(lang, "assessments.peer_review_heading") }}
-  </h2>
-  <article class="polymd-card polymd-doc-article">
-    {% if peer_review_doc.title %}
-    <h3 class="polymd-card-title">{{ peer_review_doc.title }}</h3>
-    {% endif %}
-    <div class="polymd-prose">
-      {{ peer_review_doc.html | safe }}
-    </div>
-  </article>
-</section>
+  {% set tab_ns.items = tab_ns.items + [("peer_review", t(lang, "assessments.peer_review_heading"), "git-pull-request")] %}
 {% endif %}
-
 {% if quiz_doc %}
-<section class="polymd-section-block" aria-labelledby="assessments-final-exam-heading">
-  <h2 id="assessments-final-exam-heading" class="polymd-section-title">
-    {{ t(lang, "assessments.final_exam_heading") }}
-  </h2>
-  {% include "partials/quiz_form.html" %}
-</section>
+  {% set tab_ns.items = tab_ns.items + [("final_exam", t(lang, "assessments.final_exam_heading"), "file-check")] %}
+{% endif %}
+{% if report_dashboard %}
+  {% set tab_ns.items = tab_ns.items + [("reports", report_dashboard.title or t(lang, "assessments.reports_heading"), "trophy")] %}
 {% endif %}
 
-{% if report_dashboard %}
-{% set summary = report_dashboard.summary %}
-<section class="polymd-section-block" aria-labelledby="assessments-reports-heading">
-  <h2 id="assessments-reports-heading" class="polymd-section-title">
-    {{ report_dashboard.title or t(lang, "assessments.reports_heading") }}
-  </h2>
+{% set first_key = tab_ns.items[0][0] if tab_ns.items else "" %}
 
-  <article class="polymd-card polymd-report-summary">
-    {% if summary.cohort or summary.date %}
-    <div class="polymd-report-summary-meta">
-      {% if summary.cohort %}
-      <span class="polymd-badge polymd-badge-accent">{{ t(lang, "reports.cohort_label") }}: {{ summary.cohort }}</span>
-      {% endif %}
-      {% if summary.date %}
-      <span class="polymd-badge polymd-badge-muted">{{ t(lang, "reports.date_label") }}: {{ summary.date }}</span>
-      {% endif %}
-      <span class="polymd-badge polymd-badge-muted">/ {{ '%g' % summary.max_score }}</span>
-    </div>
-    {% endif %}
-
-    {% if summary.html %}
-    <div class="polymd-prose">
-      {{ summary.html | safe }}
-    </div>
-    {% endif %}
-
-    {% if summary.criteria %}
-    <div class="polymd-report-subsection">
-      <h3 class="polymd-report-subtitle">{{ t(lang, "reports.criteria_heading") }}</h3>
-      <ul class="polymd-criteria-list">
-        {% for crit in summary.criteria %}
-        <li class="polymd-criteria-item">
-          <span>{{ crit.label }}</span>
-          <span class="polymd-badge polymd-badge-muted">/ {{ '%g' % crit.max_score }}</span>
-        </li>
-        {% endfor %}
-        {% if summary.bonus_label and summary.bonus_max is not none %}
-        <li class="polymd-criteria-item polymd-criteria-bonus">
-          <span>{{ summary.bonus_label }}</span>
-          <span class="polymd-badge polymd-badge-bonus">+{{ '%g' % summary.bonus_max }}</span>
-        </li>
-        {% endif %}
-      </ul>
-    </div>
-    {% endif %}
-
-    {% if summary.checks %}
-    <div class="polymd-report-subsection">
-      <h3 class="polymd-report-subtitle">{{ t(lang, "reports.checks_heading") }}</h3>
-      <ul class="polymd-checks-list">
-        {% for check in summary.checks %}
-        <li class="polymd-check-item">{{ check }}</li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endif %}
-  </article>
-
-  {% if report_dashboard.reports %}
-  <div class="polymd-card polymd-leaderboard-wrap">
-    <h3 class="polymd-report-subtitle">{{ t(lang, "reports.ranking_heading") }}</h3>
-    <div class="polymd-table-scroll">
-      <table class="polymd-table polymd-leaderboard-table">
-        <thead>
-          <tr>
-            <th scope="col">{{ t(lang, "reports.rank_column") }}</th>
-            <th scope="col">{{ t(lang, "reports.team_column") }}</th>
-            <th scope="col">{{ t(lang, "reports.score_column") }}</th>
-            <th scope="col">{{ t(lang, "reports.bonus_column") }}</th>
-            <th scope="col">{{ t(lang, "reports.level_column") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for report in report_dashboard.reports %}
-          <tr>
-            <td><span class="polymd-rank-badge">#{{ report.rank }}</span></td>
-            <td>
-              <a href="#report-{{ report.id }}" class="polymd-leaderboard-link">{{ report.name }}</a>
-            </td>
-            <td class="polymd-leaderboard-score-cell">
-              <span class="polymd-score-value">{{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}</span>
-              <div
-                class="polymd-score-bar"
-                role="progressbar"
-                aria-label="{{ report.name }}: {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}"
-                aria-valuemin="0"
-                aria-valuemax="{{ '%g' % report.max_score }}"
-                aria-valuenow="{{ '%g' % report.final_score }}"
-              >
-                <div class="polymd-score-bar-fill" style="width: {{ report.percentage }}%;"></div>
-              </div>
-            </td>
-            <td>{% if report.bonus %}+{{ '%g' % report.bonus }}{% else %}—{% endif %}</td>
-            <td>{% if report.level %}<span class="polymd-badge polymd-badge-muted">{{ report.level }}</span>{% else %}—{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+<div class="studio-client-tabs" data-client-tabs>
+  {% if tab_ns.items | length > 1 %}
+  <div class="pill-tabs studio-pill-tabs" role="tablist" aria-label="{{ t(lang, 'a11y.assessments_tabs') }}">
+    {% for key, label, icon in tab_ns.items %}
+    <button
+      type="button"
+      role="tab"
+      id="tab-assess-{{ key }}"
+      aria-controls="panel-assess-{{ key }}"
+      aria-selected="{{ 'true' if loop.first else 'false' }}"
+      tabindex="{{ '0' if loop.first else '-1' }}"
+      class="pill-tab{% if loop.first %} is-active{% endif %}"
+      data-client-tab="{{ key }}"
+    >
+      <i data-lucide="{{ icon }}" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      <span>{{ label }}</span>
+    </button>
+    {% endfor %}
   </div>
+  {% endif %}
 
-  <div class="polymd-report-cards">
-    {% for report in report_dashboard.reports %}
-    <article class="polymd-card polymd-report-card" id="report-{{ report.id }}" aria-labelledby="report-title-{{ report.id }}">
-      <div class="polymd-report-card-header">
+  {% if rubric_doc %}
+  <section
+    id="panel-assess-rubric"
+    {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-rubric"{% endif %}
+    data-client-panel="rubric"
+    class="studio-client-panel"
+    {% if first_key != "rubric" %}hidden{% endif %}
+  >
+    <article class="studio-panel-card studio-doc-article">
+      <div class="studio-doc-toolbar">
+        <span class="badge badge-accent badge-pill">
+          <i data-lucide="award" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>{{ t(lang, "assessments.rubric_heading") }}</span>
+        </span>
+        {% if rubric_doc.title %}
+        <span class="studio-meta-text">{{ rubric_doc.title }}</span>
+        {% endif %}
+      </div>
+      <div class="polymd-prose studio-prose content-width-{{ manifest.layout.content_width }}">
+        {{ rubric_doc.html | safe }}
+      </div>
+    </article>
+  </section>
+  {% endif %}
+
+  {% if peer_review_doc %}
+  <section
+    id="panel-assess-peer_review"
+    {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-peer_review"{% endif %}
+    data-client-panel="peer_review"
+    class="studio-client-panel"
+    {% if first_key != "peer_review" %}hidden{% endif %}
+  >
+    <article class="studio-panel-card studio-doc-article studio-solution-card">
+      <div class="studio-doc-toolbar studio-solution-toolbar">
+        <span class="badge badge-crimson badge-pill">
+          <i data-lucide="git-pull-request" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>{{ t(lang, "assessments.peer_review_heading") }}</span>
+        </span>
+        {% if peer_review_doc.title %}
+        <span class="studio-meta-text">{{ peer_review_doc.title }}</span>
+        {% endif %}
+      </div>
+      <div class="polymd-prose studio-prose content-width-{{ manifest.layout.content_width }}">
+        {{ peer_review_doc.html | safe }}
+      </div>
+    </article>
+  </section>
+  {% endif %}
+
+  {% if quiz_doc %}
+  <section
+    id="panel-assess-final_exam"
+    {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-final_exam"{% endif %}
+    data-client-panel="final_exam"
+    class="studio-client-panel"
+    {% if first_key != "final_exam" %}hidden{% endif %}
+  >
+    {% include "partials/quiz_form.html" %}
+  </section>
+  {% endif %}
+
+  {% if report_dashboard %}
+  {% set summary = report_dashboard.summary %}
+  <section
+    id="panel-assess-reports"
+    {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-reports"{% endif %}
+    data-client-panel="reports"
+    class="studio-client-panel studio-cohort-wrap"
+    {% if first_key != "reports" %}hidden{% endif %}
+    data-cohort-explorer
+  >
+    <article class="studio-panel-card studio-cohort-summary-card">
+      <div class="studio-cohort-summary-top">
         <div>
-          <div class="polymd-report-card-badges">
-            <span class="polymd-rank-badge">#{{ report.rank }}</span>
+          <div class="studio-meta-row">
+            {% if summary.cohort %}
+            <span class="badge badge-accent badge-pill">
+              <i data-lucide="trophy" class="w-3 h-3" aria-hidden="true"></i>
+              <span>{{ t(lang, "reports.cohort_label") }}: {{ summary.cohort }}</span>
+            </span>
+            {% endif %}
+            {% if summary.date %}
+            <span class="badge polymd-mono">{{ t(lang, "reports.date_label") }}: {{ summary.date }}</span>
+            {% endif %}
+            <span class="badge polymd-mono">/ {{ '%g' % summary.max_score }}</span>
+          </div>
+          <h2 class="studio-section-heading studio-cohort-title">
+            {{ report_dashboard.title or t(lang, "assessments.reports_heading") }}
+          </h2>
+        </div>
+      </div>
+
+      {% if summary.html %}
+      <div class="polymd-prose studio-prose">
+        {{ summary.html | safe }}
+      </div>
+      {% endif %}
+
+      {% if summary.criteria %}
+      <div class="studio-cohort-subsection">
+        <h3 class="eyebrow">{{ t(lang, "reports.criteria_heading") }}</h3>
+        <ul class="polymd-criteria-list">
+          {% for crit in summary.criteria %}
+          <li class="polymd-criteria-item">
+            <span>{{ crit.label }}</span>
+            <span class="badge polymd-mono">/ {{ '%g' % crit.max_score }}</span>
+          </li>
+          {% endfor %}
+          {% if summary.bonus_label and summary.bonus_max is not none %}
+          <li class="polymd-criteria-item polymd-criteria-bonus">
+            <span>{{ summary.bonus_label }}</span>
+            <span class="badge badge-green polymd-mono">+{{ '%g' % summary.bonus_max }}</span>
+          </li>
+          {% endif %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {% if summary.checks %}
+      <div class="studio-cohort-subsection">
+        <h3 class="eyebrow">{{ t(lang, "reports.checks_heading") }}</h3>
+        <ul class="polymd-checks-list">
+          {% for check in summary.checks %}
+          <li class="polymd-check-item">{{ check }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </article>
+
+    {% if report_dashboard.reports %}
+    <nav class="studio-panel-card studio-cohort-nav" aria-label="{{ t(lang, 'a11y.cohort_navigation') }}">
+      <div class="studio-cohort-nav-row">
+        <span class="eyebrow studio-cohort-nav-label">
+          <i data-lucide="layers" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>{{ t(lang, "reports.overview_label") }}</span>
+        </span>
+        <button
+          type="button"
+          class="btn btn-xs btn-dark"
+          data-cohort-view-btn="overview"
+          aria-pressed="true"
+        >{{ t(lang, "reports.overview_button") }}</button>
+      </div>
+      <div class="studio-cohort-nav-divider" aria-hidden="true"></div>
+      <div class="studio-cohort-nav-row">
+        <span class="eyebrow studio-cohort-nav-label">
+          <i data-lucide="users" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>{{ t(lang, "reports.teams_label") }}</span>
+        </span>
+        <div class="studio-cohort-team-buttons">
+          {% for report in report_dashboard.reports %}
+          <button
+            type="button"
+            class="btn btn-xs studio-cohort-team-btn"
+            data-cohort-view-btn="{{ report.id }}"
+            aria-pressed="false"
+          >
+            <span class="studio-team-dot{% if report.percentage >= 80 %} is-excellent{% endif %}" aria-hidden="true"></span>
+            <span class="polymd-mono">{{ t(lang, "reports.team_short", rank=report.rank) }}</span>
+            <span>{{ report.name }}</span>
+            <span class="eval-score-pill {% if report.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">{{ '%g' % report.final_score }}/{{ '%g' % report.max_score }}</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+    </nav>
+
+    <div class="studio-cohort-pane" data-cohort-pane="overview">
+      <div class="kpi-grid-4 studio-kpi-row">
+        <div class="studio-panel-card studio-kpi-card">
+          <span class="eyebrow">{{ t(lang, "reports.kpi_teams") }}</span>
+          <strong class="studio-kpi-value polymd-mono">{{ report_dashboard.team_count }}</strong>
+        </div>
+        <div class="studio-panel-card studio-kpi-card">
+          <span class="eyebrow">{{ t(lang, "reports.kpi_average") }}</span>
+          <strong class="studio-kpi-value polymd-mono">{{ '%g' % report_dashboard.average_score }} / {{ '%g' % summary.max_score }}</strong>
+        </div>
+        <div class="studio-panel-card studio-kpi-card">
+          <span class="eyebrow">{{ t(lang, "reports.kpi_best") }}</span>
+          <strong class="studio-kpi-value polymd-mono">{{ '%g' % report_dashboard.best_score }} / {{ '%g' % summary.max_score }}</strong>
+        </div>
+        <div class="studio-panel-card studio-kpi-card">
+          <span class="eyebrow">{{ t(lang, "reports.kpi_median") }}</span>
+          <strong class="studio-kpi-value polymd-mono">{{ '%g' % report_dashboard.median_score }} / {{ '%g' % summary.max_score }}</strong>
+        </div>
+      </div>
+
+      <div class="studio-panel-card polymd-leaderboard-wrap">
+        <h3 class="eyebrow studio-leaderboard-title">{{ t(lang, "reports.ranking_heading") }}</h3>
+        <div class="polymd-table-scroll">
+          <table class="polymd-table polymd-leaderboard-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ t(lang, "reports.rank_column") }}</th>
+                <th scope="col">{{ t(lang, "reports.team_column") }}</th>
+                <th scope="col">{{ t(lang, "reports.score_column") }}</th>
+                <th scope="col">{{ t(lang, "reports.bonus_column") }}</th>
+                <th scope="col">{{ t(lang, "reports.level_column") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for report in report_dashboard.reports %}
+              <tr>
+                <td><span class="polymd-rank-badge">#{{ report.rank }}</span></td>
+                <td>
+                  <a href="#report-{{ report.id }}" class="polymd-leaderboard-link" data-cohort-jump="{{ report.id }}">{{ report.name }}</a>
+                </td>
+                <td class="polymd-leaderboard-score-cell">
+                  <span class="polymd-score-value polymd-mono">{{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}</span>
+                  <div
+                    class="polymd-score-bar"
+                    role="progressbar"
+                    aria-label="{{ report.name }}: {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}"
+                    aria-valuemin="0"
+                    aria-valuemax="{{ '%g' % report.max_score }}"
+                    aria-valuenow="{{ '%g' % report.final_score }}"
+                  >
+                    <div class="polymd-score-bar-fill" style="width: {{ report.percentage }}%;"></div>
+                  </div>
+                </td>
+                <td>{% if report.bonus %}<span class="badge badge-green polymd-mono">+{{ '%g' % report.bonus }}</span>{% else %}—{% endif %}</td>
+                <td>{% if report.level %}<span class="badge">{{ report.level }}</span>{% else %}—{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="split-3 studio-cohort-cards-grid">
+        {% for report in report_dashboard.reports %}
+        <article class="studio-panel-card studio-team-overview-card">
+          <div class="studio-team-card-top">
+            <span class="badge badge-accent polymd-mono">#{{ report.rank }}</span>
+            <span class="{% if report.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">
+              {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}
+            </span>
+          </div>
+          <h3 class="studio-team-card-title">{{ report.name }}</h3>
+          {% if report.subtitle %}
+          <p class="studio-meta-text">{{ report.subtitle }}</p>
+          {% endif %}
+          {% if report.members %}
+          <p class="studio-meta-text studio-team-members">{{ report.members | join(", ") }}</p>
+          {% endif %}
+          <button
+            type="button"
+            class="btn btn-xs studio-team-open-btn"
+            data-cohort-jump="{{ report.id }}"
+          >{{ t(lang, "reports.view_team_report") }} &rarr;</button>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% for report in report_dashboard.reports %}
+    <article
+      class="studio-panel-card eval-report studio-cohort-pane studio-report-detail"
+      id="report-{{ report.id }}"
+      data-cohort-pane="{{ report.id }}"
+      aria-labelledby="report-title-{{ report.id }}"
+      hidden
+    >
+      <div class="studio-report-header">
+        <div>
+          <div class="studio-meta-row">
+            <span class="badge badge-accent polymd-mono">#{{ report.rank }}</span>
             {% if report.level %}
-            <span class="polymd-badge polymd-badge-accent">{{ report.level }}</span>
+            <span class="badge">{{ report.level }}</span>
             {% endif %}
             {% if report.bonus %}
-            <span class="polymd-badge polymd-badge-bonus">{{ t(lang, "reports.bonus_column") }}: +{{ '%g' % report.bonus }}</span>
+            <span class="eval-score-full">+{{ '%g' % report.bonus }} {{ t(lang, "reports.bonus_column") }}</span>
             {% endif %}
           </div>
-          <h3 id="report-title-{{ report.id }}" class="polymd-card-title">{{ report.name }}</h3>
+          <h3 id="report-title-{{ report.id }}" class="studio-report-title">{{ report.name }}</h3>
           {% if report.subtitle %}
-          <p class="polymd-card-desc">{{ report.subtitle }}</p>
+          <p class="studio-meta-text">{{ report.subtitle }}</p>
+          {% endif %}
+          {% if report.members %}
+          <p class="studio-report-members">
+            <strong>{{ t(lang, "reports.members_label") }}:</strong> {{ report.members | join(", ") }}
+          </p>
           {% endif %}
         </div>
-        <div class="polymd-report-card-score">
-          <strong class="polymd-report-final-score">{{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}</strong>
-          <a href="{{ report.download_url }}" class="polymd-btn polymd-btn-secondary">
-            {{ t(lang, "reports.download_report") }}
+
+        <div class="studio-report-score-actions">
+          <span class="studio-report-score-pill {% if report.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">
+            {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}
+          </span>
+          <a href="{{ report.download_url }}" class="btn btn-xs btn-accent">
+            <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            <span>{{ t(lang, "reports.download_report") }}</span>
           </a>
         </div>
       </div>
 
-      {% if report.members %}
-      <p class="polymd-report-members">
-        <strong>{{ t(lang, "reports.members_label") }}:</strong> {{ report.members | join(", ") }}
-      </p>
-      {% endif %}
-
       {% if report.criterion_bars %}
-      <ul class="polymd-criterion-bars">
+      <div class="eval-h3">
+        <span>{{ t(lang, "reports.criteria_breakdown") }}</span>
+        {% if report.bonus %}
+        <span class="eval-score-full">+{{ '%g' % report.bonus }}</span>
+        {% endif %}
+      </div>
+      <ul class="studio-eval-criteria">
         {% for bar in report.criterion_bars %}
-        <li class="polymd-criterion-bar-item">
-          <div class="polymd-criterion-bar-label">
+        <li class="studio-eval-criterion">
+          <div class="eval-h4">
             <span>{{ bar.label }}</span>
-            <span>{{ '%g' % bar.score }} / {{ '%g' % bar.max_score }}</span>
+            <span class="{% if bar.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">
+              {{ '%g' % bar.score }} / {{ '%g' % bar.max_score }}
+            </span>
           </div>
           <div
             class="polymd-score-bar"
@@ -221,18 +389,18 @@
       {% endif %}
 
       {% if report.html %}
-      <div class="polymd-prose polymd-report-prose">
+      <div class="polymd-prose studio-prose eval-report-body">
         {{ report.html | safe }}
       </div>
       {% endif %}
     </article>
     {% endfor %}
-  </div>
-  {% else %}
-  <article class="polymd-card polymd-empty-card">
-    <p>{{ t(lang, "reports.no_reports") }}</p>
-  </article>
+    {% else %}
+    <article class="studio-panel-card studio-empty-state">
+      <p class="studio-muted">{{ t(lang, "reports.no_reports") }}</p>
+    </article>
+    {% endif %}
+  </section>
   {% endif %}
-</section>
-{% endif %}
+</div>
 {% endblock %}

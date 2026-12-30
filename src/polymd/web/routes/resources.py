@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from statistics import median
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -62,6 +63,7 @@ class CollectionItemView:
     summary: str
     metadata: dict[str, str]
     rel_path: str
+    html: str
     download_url: str
 
 
@@ -116,6 +118,10 @@ class CohortReportDashboardView:
     title: str | None
     summary: CohortSummary
     reports: tuple[TeamReportCardView, ...]
+    team_count: int = 0
+    average_score: float = 0.0
+    best_score: float = 0.0
+    median_score: float = 0.0
 
 
 def _collection_item_download_url(slug: str, collection_id: str, filename: str) -> str:
@@ -131,6 +137,7 @@ def _to_item_view(slug: str, collection_id: str, item: CollectionItem) -> Collec
         summary=item.summary,
         metadata=item.metadata,
         rel_path=item.filename,
+        html=item.html,
         download_url=_collection_item_download_url(slug, collection_id, item.filename),
     )
 
@@ -251,10 +258,20 @@ def _load_report_dashboard(
             )
         )
 
+    scores = [card.final_score for card in cards]
+    team_count = len(scores)
+    avg_score = round(sum(scores) / team_count, 2) if team_count else 0.0
+    best_score = round(max(scores), 2) if team_count else 0.0
+    med_score = round(float(median(scores)), 2) if team_count else 0.0
+
     return CohortReportDashboardView(
         title=title,
         summary=doc.summary,
         reports=tuple(cards),
+        team_count=team_count,
+        average_score=avg_score,
+        best_score=best_score,
+        median_score=med_score,
     )
 
 
@@ -366,6 +383,7 @@ async def search_course_collection(
                     "summary": item.summary,
                     "metadata": item.metadata,
                     "rel_path": item.filename,
+                    "html": item.html,
                     "download_url": _collection_item_download_url(
                         course.slug, coll_cfg.id, item.filename
                     ),
