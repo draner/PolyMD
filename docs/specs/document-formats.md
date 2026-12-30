@@ -8,18 +8,18 @@ PolyMD standardizes **8 optional Markdown document types** so courses stay 100% 
 
 All Markdown files must be **UTF-8** encoded and may include:
 
-- **Optional YAML frontmatter** delimited by `---` lines at the top of the file.
+- **Optional YAML frontmatter** delimited by `---` lines at the top of the file (loaded strictly via `yaml.safe_load` with CRLF/CR normalization to LF; omitted or empty frontmatter resolves to `{}`, while unclosed delimiters, invalid YAML, or non-mapping roots raise `FrontmatterError`).
 - **GitHub-style callout alerts**:
   ```markdown
   > [!NOTE] Optional Custom Title
   > Callout body supporting **bold**, lists, and code.
   ```
-  Supported types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`.
-- **Mermaid diagrams** via fenced ```` ```mermaid ```` blocks (rendered client-side with vendored Mermaid.js).
-- **LaTeX math** via `$...$` / `\(...\)` inline and `$$...$$` / `\[...\]` display (rendered with vendored KaTeX).
-- **Syntax-highlighted code blocks** via fenced blocks (highlighted server-side with Pygments and given a copy button).
-- **Tables & task lists** (GitHub Flavored Markdown extras).
-- **Relative local images** (e.g., `![Architecture](../slides/images/arch.svg)`). When a user downloads a raw `.md` file from PolyMD, local images are automatically embedded as Base64 Data URIs so the downloaded note works offline.
+  Supported types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION` (rendered as semantic `<div class="polymd-alert polymd-alert-{kind}" role="note">` blocks with escaped custom titles or default type titles).
+- **Mermaid diagrams** via fenced ```` ```mermaid ```` blocks (emitted as HTML-escaped `<div class="polymd-mermaid" role="img" aria-label="Diagram"><pre class="mermaid">...</pre></div>` placeholders and rendered client-side with vendored Mermaid.js).
+- **LaTeX math** via `$...$` / `\(...\)` inline and `$$...$$` / `\[...\]` display (preserved intact outside code blocks, HTML-escaped for safe parsing, and rendered with vendored KaTeX).
+- **Syntax-highlighted code blocks** via fenced blocks (highlighted server-side with Pygments and wrapped with a language badge and accessible copy-to-clipboard button markup).
+- **Tables & task lists** (GitHub Flavored Markdown tables and disabled task-list checkboxes).
+- **Relative local images** (e.g., `![Architecture](../slides/images/arch.svg)`). When a user downloads a raw `.md` file from PolyMD, existing local raster/SVG images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`) outside code blocks are embedded as Base64 Data URIs while `http://`, `https://`, and `data:` URIs remain untouched and any path or symlink escaping the course root is blocked with `PathTraversalError`.
 
 ---
 
