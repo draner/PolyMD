@@ -36,6 +36,7 @@ from polymd.markdown import (
     QuizDocument,
     SlidesDocument,
     SolutionDocument,
+    detect_rich_assets,
     parse_lab,
     parse_lesson,
     parse_quiz,
@@ -281,6 +282,7 @@ def _render_course_login(
             "error_message": error_message,
         },
         status_code=status_code,
+        use_legacy_css=False,
     )
     if headers:
         for key, value in headers.items():
@@ -620,7 +622,25 @@ async def session_view(
             "session_links": session_links,
         }
     )
-    return render_template(request, "session.html", context)
+    html_fragments: list[str | None] = [
+        lesson_doc.html if lesson_doc is not None else None,
+        solution_doc.html if solution_doc is not None else None,
+        lab_doc.html if lab_doc is not None else None,
+    ]
+    if quiz_doc is not None:
+        for question in quiz_doc.questions:
+            html_fragments.append(question.prompt)
+            html_fragments.append(question.explanation)
+            html_fragments.extend(opt.text for opt in question.options)
+    needs_mermaid, needs_katex = detect_rich_assets(*html_fragments)
+
+    return render_template(
+        request,
+        "session.html",
+        context,
+        needs_mermaid=needs_mermaid,
+        needs_katex=needs_katex,
+    )
 
 
 @dataclass(frozen=True)

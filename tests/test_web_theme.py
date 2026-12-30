@@ -361,8 +361,8 @@ courses: []
             assert "data-theme-toggle" in html
             assert "/static/js/theme-init.js" in html
             assert "<script>" not in html
-            assert "studio-top" in html
-            assert "studio-subbar" in html
+            assert "sas-topbar" in html
+            assert "studio-subbar" not in html
             assert "http://" not in html and "https://" not in html
 
         # Extract the auto-lightened dark accent and verify WCAG AA contrast against #1c1b18.

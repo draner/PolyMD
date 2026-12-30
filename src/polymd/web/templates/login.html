@@ -3,47 +3,87 @@
 {% block title %}{{ t(lang, "auth.login_title", title=login_target_title) }}{% endblock %}
 
 {% block content %}
-<section class="polymd-login-shell">
-  <div class="polymd-card polymd-login-card">
-    <div class="polymd-card-accent-bar" style="height: 4px; --card-accent: {{ course_accent }};" aria-hidden="true"></div>
-    <div class="polymd-login-body">
-      <h1 class="polymd-page-title">{{ login_heading }}</h1>
-      <p class="polymd-muted">{{ login_subtitle }}</p>
-
-      {% if error_message %}
-      <div class="polymd-alert polymd-alert-caution" role="alert" aria-live="polite">
-        {{ error_message }}
+<section class="sas-centered-shell">
+  <div class="sas-card" style="--card-accent: {{ course_accent }};">
+    <div class="sas-card-stripe" aria-hidden="true"></div>
+    <div class="sas-card-body">
+      {% if course_slug and theme.logo_url %}
+      <div class="sas-login-brand">
+        <img src="{{ theme.logo_url }}" alt="{{ course_title }}" class="sas-login-logo">
       </div>
       {% endif %}
 
-      <form method="post" action="{{ form_action }}" class="polymd-form" novalidate>
+      <h1 class="sas-login-title">{{ login_heading }}</h1>
+      <p class="sas-login-subtitle">{{ login_subtitle }}</p>
+
+      {% if error_message %}
+      <div id="login-error-alert" class="sas-alert sas-alert-error" role="alert">
+        <div class="sas-alert-content">
+          <i data-lucide="alert-circle" aria-hidden="true"></i>
+          <span>{{ error_message }}</span>
+        </div>
+        <button
+          type="button"
+          class="sas-alert-dismiss"
+          data-alert-dismiss
+          aria-label="{{ t(lang, 'common.dismiss') }}"
+        >×</button>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ form_action }}" class="sas-form" data-login-form novalidate>
         {% if next_url %}
         <input type="hidden" name="next" value="{{ next_url }}">
         {% endif %}
 
-        <div class="polymd-field">
-          <label for="polymd-password" class="polymd-label">{{ t(lang, "auth.password_label") }}</label>
-          <input
-            id="polymd-password"
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            required
-            placeholder="{{ t(lang, 'auth.password_placeholder') }}"
-            class="polymd-input"
-          >
+        <div class="sas-field">
+          <label for="polymd-password" class="sas-label">{{ t(lang, "auth.password_label") }}</label>
+          <div class="sas-input-group">
+            <input
+              id="polymd-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              placeholder="{{ t(lang, 'auth.password_placeholder') }}"
+              class="sas-input"
+              {% if error_message %}aria-describedby="login-error-alert" aria-invalid="true"{% endif %}
+            >
+            <button
+              type="button"
+              class="sas-input-addon-btn"
+              data-password-toggle
+              data-target="polymd-password"
+              data-label-show="{{ t(lang, 'auth.show_password') }}"
+              data-label-hide="{{ t(lang, 'auth.hide_password') }}"
+              aria-pressed="false"
+              aria-label="{{ t(lang, 'auth.show_password') }}"
+            >
+              <i data-lucide="eye" data-password-icon aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
 
-        <button type="submit" class="polymd-btn polymd-btn-primary polymd-btn-block">
-          {{ t(lang, "auth.submit_login") }}
+        <button
+          type="submit"
+          class="sas-btn sas-btn-primary sas-btn-block"
+          data-busy-label="{{ t(lang, 'auth.submitting_login') }}"
+        >
+          <span>{{ t(lang, "auth.submit_login") }}</span>
         </button>
       </form>
 
-      <div class="polymd-login-footer">
+      <div class="sas-login-footer">
         {% if course_slug %}
-        <a href="/c/{{ course_slug }}" class="polymd-text-link">{{ t(lang, "auth.return_to_course") }}</a>
+        <a href="/c/{{ course_slug }}" class="sas-text-link">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+          <span>{{ t(lang, "auth.return_to_course") }}</span>
+        </a>
         {% else %}
-        <a href="/" class="polymd-text-link">{{ t(lang, "auth.return_to_catalog") }}</a>
+        <a href="/" class="sas-text-link">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+          <span>{{ t(lang, "auth.return_to_catalog") }}</span>
+        </a>
         {% endif %}
       </div>
     </div>

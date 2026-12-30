@@ -3,15 +3,19 @@
 {% block title %}{{ t(lang, "errors.page_title", code=status_code, title=platform.title) }}{% endblock %}
 
 {% block content %}
-<section class="polymd-card studio-error-card max-w-xl mx-auto my-12 p-8 text-center">
-  <p class="studio-error-code text-sm polymd-mono font-semibold uppercase tracking-wider">{{ status_code }}</p>
-  <h1 class="studio-display-title mt-2 text-2xl font-bold">{{ error_title }}</h1>
-  <p class="studio-card-body mt-3 text-sm leading-relaxed">{{ error_message }}</p>
-  <div class="mt-6">
-    <a href="/" class="btn btn-accent">
-      <i data-lucide="arrow-left" class="w-4 h-4" aria-hidden="true"></i>
-      <span>{{ t(lang, "errors.back_home") }}</span>
-    </a>
+<section class="sas-error-shell">
+  <div class="sas-card sas-error-card">
+    <div class="sas-card-body">
+      <p class="sas-error-code">{{ status_code }}</p>
+      <h1 class="sas-login-title">{{ error_title }}</h1>
+      <p class="sas-login-subtitle">{{ error_message }}</p>
+      <div>
+        <a href="/" class="sas-btn sas-btn-primary">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+          <span>{{ t(lang, "errors.back_home") }}</span>
+        </a>
+      </div>
+    </div>
   </div>
 </section>
 {% endblock %}
