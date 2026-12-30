@@ -1,0 +1,65 @@
+name: Build Marp Slides
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "slides/**"
+      - "course.yaml"
+      - ".forgejo/workflows/build-slides.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-slides:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out course repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Compile Marp slides to HTML and PDF
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          decks=(slides/*.md)
+          if [ ${#decks[@]} -eq 0 ]; then
+            echo "No Marp slide decks found under slides/."
+            exit 0
+          fi
+          for deck in "${decks[@]}"; do
+            base="${deck%.md}"
+            echo "Compiling ${deck} -> ${base}.html and ${base}.pdf"
+            npx --yes @marp-team/marp-cli --allow-local-files --html "$deck" -o "${base}.html"
+            npx --yes @marp-team/marp-cli --allow-local-files --pdf "$deck" -o "${base}.pdf"
+          done
+
+      - name: Upload compiled slide artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-slides
+          path: |
+            slides/*.html
+            slides/*.pdf
+          if-no-files-found: warn
+
+      - name: Commit updated slide artifacts
+        run: |
+          set -euo pipefail
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard slides/)" ]; then
+            echo "Slide artifacts are already up to date."
+            exit 0
+          fi
+          git config user.name "forgejo-actions[bot]"
+          git config user.email "actions@localhost"
+          git add slides/*.html slides/*.pdf
+          git commit -m "chore(slides): rebuild precompiled Marp artifacts [skip ci]"
+          git push
