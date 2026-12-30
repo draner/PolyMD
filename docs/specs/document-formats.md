@@ -54,7 +54,7 @@ footer: "Open Engineering Department"
 ---
 ```
 
-Compiled `.html` and `.pdf` outputs declared in `course.yaml` are served directly (see [ADR-0003](../adr/0003-precompiled-marp-slides-with-ci-workflows.md)). `polymd validate` warns if a slide source has no compiled HTML/PDF yet and errors if declared HTML/PDF paths do not exist.
+Compiled `.html` and `.pdf` outputs declared in `course.yaml` are served directly (see [ADR-0003](../adr/0003-precompiled-marp-slides-with-ci-workflows.md)). Unquoted YAML 1.1 aspect ratios such as `size: 16:9` or `size: 4:3` are preserved as ratio strings (e.g., `"16:9"`). All declared `source`, `html`, and `pdf` paths are confined to the course root via `resolve_safe_path` (raising `PathTraversalError` on escape). `polymd validate` (via `parse_slides`) warns (`uncompiled_slides`) if a slide source exists with no compiled HTML or PDF yet, and errors (`missing_slide_source`, `missing_slide_html`, `missing_slide_pdf`) if any declared path does not exist on disk.
 
 ---
 
@@ -83,7 +83,7 @@ downloads:
 ...
 ```
 
-All `downloads[].path` entries are resolved relative to the course root and blocked if they attempt path traversal.
+All `downloads[].path` entries are resolved relative to the course root via `resolve_safe_path` and raise `PathTraversalError` if they attempt path traversal or symlink escape. `archive` defaults to `false` when omitted. Missing declared download targets emit a `missing_lab_download` error diagnostic (`exists=False`), and malformed optional `commands`/`downloads` entries emit warnings (`invalid_lab_command`, `invalid_lab_download`, `invalid_frontmatter_field`) without aborting parsing.
 
 ---
 
@@ -118,17 +118,25 @@ bonus_from: null # Optional question number threshold; questions >= bonus_from a
 > *Explanation:* Static pipelines execute a fixed DAG, whereas agentic loops feed observations back into the decision step.
 ```
 
-### Quiz Parsing Rules
+### Quiz Parsing & Grading Rules
 
 - Optional `## <Section Name>` headings group questions visually.
 - Each question begins with `#### Question <N>: <Title>` (or `#### Question <N> : <Title>`).
-- The prompt is the text between the heading and the first option line (outer `**...**` wrapper is stripped if present).
+- The prompt is the text between the heading and the first option line (a single outer `**...**` wrapper is stripped if present; internal bold spans such as `**first** and **second**` are preserved).
 - Options match `- [ ] A) ...` or `- [x] B) ...` (`A`–`D`; uppercase letter).
 - The correct answer is resolved from:
-  1. An explicit answer blockquote matching `> **Answer: X**` (EN) or `> **Réponse exacte : X**` (FR), OR
-  2. The option marked with `[x]`.
-- Optional explanation blockquote matches `> *Explanation:* ...` (EN) or `> *Explication pédagogique :* ...` (FR).
-- `polymd validate` verifies: unique question numbers, at least 2 options per question, exactly one valid correct answer, and non-empty prompt text.
+  - An explicit answer blockquote matching `> **Answer: X**` (EN) or `> **Réponse exacte : X**` (FR), OR
+  - The single option marked with `[x]`.
+  - If **both** an `[x]` option and an explicit answer blockquote are present and disagree, parsing records a `conflicting_answer` validation error (and raises `DocumentParseError` when `strict=True`).
+- Optional explanation blockquote matches `> *Explanation:* ...` (EN) or `> *Explication pédagogique :* ...` (FR), supporting multi-line `>` continuation lines.
+- Validation checks: valid frontmatter field types (`single_attempt` boolean, non-negative `max_score`, positive integer `bonus_from`), unique question numbers, at least 2 unique options per question, non-empty prompt text, exactly one valid correct answer matching an available option, no multiple `[x]` checkboxes, and no conflicting `[x]` vs explicit answer blockquotes.
+- Empty quizzes (zero questions) emit a `no_questions_found` warning without failing strict parsing.
+- Server-side grading (`grade_quiz`) compares trimmed, case-insensitive selections against parsed questions:
+  - Regular questions satisfy `bonus_from is None or number < bonus_from`; bonus questions satisfy `bonus_from is not None and number >= bonus_from`.
+  - `raw_points` counts all correctly answered questions (regular and bonus).
+  - When `max_score` is set: `total = max_score` and `score = min(max_score, raw_points)`.
+  - When `max_score` is `None`: `total` equals the count of regular (non-bonus) questions and `score = raw_points` (intentionally uncapped, so bonus points can produce `score > total` and `percentage > 100.0`).
+  - `percentage = round((score / total) * 100, 2)` when `total > 0`, else `0.0`.
 
 ---
 
