@@ -1,0 +1,275 @@
+/* PolyMD design tokens, Markdown prose, callouts, and accessibility baseline.
+ * Zero external runtime URLs or font imports.
+ */
+
+:root {
+  --polymd-accent: #1e3a8a;
+  --polymd-surface: #f8fafc;
+  --polymd-card: #ffffff;
+  --polymd-ink: #0f172a;
+  --polymd-ink-muted: #334155;
+  --polymd-border: #cbd5e1;
+  --polymd-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --polymd-font-mono: ui-monospace, "Cascadia Code", "Fira Code", Menlo, Monaco, Consolas, monospace;
+}
+
+.polymd-body {
+  font-family: var(--polymd-font-sans);
+  background-color: var(--polymd-surface);
+  color: var(--polymd-ink);
+}
+
+/* Skip link: visually hidden until keyboard focus. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background-color: var(--polymd-accent);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 0 0 0.5rem 0;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 0;
+  outline: 3px solid #0f172a;
+  outline-offset: 2px;
+}
+
+/* Accessible focus indicator across all interactive elements. */
+:focus-visible {
+  outline: 3px solid var(--polymd-accent);
+  outline-offset: 2px;
+}
+
+.polymd-brand-mark,
+.polymd-btn-primary {
+  background-color: var(--polymd-accent);
+}
+
+.polymd-card-accent-bar {
+  background-color: var(--card-accent, var(--polymd-accent));
+}
+
+.polymd-nav-link[aria-current="page"] {
+  color: var(--polymd-accent);
+  background-color: #eff6ff;
+}
+
+/* Screen-reader only helper (safe even if Tailwind utilities vary). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Markdown prose typography. */
+.polymd-prose {
+  color: var(--polymd-ink);
+  line-height: 1.7;
+  max-width: 72ch;
+}
+
+.polymd-prose h1,
+.polymd-prose h2,
+.polymd-prose h3,
+.polymd-prose h4 {
+  color: var(--polymd-ink);
+  font-weight: 700;
+  line-height: 1.3;
+  scroll-margin-top: 5rem;
+}
+
+.polymd-prose h2 {
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.35rem;
+}
+
+.polymd-prose h3 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.2rem;
+}
+
+.polymd-prose p,
+.polymd-prose ul,
+.polymd-prose ol,
+.polymd-prose blockquote,
+.polymd-prose table {
+  margin-top: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+
+.polymd-prose a {
+  color: var(--polymd-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.polymd-prose code {
+  font-family: var(--polymd-font-mono);
+  font-size: 0.9em;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.polymd-prose pre {
+  font-family: var(--polymd-font-mono);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.polymd-prose pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.polymd-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.925rem;
+}
+
+.polymd-prose th,
+.polymd-prose td {
+  border: 1px solid var(--polymd-border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.polymd-prose th {
+  background-color: #f1f5f9;
+  font-weight: 600;
+}
+
+/* GitHub-style alert callouts produced by polymd.markdown.render_markdown. */
+.polymd-alert {
+  border-left: 4px solid var(--polymd-accent);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+  margin: 1rem 0;
+  background-color: #eff6ff;
+  color: #0f172a;
+}
+
+.polymd-alert-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+.polymd-alert-note {
+  border-color: #1d4ed8;
+  background-color: #eff6ff;
+}
+
+.polymd-alert-tip {
+  border-color: #047857;
+  background-color: #ecfdf5;
+}
+
+.polymd-alert-important {
+  border-color: #6d28d9;
+  background-color: #f5f3ff;
+}
+
+.polymd-alert-warning {
+  border-color: #b45309;
+  background-color: #fffbeb;
+}
+
+.polymd-alert-caution {
+  border-color: #b91c1c;
+  background-color: #fef2f2;
+}
+
+/* Code wrapper with language badge and copy button. */
+.polymd-code-block {
+  position: relative;
+  margin: 1rem 0;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 1px solid #334155;
+}
+
+.polymd-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem;
+  background-color: #1e293b;
+  color: #e2e8f0;
+  font-size: 0.75rem;
+  font-family: var(--polymd-font-mono);
+}
+
+.polymd-copy-btn {
+  border: 1px solid #64748b;
+  background-color: #0f172a;
+  color: #f8fafc;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.polymd-copy-btn:hover {
+  background-color: #334155;
+}
+
+/* Mermaid diagram container. */
+.polymd-mermaid {
+  margin: 1rem 0;
+  padding: 1rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+
+/* Respect user motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean printing for lessons and reports. */
+@media print {
+  .polymd-header,
+  .skip-link,
+  footer,
+  .polymd-copy-btn {
+    display: none !important;
+  }
+
+  .polymd-body {
+    background-color: #ffffff;
+    color: #000000;
+  }
+}

@@ -117,8 +117,14 @@ File-backed SQLite URLs automatically create missing parent directories and enab
 
 ## 6. Offline Frontend & Accessibility
 
-- Zero external runtime CDNs: Tailwind CSS (compiled static bundle), Alpine.js, Lucide icons, KaTeX (JS/CSS/fonts), and Mermaid.js are served from PolyMD's `/static/` route.
-- Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, focus-visible indicators, and WCAG AA contrast.
+- Zero external runtime CDNs: all frontend assets are vendored locally under `src/polymd/web/static/vendor/` and served via `/static/`:
+  - `tailwind/tailwind.min.css` — precompiled static Tailwind CSS v3.4.17 bundle (compiled offline from templates/JS and curated utility safelist; rebuild with `tailwindcss -i input.css -o src/polymd/web/static/vendor/tailwind/tailwind.min.css --minify` when introducing new Tailwind classes).
+  - `alpine/alpine.min.js` — Alpine.js 3.14.9.
+  - `lucide/lucide.min.js` — Lucide icons 0.487.0.
+  - `katex/katex.min.css`, `katex/katex.min.js`, `katex/auto-render.min.js`, and `katex/fonts/*.woff2` — KaTeX 0.16.22 with 20 local WOFF2 fonts (CSS trimmed to `.woff2` only so zero 404 font requests occur offline).
+  - `mermaid/mermaid.min.js` — Mermaid 11.6.0.
+- HTTP responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` (required so precompiled Marp slide HTML renders inside the slide viewer `<iframe>`), and `Referrer-Policy: strict-origin-when-cross-origin`.
+- Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link targeting `#main-content`, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, `:focus-visible` outlines, and WCAG AA contrast.
 - Respects `prefers-reduced-motion`.
 
 ---
