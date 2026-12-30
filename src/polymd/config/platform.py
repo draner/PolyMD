@@ -230,6 +230,7 @@ class PolymdConfig(BaseModel):
 
     platform: PlatformConfig = Field(default_factory=PlatformConfig)
     courses: list[CourseEntry] = Field(default_factory=list)
+    config_dir: Path | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
     def _check_unique_slugs(self) -> PolymdConfig:
@@ -293,6 +294,7 @@ def load_platform_config(config_path: str | Path) -> PolymdConfig:
         raise ConfigValidationError(f"Invalid platform config in {path}: {exc}") from exc
 
     base_dir = path.resolve().parent
+    config.config_dir = base_dir
     for asset_field in ("logo", "favicon"):
         asset_value = getattr(config.platform.theme, asset_field)
         if asset_value is not None:

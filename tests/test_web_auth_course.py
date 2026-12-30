@@ -341,7 +341,7 @@ def test_course_access_modes_isolation_and_public_elevation(
         # Public course opens directly without login.
         pub_resp = client.get("/c/course-pub")
         assert pub_resp.status_code == 200
-        assert '<html lang="fr">' in pub_resp.text
+        assert '<html lang="fr"' in pub_resp.text
         assert "Public Course" in pub_resp.text
 
         # Sign in as teacher on Course A (cookie must have Path=/).
@@ -416,7 +416,7 @@ def test_course_home_lazy_drip_init_accent_i18n_and_optional_nav(tmp_path: Path)
         html = resp.text
 
         # Course language overrides platform default ("fr" over "en").
-        assert '<html lang="fr">' in html
+        assert '<html lang="fr"' in html
         assert "Séance 1" in html
         assert "Séance 2" in html
         assert "--polymd-accent: #be123c;" in html

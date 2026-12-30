@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import html
-import mimetypes
 import re
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -50,9 +49,12 @@ from polymd.web.deps import (
     get_client_ip,
     get_course_permissions,
     get_state,
+    guess_asset_media_type,
     render_template,
     require_course_and_manifest,
+    resolve_theme,
     rewrite_relative_image_urls,
+    serve_confined_asset,
 )
 
 router = APIRouter()
@@ -76,13 +78,6 @@ def _inject_base_href(html_content: str, base_href: str) -> str:
         idx = html_match.end()
         return f"{html_content[:idx]}<head>{base_tag}</head>{html_content[idx:]}"
     return f"<head>{base_tag}</head>{html_content}"
-
-
-def _guess_asset_media_type(target: Path) -> str:
-    if target.suffix.lower() == ".svg":
-        return "image/svg+xml"
-    guessed_type, _ = mimetypes.guess_type(target.name)
-    return guessed_type or "application/octet-stream"
 
 
 @dataclass(frozen=True)
@@ -143,6 +138,14 @@ def _render_course_login(
         else "auth.course_login_subtitle_public"
     )
     safe_next = next_url if is_safe_redirect_url(next_url) else ""
+    state = get_state(request)
+    perms = get_course_permissions(request, course)
+    resolved_theme = resolve_theme(
+        state.config.platform.theme,
+        manifest.theme,
+        course_slug=course.slug,
+        can_view_course_branding=perms.can_view_course,
+    )
     response = render_template(
         request,
         "login.html",
@@ -151,6 +154,7 @@ def _render_course_login(
             "course_slug": course.slug,
             "course_title": manifest.title,
             "course_accent": manifest.theme.accent,
+            "theme": resolved_theme,
             "login_target_title": manifest.title,
             "login_heading": t(lang, "auth.course_login_title", title=manifest.title),
             "login_subtitle": t(lang, subtitle_key),
@@ -568,6 +572,29 @@ async def slides_raw_html(request: Request, slug: str, session_id: str) -> Respo
     return HTMLResponse(content=_inject_base_href(html_content, base_href))
 
 
+def _serve_course_theme_asset(request: Request, slug: str, attr: str) -> Response:
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+    course_root = state.sync_service.resolve_course_root(course)
+    rel_path: str | None = getattr(manifest.theme, attr)
+    return serve_confined_asset(course_root, rel_path, lang=manifest.language)
+
+
+@router.get("/c/{slug}/theme/logo", response_model=None)
+async def course_theme_logo(request: Request, slug: str) -> Response:
+    """Serve the course's optional logo asset enforcing Course Access Mode."""
+    return _serve_course_theme_asset(request, slug, "logo")
+
+
+@router.get("/c/{slug}/theme/favicon", response_model=None)
+async def course_theme_favicon(request: Request, slug: str) -> Response:
+    """Serve the course's optional favicon asset enforcing Course Access Mode."""
+    return _serve_course_theme_asset(request, slug, "favicon")
+
+
 @router.get("/c/{slug}/assets/{asset_path:path}", response_model=None)
 async def course_asset(
     request: Request,
@@ -583,29 +610,7 @@ async def course_asset(
 
     course_root = state.sync_service.resolve_course_root(course).resolve()
     decoded = unquote(asset_path)
-    try:
-        safe_rel = validate_relative_path(decoded)
-    except (PathTraversalError, ValueError) as exc:
-        raise HTTPException(
-            status_code=403, detail=t(manifest.language, "errors.message_403")
-        ) from exc
-
-    if any(part.startswith(".") for part in PurePosixPath(safe_rel).parts):
-        raise HTTPException(status_code=403, detail=t(manifest.language, "errors.message_403"))
-
-    try:
-        target = resolve_safe_path(course_root, safe_rel)
-    except PathTraversalError as exc:
-        raise HTTPException(
-            status_code=403, detail=t(manifest.language, "errors.message_403")
-        ) from exc
-
-    if not target.is_relative_to(course_root):
-        raise HTTPException(status_code=403, detail=t(manifest.language, "errors.message_403"))
-    if not target.is_file():
-        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.asset_not_found"))
-
-    return FileResponse(path=target, media_type=_guess_asset_media_type(target))
+    return serve_confined_asset(course_root, decoded, lang=manifest.language)
 
 
 @router.get("/c/{slug}/slides/{session_id}/assets/{asset_path:path}", response_model=None)
@@ -643,4 +648,4 @@ async def slides_asset(
     if not target.is_file():
         raise HTTPException(status_code=404, detail=t(lang, "errors.slide_asset_not_found"))
 
-    return FileResponse(path=target, media_type=_guess_asset_media_type(target))
+    return FileResponse(path=target, media_type=guess_asset_media_type(target))

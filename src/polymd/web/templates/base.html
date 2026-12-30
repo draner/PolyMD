@@ -1,54 +1,112 @@
 <!DOCTYPE html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" data-theme="light" data-theme-mode="{{ theme.mode }}" data-font="{{ theme.font }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ platform.title }}{% endblock %}</title>
+  {% if theme.favicon_url %}
+  <link rel="icon" href="{{ theme.favicon_url }}">
+  {% endif %}
+  <script src="/static/js/theme-init.js"></script>
   <link rel="stylesheet" href="/static/vendor/tailwind/tailwind.min.css">
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/static/css/polymd.css">
   {% block head_extra %}{% endblock %}
 </head>
-<body class="polymd-body bg-slate-50 text-slate-900 min-h-screen flex flex-col" style="--polymd-accent: {{ course_accent }};">
+<body class="polymd-body min-h-screen flex flex-col" style="--polymd-accent: {{ course_accent }}; --accent: {{ theme.accent }}; --accent-dark: {{ theme.accent_dark }}; --accent-ink: {{ theme.accent_ink }}; --accent-dark-ink: {{ theme.accent_dark_ink }};">
   <a class="skip-link" href="#main-content">{{ t(lang, "a11y.skip_to_content") }}</a>
 
-  <header class="polymd-header bg-white border-b border-slate-200 sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3 min-w-0">
-        <a href="/" class="flex items-center gap-2.5 text-slate-900 font-semibold tracking-tight hover:opacity-90 rounded-md px-1 py-0.5 shrink-0">
-          <span class="polymd-brand-mark inline-flex items-center justify-center w-8 h-8 rounded-lg text-white font-bold text-sm" aria-hidden="true">P</span>
-          <span class="truncate">{{ platform.title }}</span>
+  <div class="studio-top">
+    <div class="studio-top-inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="studio-top-left">
+        <a href="/" class="studio-brand">
+          {% if theme.logo_url %}
+          <img src="{{ theme.logo_url }}" alt="{{ platform.title }}" class="studio-logo">
+          {% else %}
+          <span class="polymd-brand-mark studio-brand-mark" aria-hidden="true">Σ</span>
+          {% endif %}
+          <span class="studio-brand-title">{{ platform.title }}</span>
         </a>
-        {% if course_title %}
-        <span class="text-slate-300 select-none" aria-hidden="true">/</span>
-        <a href="/c/{{ course_slug }}" class="text-sm font-medium text-slate-700 hover:text-slate-900 truncate rounded px-1 py-0.5">
-          {{ course_title }}
-        </a>
+        {% if course_switcher %}
+        <span class="studio-divider" aria-hidden="true">|</span>
+        <nav class="studio-course-pills" aria-label="{{ t(lang, 'nav.course_switcher_label') }}">
+          {% for item in course_switcher %}
+          <a
+            href="/c/{{ item.slug }}"
+            class="studio-course-pill{% if item.is_active %} is-active{% endif %}"
+            title="{{ item.title }}"
+            {% if item.is_active %}aria-current="true"{% endif %}
+          >{{ item.label }}</a>
+          {% endfor %}
+        </nav>
+        {% elif course_title %}
+        <span class="studio-divider" aria-hidden="true">|</span>
+        <a href="/c/{{ course_slug }}" class="studio-course-pill is-active truncate">{{ course_title }}</a>
         {% endif %}
       </div>
 
-      <nav aria-label="{{ t(lang, 'nav.main_label') }}" class="flex items-center gap-2 sm:gap-3 text-sm font-medium">
+      <div class="studio-top-right">
+        {% if active_role %}
+        <span class="studio-role-badge studio-role-{{ active_role.value }}">
+          <i data-lucide="shield" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>{{ active_role.label }}</span>
+        </span>
+        {% endif %}
+        <span class="studio-lang-pill hidden sm:inline-flex" aria-label="{{ t(lang, 'nav.language_badge', language=lang|upper) }}">
+          {{ lang|upper }}
+        </span>
+        <button
+          type="button"
+          class="studio-top-btn"
+          data-theme-toggle
+          aria-pressed="false"
+          aria-label="{{ t(lang, 'theme.switch_to_dark') }}"
+          data-label-light="{{ t(lang, 'theme.switch_to_light') }}"
+          data-label-dark="{{ t(lang, 'theme.switch_to_dark') }}"
+          data-text-light="{{ t(lang, 'theme.light') }}"
+          data-text-dark="{{ t(lang, 'theme.dark') }}"
+        >
+          <i data-lucide="moon" class="w-3.5 h-3.5" data-theme-icon aria-hidden="true"></i>
+          <span data-theme-text>{{ t(lang, "theme.dark") }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <header class="polymd-header studio-subbar">
+    <div class="studio-subbar-inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <nav aria-label="{{ t(lang, 'nav.main_label') }}" class="studio-subbar-nav">
         {% block header_nav %}
-        <a href="/" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100" {% if current_path == '/' %}aria-current="page"{% endif %}>
+        <a href="/" class="polymd-nav-link studio-nav-link" {% if current_path == '/' %}aria-current="page"{% endif %}>
           {{ t(lang, "nav.catalog") }}
         </a>
         {% if admin_session %}
-        <a href="/admin" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+        <a href="/admin" class="polymd-nav-link studio-nav-link" {% if current_path == '/admin' %}aria-current="page"{% endif %}>
           {{ t(lang, "nav.platform_admin") }}
         </a>
-        <a href="/logout" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+        <a href="/logout" class="polymd-nav-link studio-nav-link">
           {{ t(lang, "nav.logout") }}
         </a>
         {% else %}
-        <a href="/login" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+        <a href="/login" class="polymd-nav-link studio-nav-link" {% if current_path == '/login' %}aria-current="page"{% endif %}>
           {{ t(lang, "nav.login") }}
         </a>
         {% endif %}
         {% endblock %}
-        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded border border-slate-300 bg-slate-100 text-xs font-semibold uppercase text-slate-700" aria-label="{{ t(lang, 'nav.language_badge', language=lang|upper) }}">
-          {{ lang|upper }}
-        </span>
       </nav>
+
+      <div class="studio-subbar-meta">
+        {% if course_slug and drip_summary and drip_summary.total > 0 %}
+        <span
+          class="badge badge-green badge-pill polymd-mono studio-drip-pill"
+          data-drip-progress-pill
+          data-unlocked="{{ drip_summary.unlocked }}"
+          data-total="{{ drip_summary.total }}"
+        >
+          {{ t(lang, "nav.drip_progress_pill", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}
+        </span>
+        {% endif %}
+      </div>
     </div>
   </header>
 
@@ -58,8 +116,8 @@
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="bg-white border-t border-slate-200 mt-auto">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
+  <footer class="studio-footer mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
       <p>{{ t(lang, "common.powered_by") }}</p>
       <p>{{ t(lang, "common.version", version=polymd_version) }}</p>
     </div>

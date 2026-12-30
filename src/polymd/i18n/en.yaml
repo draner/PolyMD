@@ -34,6 +34,8 @@ nav:
   logout: "Sign out"
   toggle_menu: "Toggle navigation menu"
   language_badge: "Language: {language}"
+  course_switcher_label: "Switch course"
+  drip_progress_pill: "{unlocked}/{total} open ({percentage}%)"
 
 a11y:
   skip_to_content: "Skip to main content"
@@ -306,3 +308,9 @@ errors:
   download_not_found: "Download not found."
   asset_not_found: "Asset not found."
   back_home: "Back to catalog"
+
+theme:
+  light: "Light"
+  dark: "Dark"
+  switch_to_light: "Switch to light mode"
+  switch_to_dark: "Switch to dark mode"

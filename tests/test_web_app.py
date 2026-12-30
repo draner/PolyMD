@@ -204,7 +204,7 @@ def test_catalog_lists_only_listed_courses_and_localizes(tmp_path: Path) -> None
 
     assert response.status_code == 200
     html = response.text
-    assert '<html lang="fr">' in html
+    assert '<html lang="fr"' in html
     assert "PolyMD FR Portal" in html
     assert "Plateforme pédagogique Markdown" in html
     assert "Linear Algebra" in html
