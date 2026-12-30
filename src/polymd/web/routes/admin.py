@@ -254,7 +254,6 @@ async def platform_admin_console(request: Request) -> Response:
             "metric_unlisted": unlisted_count,
             "metric_errors": error_count,
         },
-        use_legacy_css=False,
     )
 
 
@@ -489,7 +488,7 @@ async def course_admin_console(
             "admin_js_labels": _build_admin_js_labels(lang),
         }
     )
-    return render_template(request, "admin_course.html", context, use_legacy_css=False)
+    return render_template(request, "admin_course.html", context)
 
 
 @router.post("/api/c/{slug}/admin/toggle", response_class=JSONResponse)

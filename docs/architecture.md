@@ -23,7 +23,7 @@ flowchart LR
         DB["Repository Layer<br/>(SQLAlchemy 2.x + Alembic)"]
     end
 
-    Static["Vendored Offline Assets<br/>(Tailwind, Alpine, Lucide,<br/>KaTeX, Mermaid)"]
+    Static["Vendored Offline Assets<br/>(WOFF2 Fonts, Layered CSS,<br/>Lucide, KaTeX, Mermaid)"]
     Store[("SQLite (default)<br/>or PostgreSQL<br/>(DATABASE_URL)")]
 
     GitA -->|clone / pull| Sync
@@ -145,25 +145,28 @@ File-backed SQLite URLs automatically create missing parent directories and enab
 
 ## 6. Offline Frontend, Design System & Accessibility
 
-The platform is transitioning incrementally from the legacy `polymd.css` / Tailwind subset stack to the **Swiss Academic Studio** design system documented in [`docs/design-system.md`](design-system.md) and [ADR-0011](adr/0011-swiss-academic-studio-design-system.md).
+PolyMD uses the **Swiss Academic Studio** design system documented in [`docs/design-system.md`](design-system.md) and [ADR-0011](adr/0011-swiss-academic-studio-design-system.md) (legacy `polymd.css`, `polymd.js`, vendored Tailwind CSS, unused Alpine.js, and the temporary `use_legacy_css` flag have all been removed).
 
-- **Expand-phase stylesheet isolation (`use_legacy_css`)**: `render_template()` defaults to `use_legacy_css=True` so unmigrated views keep loading `tailwind.min.css`, `polymd.css`, and `alpine.min.js`. Migrated views (`catalog.html`, `login.html`, `error.html`, `course_home.html`, `admin_platform.html`, `admin_course.html`) pass `use_legacy_css=False` and load only the pure layered CSS stack (`fonts.css`, `tokens.css`, `base.css`, `layout.css`, `components.css`, `prose.css`, `admin.css` with `@layer tokens, base, layout, components, prose, admin;`), the single compact `56px` sticky topbar (`.sas-topbar`), and pure UMD helpers (`ui-feedback.js`, `topbar.js`).
+- **Pure layered CSS (zero build step)**: Every standard route renders through `base.html` and loads seven modular stylesheets ordered via `@layer tokens, base, layout, components, prose, admin;` (`fonts.css`, `tokens.css`, `base.css`, `layout.css`, `components.css`, `prose.css`, `admin.css`), with zero hardcoded hex colors outside `tokens.css`. Standalone teacher-only presentation views (`slides_viewer.html`, `slides_presenter.html`) load `fonts.css`, `tokens.css`, and `slide-presenter.css`.
+- **Adaptive App Shell**:
+  - Single compact sticky `56px` `.sas-topbar` (brand/logo, accessible **Course** switcher dropdown, breadcrumb slot, **Course Search** trigger `Ctrl+K` / `Cmd+K`, **Role** badge, language pill, theme toggle, and account action).
+  - Persistent collapsible **Course** navigation sidebar (`partials/course_sidebar.html`, `course-shell.js`) on **Course** views, persisting desktop collapse state in `localStorage["polymd-sidebar-collapsed"]` (defaulting to `layout.sidebar_collapsed`) and rendering as a focus-trapped slide-over drawer below `1024px`.
+  - Two-tier feedback (`window.PolyMDFeedback` in `ui-feedback.js`): auto-dismissing polite bottom-right toasts (`aria-live="polite"`) for confirmations and persistent dismissible `role="alert"` banners for errors.
 - **Conditional heavy runtime loading**: `polymd.markdown.detect_rich_assets(*html_fragments)` returns `(needs_mermaid, needs_katex)` by inspecting rendered HTML fragments (ignoring `<pre>`/`<code>` blocks for math delimiters). `render_template()` emits KaTeX CSS/JS and Mermaid JS only when required; on `resources.html`, all collection items are inspected so dynamic preview swaps remain supported.
-- Zero external runtime CDNs: all frontend assets are vendored locally under `src/polymd/web/static/` and served via `/static/`:
+- **Zero external runtime CDNs**: All frontend assets are vendored locally under `src/polymd/web/static/` and served via `/static/`:
   - `fonts/*.woff2` — OFL-1.1 variable fonts (Latin + Latin-ext, normal + italic) for `Newsreader`, `Inter`, and `JetBrains Mono` with local license notices (`OFL-*.txt`) and `font-display: swap`.
   - `vendor/katex/` — KaTeX 0.16.22 with 20 local WOFF2 fonts (loaded conditionally).
   - `vendor/mermaid/mermaid.min.js` — Mermaid 11.6.0 (loaded conditionally).
   - `vendor/lucide/lucide.min.js` — Lucide icons 0.487.0.
-  - `vendor/tailwind/tailwind.min.css` and `vendor/alpine/alpine.min.js` — retained temporarily for unmigrated views only.
-- **Polytechnique Studio (Variant C) theming (`polymd.css`, `polymd.js`, `base.html`)**:
-  - Warm academic paper light palette (`--bg-page: #fbfaf8`, `--bg-card: #ffffff`, `--ink: #1c1917`, `--border: #e7e5e4`, ochre inline code chips, olive green published/correct, crimson `#991b1b` solution accents, One-Dark `#18181b` code blocks) and warm charcoal dark mode (`[data-theme="dark"]`: `--bg-page: #141311`, `--bg-card: #1c1b18`, `--ink: #f5f3ef`, `--border: #302d28`).
+  - `js/*.js` — Pure offline UMD modules with zero inline `<script>` tags (`theme-init.js`, `ui-feedback.js`, `topbar.js`, `course-shell.js`, `course-search.js`, `session-reader.js`, `reading-progress.js`, `quiz-engine.js`, `resources-explorer.js`, `assessments-ui.js`, `admin-course.js`, `admin-platform.js`, `slide-embed-guard.js`, `slide-presenter-state.js`, `slide-presenter-bridge.js`, `slide-presenter.js`, `slide-presenter-window.js`).
+- **Warm academic theming & typography presets**:
+  - Warm academic paper light palette (`--bg-page: #fbfaf8`, `--bg-card: #ffffff`, `--ink: #1c1917`, `--border: #e5e1d8`, ochre inline code chips, olive green published/correct, crimson `#991b1b` solution accents, One-Dark `#18181b` code blocks) and warm charcoal dark mode (`[data-theme="dark"]`: `--bg-page: #141311`, `--bg-card: #1c1b18`, `--ink: #f5f3ef`, `--border: #332f29`).
   - Inline `--polymd-accent`, `--accent`, `--accent-dark` (explicit or deterministic WCAG AA fallback via `compute_accessible_dark_accent()`), `--accent-ink`, and `--accent-dark-ink` tokens honor `platform.theme` on `/`, `/login`, and `/admin`, and `course.theme` on `/c/{slug}/...`.
-  - Synchronous no-flash theme initializer (`/static/js/theme-init.js`, zero inline `<script>` tags) + accessible `[data-theme-toggle]` button resolve `localStorage["polymd-theme"]` -> `data-theme-mode` (`light | dark | auto`) -> `prefers-color-scheme`.
-  - Offline typography presets (`html[data-font="editorial" | "serif" | "sans"]`) using local system stacks only.
-  - 2-tier Command Header: dark `#0f172a` `.studio-top` bar (brand/logo, course switcher pills covering `listed: true` courses plus the active unlisted course, role badge, language pill, theme toggle) above sticky `.studio-subbar` navigation bar with live **Drip Content** progress pill (`[data-drip-progress-pill]`) on course pages.
+  - Synchronous no-flash theme initializer (`/static/js/theme-init.js`) + accessible `[data-theme-toggle]` button (`topbar.js`) resolve `localStorage["polymd-theme"]` -> `data-theme-mode` (`light | dark | auto`) -> `prefers-color-scheme`.
+  - Declarative typography presets (`html[data-font="editorial" | "serif" | "sans"]`) pairing vendored `Newsreader`, `Inter`, and `JetBrains Mono` variable fonts with system fallbacks and `tabular-nums` for counters, scores, timers, and tables.
   - Course branding URLs (`/c/{slug}/theme/logo`, `/c/{slug}/theme/favicon`) are only emitted when `perms.can_view_course` is true, preventing redirect leaks on password-gated `/c/{slug}/login` pages.
 - HTTP responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` (required so precompiled Marp slide HTML renders inside the **Session** preview and **Slide Presenter** `<iframe>`s), and `Referrer-Policy: strict-origin-when-cross-origin`.
-- Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link targeting `#main-content`, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, `:focus-visible` outlines, and WCAG AA contrast.
+- Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link targeting `#main-content`, global `scroll-padding-top` (WCAG 2.2 AA Focus Not Obscured), `>= 36px` desktop / `>= 44px` touch targets, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, `:focus-visible` outlines, and WCAG 2.1 AA contrast (`>= 4.5:1`) verified automatically by `tests/test_design_system.py`.
 - Respects `prefers-reduced-motion`.
 
 ---

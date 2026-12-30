@@ -545,6 +545,40 @@ def test_wheel_packages_all_scaffold_template_assets(tmp_path: Path) -> None:
     }
     assert not legacy, f"Unexpected legacy scaffold assets in wheel: {sorted(legacy)}"
 
+    removed_frontend = {
+        name
+        for name in names
+        if name.startswith(
+            (
+                "polymd/web/static/vendor/tailwind/",
+                "polymd/web/static/vendor/alpine/",
+            )
+        )
+        or name
+        in {
+            "polymd/web/static/css/polymd.css",
+            "polymd/web/static/js/polymd.js",
+            "polymd/web/templates/partials/course_nav.html",
+        }
+    }
+    assert not removed_frontend, f"Removed legacy frontend files found in wheel: {sorted(removed_frontend)}"
+
+    required_frontend = {
+        "polymd/web/static/css/fonts.css",
+        "polymd/web/static/css/tokens.css",
+        "polymd/web/static/css/base.css",
+        "polymd/web/static/css/layout.css",
+        "polymd/web/static/css/components.css",
+        "polymd/web/static/css/prose.css",
+        "polymd/web/static/css/admin.css",
+        "polymd/web/static/css/slide-presenter.css",
+        "polymd/web/static/fonts/inter-latin-wght-normal.woff2",
+        "polymd/web/static/fonts/newsreader-latin-wght-normal.woff2",
+        "polymd/web/static/fonts/jetbrains-mono-latin-wght-normal.woff2",
+    }
+    missing_frontend = required_frontend - names
+    assert not missing_frontend, f"Missing layered frontend assets in wheel: {sorted(missing_frontend)}"
+
 
 # ---------------------------------------------------------------------------
 # build-slides

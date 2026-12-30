@@ -292,7 +292,6 @@ def _render_course_login(
             "error_message": error_message,
         },
         status_code=status_code,
-        use_legacy_css=False,
     )
     if headers:
         for key, value in headers.items():
@@ -470,7 +469,7 @@ async def course_home(request: Request, slug: str) -> Response:
             "role_banner": role_banner,
         }
     )
-    return render_template(request, "course_home.html", context, use_legacy_css=False)
+    return render_template(request, "course_home.html", context)
 
 
 def _load_markdown_doc(
@@ -671,7 +670,6 @@ async def session_view(
         request,
         "session.html",
         context,
-        use_legacy_css=False,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
     )

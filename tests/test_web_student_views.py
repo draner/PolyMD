@@ -766,12 +766,12 @@ resources:
         assert "data-item-metadata=" in res_resp.text
         assert "difficulty" in res_resp.text
 
-    # Behavioral check: polymd.js reads data-item-metadata when switching offline before search API.
+    # Behavioral check: resources-explorer.js reads data-item-metadata when switching offline before search API.
     js_check = """
 const fs = require('fs');
-const code = fs.readFileSync('src/polymd/web/static/js/polymd.js', 'utf8');
+const code = fs.readFileSync('src/polymd/web/static/js/resources-explorer.js', 'utf8');
 if (!code.includes('data-item-metadata')) {
-  console.error('FAIL: polymd.js does not read data-item-metadata');
+  console.error('FAIL: resources-explorer.js does not read data-item-metadata');
   process.exit(1);
 }
 console.log('OK');
