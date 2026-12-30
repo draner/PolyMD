@@ -58,7 +58,10 @@
           <a
             href="{{ session_url }}"
             class="sas-sidebar-link sas-sidebar-session-link{% if not item.is_open %} is-locked{% endif %}"
+            data-session-id="{{ item.id }}"
             data-sidebar-session-state="{{ 'open' if item.is_open else 'locked' }}"
+            data-label-open="{{ t(lang, 'course.status_open') }}"
+            data-label-locked="{{ t(lang, 'course.locked_badge') }}"
             title="{{ item.badge }} — {{ item.title }}"
             {% if current_path == session_url %}aria-current="page"{% endif %}
           >

@@ -54,6 +54,28 @@
     return region;
   }
 
+  function resolveDismissLabel(opts, doc, region) {
+    if (opts && opts.dismissLabel) {
+      return String(opts.dismissLabel);
+    }
+    if (region && typeof region.getAttribute === "function") {
+      var fromRegion = region.getAttribute("data-label-dismiss");
+      if (fromRegion) {
+        return fromRegion;
+      }
+    }
+    if (doc && typeof doc.getElementById === "function") {
+      var fallbackRegion = doc.getElementById("sas-toast-region") || doc.getElementById("sas-alert-region");
+      if (fallbackRegion && typeof fallbackRegion.getAttribute === "function") {
+        var fromFallback = fallbackRegion.getAttribute("data-label-dismiss");
+        if (fromFallback) {
+          return fromFallback;
+        }
+      }
+    }
+    return "Dismiss";
+  }
+
   function createDismissButton(doc, label, onDismiss) {
     var btn = doc.createElement("button");
     btn.type = "button";
@@ -107,7 +129,7 @@
       toastEl.remove();
     };
 
-    var dismissBtn = createDismissButton(doc, opts.dismissLabel || "Dismiss", removeNow);
+    var dismissBtn = createDismissButton(doc, resolveDismissLabel(opts, doc, region), removeNow);
     toastEl.appendChild(dismissBtn);
     region.appendChild(toastEl);
 
@@ -145,7 +167,7 @@
     alertEl.appendChild(contentEl);
 
     if (opts.dismissible !== false) {
-      var dismissBtn = createDismissButton(doc, opts.dismissLabel || "Dismiss", function () {
+      var dismissBtn = createDismissButton(doc, resolveDismissLabel(opts, doc, container), function () {
         alertEl.remove();
       });
       alertEl.appendChild(dismissBtn);

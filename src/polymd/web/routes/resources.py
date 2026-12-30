@@ -537,7 +537,6 @@ async def course_assessments(
     if final_exam_doc is not None:
         for question in final_exam_doc.questions:
             assess_fragments.append(question.prompt)
-            assess_fragments.append(question.explanation)
             assess_fragments.extend(opt.text for opt in question.options)
     if report_dashboard is not None:
         assess_fragments.append(report_dashboard.summary.html)

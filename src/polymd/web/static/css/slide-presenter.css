@@ -3,13 +3,13 @@
  */
 
 :root {
-  --sp-bg: var(--code-bg, #0f0f11);
+  --sp-bg: var(--code-bg);
   --sp-surface: rgba(28, 27, 24, 0.9);
-  --sp-surface-solid: var(--bg-card, #1c1b18);
+  --sp-surface-solid: var(--bg-card);
   --sp-surface-hover: rgba(63, 63, 70, 0.72);
   --sp-border: rgba(245, 243, 239, 0.16);
-  --sp-ink: var(--ink, #f5f3ef);
-  --sp-ink-muted: var(--ink-muted, #c9c3b8);
+  --sp-ink: var(--ink);
+  --sp-ink-muted: var(--ink-muted);
   --sp-accent: var(--accent-dark);
   --sp-accent-ink: var(--accent-dark-ink);
   --sp-accent-soft: color-mix(in srgb, var(--sp-accent) 22%, transparent);

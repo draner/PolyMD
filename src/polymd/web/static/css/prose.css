@@ -195,7 +195,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 1.75rem;
+    min-height: var(--target-desktop);
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-xs);
     border: 1px solid var(--code-btn-border);
@@ -216,6 +216,12 @@
     border-color: var(--green-border);
     background-color: var(--green-bg);
     color: var(--green);
+  }
+
+  @media (pointer: coarse) {
+    .sas-prose .polymd-copy-btn {
+      min-height: var(--target-touch);
+    }
   }
 
   /* Mermaid diagram containers emitted by renderer.py. */

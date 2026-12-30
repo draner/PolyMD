@@ -373,11 +373,21 @@
         if (btn.classList && typeof btn.classList.add === "function") {
           btn.classList.add("is-copied");
         }
-        if (liveRegion) {
-          liveRegion.textContent = feedback.announcement;
-        }
         if (feedbackApi && typeof feedbackApi.toast === "function") {
-          feedbackApi.toast(feedback.announcement, { type: "success" });
+          var toastRegion =
+            typeof doc.getElementById === "function"
+              ? doc.getElementById("sas-toast-region")
+              : null;
+          var dismissLabel =
+            toastRegion && typeof toastRegion.getAttribute === "function"
+              ? toastRegion.getAttribute("data-label-dismiss") || undefined
+              : undefined;
+          feedbackApi.toast(feedback.announcement, {
+            type: "success",
+            dismissLabel: dismissLabel,
+          });
+        } else if (liveRegion) {
+          liveRegion.textContent = feedback.announcement;
         }
 
         setTimeoutFn(function () {

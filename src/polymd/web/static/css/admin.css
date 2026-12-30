@@ -54,29 +54,8 @@
     gap: var(--space-2);
   }
 
-  /* KPI Summary Grid. */
-  .sas-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-    gap: var(--space-4);
-  }
-
-  @media (min-width: 640px) {
-    .sas-kpi-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (min-width: 1024px) {
-    .sas-kpi-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-
-  .sas-kpi-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+  /* Admin-scoped KPI card presentation (shared grid/value live in @layer components). */
+  .sas-admin-shell .sas-kpi-card {
     padding: var(--space-5);
     border-radius: var(--radius-md);
     border: 1px solid var(--border);
@@ -89,15 +68,6 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--ink-muted);
-  }
-
-  .sas-kpi-value {
-    margin-top: var(--space-1);
-    font-size: var(--text-3xl);
-    font-weight: 700;
-    color: var(--ink);
-    line-height: var(--leading-tight);
-    font-variant-numeric: tabular-nums;
   }
 
   .sas-kpi-value-danger {
@@ -203,50 +173,6 @@
     min-width: 0;
   }
 
-  /* Analytics sub-tabs (pill tabs). */
-  .sas-pill-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .sas-pill-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    min-height: var(--target-desktop);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-card);
-    color: var(--ink-muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    white-space: nowrap;
-    transition: background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out);
-  }
-
-  .sas-pill-tab:hover {
-    background-color: var(--bg-hover);
-    color: var(--ink);
-  }
-
-  .sas-pill-tab[aria-selected="true"] {
-    background-color: var(--accent-active);
-    border-color: var(--accent-active);
-    color: var(--accent-active-ink);
-  }
-
-  .sas-pill-tab svg {
-    width: 0.9375rem;
-    height: 0.9375rem;
-    flex-shrink: 0;
-  }
-
   .sas-admin-tabpanel {
     display: flex;
     flex-direction: column;
@@ -282,16 +208,6 @@
     filter: brightness(0.96);
   }
 
-  .sas-btn-danger {
-    background-color: var(--crimson-bg);
-    border-color: var(--crimson-border);
-    color: var(--crimson);
-  }
-
-  .sas-btn-danger:hover {
-    filter: brightness(0.96);
-  }
-
   .sas-btn-danger-solid {
     background-color: var(--crimson);
     border-color: var(--crimson);
@@ -300,12 +216,6 @@
 
   .sas-btn-danger-solid:hover {
     filter: brightness(0.92);
-  }
-
-  .sas-btn-sm {
-    min-height: var(--target-desktop);
-    padding: var(--space-2) var(--space-3);
-    font-size: var(--text-xs);
   }
 
   .sas-btn[aria-disabled="true"] {
@@ -391,43 +301,19 @@
     background-color: var(--bg-card);
   }
 
-  .sas-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .sas-table thead th {
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--border);
-    background-color: var(--bg-paper-2);
-    color: var(--ink);
-    font-weight: 600;
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .sas-table tbody th,
-  .sas-table tbody td {
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--border);
-    color: var(--ink-body);
-    vertical-align: middle;
-  }
-
-  .sas-table tbody th {
+  /* Admin-scoped data table refinements (shared .sas-table lives in @layer components). */
+  .sas-admin-shell .sas-table tbody th {
     text-align: left;
     font-weight: 500;
     color: var(--ink);
   }
 
-  .sas-table tbody tr:last-child th,
-  .sas-table tbody tr:last-child td {
+  .sas-admin-shell .sas-table tbody tr:last-child th,
+  .sas-admin-shell .sas-table tbody tr:last-child td {
     border-bottom: none;
   }
 
-  .sas-table tbody tr.is-selected-row {
+  .sas-admin-shell .sas-table tbody tr.is-selected-row {
     background-color: var(--accent-soft);
   }
 
@@ -452,12 +338,12 @@
     background-color: var(--bg-card);
   }
 
-  .sas-table thead th.sas-sticky-col {
-    background-color: var(--bg-paper-2);
+  .sas-admin-shell .sas-table thead th.sas-sticky-col {
+    background-color: var(--bg-subtle);
     z-index: 3;
   }
 
-  .sas-table tbody tr.is-selected-row .sas-sticky-col {
+  .sas-admin-shell .sas-table tbody tr.is-selected-row .sas-sticky-col {
     background-color: var(--accent-soft);
   }
 
@@ -499,27 +385,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* Sortable Gradebook Header Button. */
-  .sas-sort-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-height: var(--target-desktop);
-    padding: var(--space-1) var(--space-2);
-    margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
-    border: 1px solid transparent;
-    border-radius: var(--radius-xs);
-    background-color: transparent;
-    color: inherit;
-    font: inherit;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .sas-sort-btn:hover {
-    background-color: var(--bg-hover);
-  }
-
+  /* Admin sort indicator (shared .sas-sort-btn lives in @layer components). */
   .sas-sort-indicator {
     display: inline-block;
     font-size: var(--text-xs);
@@ -528,8 +394,8 @@
     text-align: center;
   }
 
-  th[aria-sort="ascending"] .sas-sort-indicator,
-  th[aria-sort="descending"] .sas-sort-indicator {
+  .sas-admin-shell th[aria-sort="ascending"] .sas-sort-indicator,
+  .sas-admin-shell th[aria-sort="descending"] .sas-sort-indicator {
     color: var(--accent-active);
   }
 
@@ -683,20 +549,7 @@
     resize: vertical;
   }
 
-  /* Split layouts & Quiz Drilldown. */
-  .sas-split-5-7 {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-  }
-
-  @media (min-width: 1024px) {
-    .sas-split-5-7 {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-      align-items: start;
-    }
-  }
-
+  /* Quiz Drilldown split layout (shared .sas-split-5-7 lives in @layer components). */
   .sas-split-2 {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -890,10 +743,7 @@
   /* Touch devices: >= 44px hit targets and 8px+ separation. */
   @media (pointer: coarse) {
     .sas-admin-section-tab,
-    .sas-pill-tab,
-    .sas-btn-sm,
     .sas-drip-pill,
-    .sas-sort-btn,
     .sas-quiz-pick-btn,
     .sas-select,
     .sas-checkbox-label,
@@ -901,8 +751,7 @@
       min-height: var(--target-touch);
     }
 
-    .sas-drip-pill,
-    .sas-btn-sm {
+    .sas-drip-pill {
       padding-inline: var(--space-4);
     }
   }

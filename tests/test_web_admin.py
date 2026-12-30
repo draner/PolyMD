@@ -1040,7 +1040,12 @@ def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_moda
         assert "Escape" in js
         assert "delimiter=semicolon" in js or "semicolon" in js
         assert "bom" in js
-        assert "data-drip-progress-pill" in js
+        assert "data-drip-progress-pill" not in js
+        assert "data-sidebar-session-state" in js
+        assert "data-gb-sort-status" in js
+        assert "restoreFocusKey" in js
+        assert "trash-2" in js
+        assert "offsetParent" in js
         assert "edit-score" not in js.lower()
         assert "bulk-delete" not in js.lower()
 

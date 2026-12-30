@@ -381,3 +381,179 @@ def test_login_and_error_pages_use_swiss_academic_studio_and_a11y_contracts(
         assert "sas-error-card" in err.text
         assert "404" in err.text
 
+
+def test_review_fixes_css_layering_targets_and_scroll_margin() -> None:
+    admin_css = re.sub(
+        r"/\*.*?\*/",
+        "",
+        (CSS_DIR / "admin.css").read_text(encoding="utf-8"),
+        flags=re.DOTALL,
+    )
+    # Shared primitives must NOT be redeclared un-scoped in @layer admin.
+    for selector in (
+        ".sas-kpi-grid",
+        ".sas-kpi-card",
+        ".sas-kpi-value",
+        ".sas-pill-tabs",
+        ".sas-pill-tab",
+        ".sas-btn-sm",
+        ".sas-btn-danger",
+        ".sas-table",
+        ".sas-sort-btn",
+        ".sas-split-5-7",
+    ):
+        pattern = re.compile(rf"(?<!\.sas-admin-shell\s){re.escape(selector)}\s*[{{\s,]")
+        matches = [
+            m.group(0)
+            for m in pattern.finditer(admin_css)
+            if not admin_css[max(0, m.start() - 25) : m.start()].endswith(".sas-admin-shell ")
+        ]
+        assert not matches, f"Un-scoped duplicate selector '{selector}' found in admin.css"
+
+    components_css = (CSS_DIR / "components.css").read_text(encoding="utf-8")
+    prose_css = (CSS_DIR / "prose.css").read_text(encoding="utf-8")
+
+    # Quiz questions & fields clear the sticky topbar + sticky quiz progress bar.
+    assert "scroll-margin-top:" in components_css
+    assert re.search(
+        r"\.sas-quiz-question\s*\{[^}]*scroll-margin-top:",
+        components_css,
+        flags=re.DOTALL,
+    )
+    assert re.search(
+        r"\.sas-quiz-name-field\s*\{[^}]*scroll-margin-top:",
+        components_css,
+        flags=re.DOTALL,
+    )
+
+    # Compact interactive controls meet >= 36px desktop and >= 44px touch minimums.
+    for selector in (
+        ".sas-input-addon-btn",
+        ".sas-alert-dismiss",
+        ".sas-toc-link",
+        ".sas-toc-top-btn",
+        ".sas-lab-copy-btn",
+        ".sas-filter-pill",
+        ".sas-filter-tag",
+        ".sas-chip-link",
+    ):
+        assert re.search(
+            rf"{re.escape(selector)}\s*\{{[^}}]*min-height:\s*var\(--target-desktop\)",
+            components_css,
+            flags=re.DOTALL,
+        ), f"{selector} missing desktop min-height: var(--target-desktop)"
+    assert re.search(
+        r"\.polymd-copy-btn\s*\{[^}]*min-height:\s*var\(--target-desktop\)",
+        prose_css,
+        flags=re.DOTALL,
+    )
+    assert "var(--target-touch)" in prose_css
+
+    coarse_blocks = "\n".join(
+        re.findall(r"@media\s*\(pointer:\s*coarse\)\s*\{((?:[^{}]*|\{[^{}]*\})*)\}", components_css)
+    )
+    for selector in (
+        ".sas-input-addon-btn",
+        ".sas-alert-dismiss",
+        ".sas-toc-link",
+        ".sas-toc-top-btn",
+        ".sas-lab-copy-btn",
+        ".sas-filter-pill",
+        ".sas-filter-tag",
+        ".sas-chip-link",
+    ):
+        assert selector in coarse_blocks, f"{selector} missing from @media (pointer: coarse)"
+
+    # slide-presenter.css should not repeat redundant hex fallbacks inside var().
+    sp_css = (CSS_DIR / "slide-presenter.css").read_text(encoding="utf-8")
+    assert not re.search(r"var\(--[a-z0-9-]+,\s*#[0-9a-fA-F]{3,8}\)", sp_css)
+
+
+def test_review_fixes_js_and_template_contracts(tmp_path: Path) -> None:
+    res_js = (STATIC_DIR / "js" / "resources-explorer.js").read_text(encoding="utf-8")
+    assert 'securityLevel: "strict"' in res_js
+    assert "data-mermaid-source" in res_js
+    assert "MutationObserver" in res_js
+    assert "pushUrlState(tabKey || currentTab, activeItemId, true)" in res_js
+
+    search_js = (STATIC_DIR / "js" / "course-search.js").read_text(encoding="utf-8")
+    assert 'aria-labelledby' in search_js
+    assert 'input.setAttribute("aria-expanded", "true")' in search_js
+    assert 'input.setAttribute("aria-expanded", "false")' in search_js
+
+    quiz_tpl = (
+        REPO_ROOT / "src" / "polymd" / "web" / "templates" / "partials" / "quiz_form.html"
+    ).read_text(encoding="utf-8")
+    assert "polymd-quiz-" not in quiz_tpl
+    assert "<script" not in quiz_tpl
+
+    quiz_js = (STATIC_DIR / "js" / "quiz-engine.js").read_text(encoding="utf-8")
+    for legacy_cls in (
+        "polymd-quiz-card",
+        "polymd-quiz-error",
+        "polymd-quiz-review",
+        "polymd-quiz-summary",
+        "polymd-quiz-inline",
+        "polymd-badge-bonus",
+    ):
+        assert legacy_cls not in quiz_js, f"Obsolete class {legacy_cls} left in quiz-engine.js"
+    # Keep sessionStorage key prefix intact.
+    assert 'DRAFT_KEY_PREFIX = "polymd-quiz-draft:"' in quiz_js
+
+    # Localized dismiss label & Escape keycap in EN and FR.
+    course_dir = tmp_path / "fr-course"
+    course_dir.mkdir(parents=True, exist_ok=True)
+    (course_dir / "page.md").write_text("---\ntitle: Guide\n---\n\nHello.\n", encoding="utf-8")
+    (course_dir / "course.yaml").write_text(
+        """schema_version: "1"
+title: "Cours FR"
+code: "FR-101"
+language: "fr"
+layout:
+  content_width: "wide"
+sessions:
+  - id: "s1"
+    title: "Intro"
+resources:
+  pages:
+    - id: "guide"
+      title: "Guide"
+      file: "page.md"
+""",
+        encoding="utf-8",
+    )
+    cfg = tmp_path / "fr.yaml"
+    cfg.write_text(
+        f"""platform:
+  title: "Studio FR"
+  default_language: "fr"
+  data_dir: "{(tmp_path / 'fr-data').as_posix()}"
+  sync_on_startup: false
+courses:
+  - slug: "fr-course"
+    listed: true
+    source:
+      type: "local"
+      path: "{course_dir.as_posix()}"
+    access:
+      mode: "public"
+""",
+        encoding="utf-8",
+    )
+    from polymd.config import load_platform_config
+
+    settings = RuntimeSettings(
+        env="development",
+        admin_key="test-key",
+        auth_secret_key="0123456789abcdef0123456789abcdef",
+        cookie_secure=False,
+        database_url=f"sqlite:///{(tmp_path / 'fr-data' / 'test.db').as_posix()}",
+    )
+    with TestClient(create_app(load_platform_config(cfg), settings, run_startup_sync=False)) as client:
+        html = client.get("/c/fr-course/resources").text
+        assert 'data-label-dismiss="Fermer"' in html
+        assert ">Échap</kbd>" in html
+        assert 'aria-expanded="false"' in html
+        assert "content-width-wide" in html
+
+

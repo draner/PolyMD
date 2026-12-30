@@ -45,6 +45,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Security, accessibility & review remediation (Swiss Academic Studio)**:
+  - Enabled Mermaid `securityLevel: "strict"`, source caching (`data-mermaid-source`), and `data-theme` `MutationObserver` re-rendering inside `resources-explorer.js`, plus `replaceState` URL sync when filtering falls back to the first matching **Collection** item.
+  - Preserved keyboard focus on Gradebook sort headers after re-render and added polite `role="status"` sort announcements in Course Admin (`admin-course.js`, `admin_course.html`), synced left Course sidebar `[data-sidebar-session-state]` links on Drip toggles, removed dead `[data-drip-progress-pill]` code, restored Lucide `trash-2` icons on dynamic Submissions Delete buttons, and filtered hidden elements in the delete modal focus trap.
+  - Restored `layout.content_width` on Resource `page` documents (`resources.html`), restored active `doc.summary` and per-document `doc.duration` in the compact Session header (`session.html`), moved `quiz-engine.js` script loading to `session.html` and `assessments.html` only when a quiz is present, and removed obsolete unstyled `polymd-quiz-*` / `polymd-slides-preview-16x9` classes.
+  - Localized toast/alert dismiss button `aria-label` via `data-label-dismiss` (`common.dismiss`) across `base.html`, `ui-feedback.js`, `admin-platform.js`, `session-reader.js`, `quiz-engine.js`, and `admin-course.js`, and localized `Esc` / `Échap` keycaps in `course_search.html` (`search.key_escape`).
+  - Added `scroll-margin-top` offsets on quiz questions and inputs to clear the sticky progress bar, enforced `>= 36px` desktop / `>= 44px` touch target sizes across remaining compact controls (`components.css`, `prose.css`), removed un-scoped duplicate selectors shadowing `@layer components` from `admin.css`, and dropped redundant hex fallbacks on `var()` tokens in `slide-presenter.css`.
+  - Balanced Course Search group clipping (`_balance_group_results`) so `collections` are never starved by `sessions` and `resources`, deduplicated Session Markdown search matching, added `aria-labelledby` on search result groups and accurate `aria-expanded` toggling, removed unrendered quiz `explanation` fields from pre-submit `detect_rich_assets()` checks, eliminated duplicate error toasts on quiz failures and double polite announcements on Lab command copies, and removed dead `session_links` context in `course.py`.
+  - Updated `docs/architecture.md`, `docs/adr/0011-swiss-academic-studio-design-system.md`, and `docs/design-system.md` §5.
+
+### Fixed
+
 - Fixed **Slide Presenter** capture-phase keyboard interception (`slide-presenter-bridge.js`), `Shift+Space` navigation, undoable erase/clear snapshots, server-side `.bespoke-marp-note` stripping on `/raw`, reload `hello` handshake, `detectAspectRatio()` handling, localized `<kbd>` labels, focus-trapped shortcuts modal, and `session_01.md` shortcut cue (`S` → `P`).
 - Fixed dual-mode Session reading progress and TOC scrollspy (`reading-progress.js`, `session-reader.js`), dark-mode Mermaid re-rendering on runtime theme toggle, inline icon+label alignment without wrapping, seamless code-block containers with zero corner gaps, and tablist double-binding guards (`[data-custom-tablist]`).
 

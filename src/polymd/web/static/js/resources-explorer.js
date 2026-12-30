@@ -193,6 +193,57 @@
     return hits;
   }
 
+  var mermaidThemeObserver = null;
+  var lastMermaidTheme = null;
+
+  function renderMermaidNodes(nodes) {
+    if (!nodes || !nodes.length || typeof window === "undefined" || !window.mermaid) {
+      return;
+    }
+    try {
+      var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      var nextTheme = isDark ? "dark" : "neutral";
+      Array.prototype.forEach.call(nodes, function (el) {
+        if (!el.hasAttribute("data-mermaid-source")) {
+          el.setAttribute("data-mermaid-source", el.textContent || "");
+        } else if (lastMermaidTheme !== nextTheme) {
+          el.removeAttribute("data-processed");
+          el.textContent = el.getAttribute("data-mermaid-source") || "";
+        }
+      });
+      window.mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: nextTheme,
+      });
+      lastMermaidTheme = nextTheme;
+      window.mermaid.run({ nodes: nodes });
+    } catch (_err) {
+      // Ignore Mermaid render errors inside preview pane.
+    }
+  }
+
+  function ensureMermaidThemeObserver() {
+    if (mermaidThemeObserver || typeof MutationObserver !== "function" || typeof document === "undefined") {
+      return;
+    }
+    mermaidThemeObserver = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i += 1) {
+        if (mutations[i].attributeName === "data-theme") {
+          var allNodes = document.querySelectorAll("[data-resources-explorer] .mermaid");
+          if (allNodes.length) {
+            renderMermaidNodes(allNodes);
+          }
+          break;
+        }
+      }
+    });
+    mermaidThemeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+  }
+
   function enhanceRichContent(container) {
     if (!container || typeof window === "undefined") {
       return;
@@ -218,13 +269,8 @@
     if (window.mermaid && typeof window.mermaid.run === "function") {
       var nodes = container.querySelectorAll(".mermaid");
       if (nodes.length) {
-        try {
-          var isDark = document.documentElement.getAttribute("data-theme") === "dark";
-          window.mermaid.initialize({ startOnLoad: false, theme: isDark ? "dark" : "neutral" });
-          window.mermaid.run({ nodes: nodes });
-        } catch (_err) {
-          // Ignore Mermaid render errors inside preview pane.
-        }
+        renderMermaidNodes(nodes);
+        ensureMermaidThemeObserver();
       }
     }
   }
@@ -716,6 +762,9 @@
               activeItemId = next ? next.id : "";
               renderList(explorer, activeItems, activeItemId, selectItem);
               renderPreview(explorer, next, query);
+              if (!keep) {
+                pushUrlState(tabKey || currentTab, activeItemId, true);
+              }
             })
             .catch(function () {
               // Preserve current server-rendered state on transient failure.

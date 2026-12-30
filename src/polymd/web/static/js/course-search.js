@@ -333,7 +333,10 @@
         var section = document.createElement("div");
         section.className = "sas-search-group";
         section.setAttribute("role", "group");
+        var headingId = "sas-search-group-" + String(group.key || globalIdx);
+        section.setAttribute("aria-labelledby", headingId);
         var heading = document.createElement("div");
+        heading.id = headingId;
         heading.className = "sas-search-group-label";
         heading.textContent = String(group.label || "");
         section.appendChild(heading);
@@ -470,6 +473,7 @@
       }
       lastOpener = opener || document.activeElement;
       backdrop.hidden = false;
+      input.setAttribute("aria-expanded", "true");
       document.body.classList.add("sas-drawer-lock");
       triggers.forEach(function (btn) {
         btn.setAttribute("aria-expanded", "true");
@@ -496,6 +500,7 @@
         abortController = null;
       }
       backdrop.hidden = true;
+      input.setAttribute("aria-expanded", "false");
       document.body.classList.remove("sas-drawer-lock");
       triggers.forEach(function (btn) {
         btn.setAttribute("aria-expanded", "false");

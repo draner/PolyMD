@@ -167,10 +167,10 @@
     {% include "partials/course_sidebar.html" %}
     <div class="sas-sidebar-backdrop" data-drawer-backdrop hidden></div>
     <main id="main-content" tabindex="-1" class="sas-main sas-app-main">
-      <div id="sas-alert-region" class="sas-alert-region"></div>
+      <div id="sas-alert-region" class="sas-alert-region" data-label-dismiss="{{ t(lang, 'common.dismiss') }}"></div>
   {% else %}
   <main id="main-content" tabindex="-1" class="sas-main sas-container">
-    <div id="sas-alert-region" class="sas-alert-region"></div>
+    <div id="sas-alert-region" class="sas-alert-region" data-label-dismiss="{{ t(lang, 'common.dismiss') }}"></div>
   {% endif %}
     {% block content %}{% endblock %}
   </main>
@@ -185,7 +185,7 @@
     </div>
   </footer>
 
-  <div id="sas-toast-region" class="sas-toast-region" aria-live="polite" aria-atomic="true"></div>
+  <div id="sas-toast-region" class="sas-toast-region" aria-live="polite" aria-atomic="true" data-label-dismiss="{{ t(lang, 'common.dismiss') }}"></div>
   {% if course_slug %}
   {% include "partials/course_search.html" %}
   {% endif %}

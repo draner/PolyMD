@@ -384,6 +384,7 @@ search:
   hint_navigate: "Naviguer"
   hint_open: "Ouvrir"
   hint_close: "Fermer"
+  key_escape: "Échap"
 
 assessments:
   page_title: "Évaluations — {course_title}"
@@ -582,6 +583,7 @@ admin:
   sync_no_error: "Aucune erreur de synchronisation."
   sort_ascending: "croissant"
   sort_descending: "décroissant"
+  sorted_announcement: "Trié par {column}, {direction}"
   sort_by_aria: "Trier par {column}"
   select_quiz_aria: "Afficher l'analytique pour {title}"
   dismiss_label: "Fermer"

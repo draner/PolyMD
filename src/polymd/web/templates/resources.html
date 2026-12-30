@@ -61,7 +61,7 @@
       class="sas-res-panel"
       {% if panel_key != current_tab %}hidden{% endif %}
     >
-      <article class="sas-card sas-res-doc-card" id="page-{{ item.id }}" aria-labelledby="page-title-{{ item.id }}">
+      <article class="sas-card sas-res-doc-card content-width-{{ manifest.layout.content_width }}" id="page-{{ item.id }}" aria-labelledby="page-title-{{ item.id }}">
         <div class="sas-card-body">
           <div class="sas-res-toolbar">
             <div class="sas-res-toolbar-meta">
@@ -75,7 +75,7 @@
               <span>{{ t(lang, "session.download_markdown") }}</span>
             </a>
           </div>
-          <div class="sas-prose">
+          <div class="sas-prose content-width-{{ manifest.layout.content_width }}">
             {{ item.doc.html | safe }}
           </div>
         </div>

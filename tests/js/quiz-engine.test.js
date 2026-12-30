@@ -541,3 +541,33 @@ test("initQuizForm submits multi-attempt quizzes directly without modal confirma
   assert.equal(fetchCalls.length, 1);
   assert.equal(h.localStore.getItem(STUDENT_NAME_STORAGE_KEY), "Bob Lee");
 });
+
+test("initQuizForm does not fire auto-dismissing error toast on HTTP or network failure", async () => {
+  const toasts = [];
+  const prevFeedback = globalThis.PolyMDFeedback;
+  globalThis.PolyMDFeedback = {
+    toast: (msg, opts) => {
+      toasts.push({ msg, opts });
+    },
+  };
+  try {
+    const h = buildQuizHarness({ singleAttempt: false });
+    h.nameInput.value = "Bob Lee";
+    initQuizForm(h.form, {
+      doc: h.doc,
+      localStorage: h.localStore,
+      sessionStorage: h.sessionStore,
+      fetchFn: async () => ({
+        ok: false,
+        status: 500,
+        json: async () => ({ detail: "Server error" }),
+      }),
+    });
+    h.form.dispatch("submit");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(h.errorSummary.hidden, false);
+    assert.equal(toasts.filter((t) => t.opts && t.opts.type === "error").length, 0);
+  } finally {
+    globalThis.PolyMDFeedback = prevFeedback;
+  }
+});

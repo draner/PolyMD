@@ -2,33 +2,33 @@
    Security invariant: NEVER render correct_answer, marked_correct, or explanation before submit. #}
 {% set total_questions = quiz_doc.questions | length %}
 <section
-  class="polymd-card polymd-quiz-card sas-card sas-quiz-card"
+  class="sas-card sas-quiz-card"
   aria-labelledby="quiz-heading-{{ quiz_id }}"
   data-quiz-card
 >
-  <div class="polymd-quiz-header sas-quiz-header">
-    <h2 id="quiz-heading-{{ quiz_id }}" class="polymd-quiz-title sas-quiz-title">
+  <div class="sas-quiz-header">
+    <h2 id="quiz-heading-{{ quiz_id }}" class="sas-quiz-title">
       {% if quiz_doc.title %}{{ quiz_doc.title }}{% elif quiz_is_final %}{{ t(lang, "quiz.final_exam_heading") }}{% else %}{{ t(lang, "quiz.heading") }}{% endif %}
     </h2>
-    <div class="polymd-quiz-meta sas-quiz-meta">
+    <div class="sas-quiz-meta">
       {% if quiz_doc.max_score is not none %}
-      <span class="polymd-badge polymd-badge-muted sas-badge sas-mono">/ {{ '%g' % quiz_doc.max_score }}</span>
+      <span class="sas-badge sas-mono">/ {{ '%g' % quiz_doc.max_score }}</span>
       {% endif %}
     </div>
   </div>
 
   {% if quiz_doc.single_attempt %}
-  <div class="polymd-alert polymd-alert-warning polymd-quiz-notice sas-alert sas-alert-warning" role="note">
+  <div class="sas-alert sas-alert-warning" role="note">
     {{ t(lang, "quiz.single_attempt_notice") }}
   </div>
   {% endif %}
 
-  <div class="sas-quiz-draft-notice polymd-quiz-draft-notice" data-quiz-draft-notice role="status" hidden>
+  <div class="sas-quiz-draft-notice" data-quiz-draft-notice role="status" hidden>
     {{ t(lang, "quiz.draft_restored_notice") }}
   </div>
 
   <div
-    class="sas-quiz-progress polymd-quiz-progress"
+    class="sas-quiz-progress"
     data-quiz-progress
     role="progressbar"
     aria-label="{{ t(lang, 'quiz.progress_label') }}"
@@ -36,22 +36,22 @@
     aria-valuemax="{{ total_questions }}"
     aria-valuenow="0"
   >
-    <div class="sas-quiz-progress-meta polymd-quiz-progress-meta">
+    <div class="sas-quiz-progress-meta">
       <span class="sas-quiz-progress-label">{{ t(lang, "quiz.progress_label") }}</span>
       <span
-        class="sas-quiz-progress-text polymd-quiz-progress-text sas-mono"
+        class="sas-quiz-progress-text sas-mono"
         data-quiz-progress-text
         role="status"
         aria-atomic="true"
       >{{ t(lang, "quiz.progress_text", answered=0, total=total_questions) }}</span>
     </div>
-    <div class="sas-quiz-progress-track polymd-quiz-progress-track" aria-hidden="true">
-      <div class="sas-quiz-progress-fill polymd-quiz-progress-fill" data-quiz-progress-fill></div>
+    <div class="sas-quiz-progress-track" aria-hidden="true">
+      <div class="sas-quiz-progress-fill" data-quiz-progress-fill></div>
     </div>
   </div>
 
   <form
-    class="polymd-quiz-form sas-quiz-form"
+    class="sas-quiz-form"
     method="post"
     action="{{ quiz_submit_url }}"
     data-quiz-form
@@ -84,22 +84,22 @@
     novalidate
   >
     <div
-      class="sas-quiz-error-summary polymd-quiz-error-summary"
+      class="sas-quiz-error-summary"
       data-quiz-error-summary
       role="alert"
       tabindex="-1"
       hidden
     ></div>
 
-    <div class="polymd-field polymd-quiz-name-field sas-field sas-quiz-name-field">
-      <label class="polymd-label sas-label" for="quiz-student-name-{{ quiz_id }}">
+    <div class="sas-field sas-quiz-name-field">
+      <label class="sas-label" for="quiz-student-name-{{ quiz_id }}">
         {{ t(lang, "quiz.student_name_label") }}
       </label>
       <input
         id="quiz-student-name-{{ quiz_id }}"
         name="student_name"
         type="text"
-        class="polymd-input sas-input"
+        class="sas-input"
         placeholder="{{ t(lang, 'quiz.student_name_placeholder') }}"
         aria-describedby="quiz-student-hint-{{ quiz_id }}"
         autocomplete="name"
@@ -107,12 +107,12 @@
         maxlength="100"
         required
       >
-      <p id="quiz-student-hint-{{ quiz_id }}" class="polymd-quiz-hint sas-quiz-hint">
+      <p id="quiz-student-hint-{{ quiz_id }}" class="sas-quiz-hint">
         {{ t(lang, "quiz.student_name_hint") }}
       </p>
       <p
         id="quiz-student-name-error-{{ quiz_id }}"
-        class="sas-quiz-field-error polymd-quiz-field-error"
+        class="sas-quiz-field-error"
         data-quiz-name-error
         role="alert"
         hidden
@@ -123,60 +123,60 @@
     {% for question in quiz_doc.questions %}
       {% if question.section and question.section != ns.current_section %}
         {% set ns.current_section = question.section %}
-        <h3 class="polymd-quiz-section-heading sas-quiz-section-heading">{{ question.section }}</h3>
+        <h3 class="sas-quiz-section-heading">{{ question.section }}</h3>
       {% endif %}
 
       <fieldset
         id="quiz-q-{{ quiz_id }}-{{ question.number }}"
-        class="polymd-quiz-question sas-quiz-question"
+        class="sas-quiz-question"
         data-quiz-question="{{ question.number }}"
       >
-        <legend class="polymd-quiz-legend sas-quiz-legend">
-          <span class="polymd-quiz-qnum sas-quiz-qnum">{{ t(lang, "quiz.question_label", number=question.number) }}</span>
+        <legend class="sas-quiz-legend">
+          <span class="sas-quiz-qnum">{{ t(lang, "quiz.question_label", number=question.number) }}</span>
           {% if question.title %}
-          <span class="polymd-quiz-qtitle sas-quiz-qtitle">{{ question.title }}</span>
+          <span class="sas-quiz-qtitle">{{ question.title }}</span>
           {% endif %}
           {% if question.is_bonus %}
-          <span class="polymd-badge polymd-badge-bonus sas-badge sas-badge-warning">{{ t(lang, "quiz.bonus_badge") }}</span>
+          <span class="sas-badge sas-badge-warning">{{ t(lang, "quiz.bonus_badge") }}</span>
           {% endif %}
         </legend>
 
-        <p class="polymd-quiz-prompt sas-quiz-prompt">{{ question.prompt }}</p>
+        <p class="sas-quiz-prompt">{{ question.prompt }}</p>
 
-        <div class="polymd-quiz-options sas-quiz-options">
+        <div class="sas-quiz-options">
           {% for option in question.options %}
-          <label class="polymd-quiz-option sas-quiz-option" for="q-{{ quiz_id }}-{{ question.number }}-{{ option.letter }}">
+          <label class="sas-quiz-option" for="q-{{ quiz_id }}-{{ question.number }}-{{ option.letter }}">
             <input
               id="q-{{ quiz_id }}-{{ question.number }}-{{ option.letter }}"
               type="radio"
               name="answer_{{ question.number }}"
               value="{{ option.letter }}"
               data-question-number="{{ question.number }}"
-              class="polymd-quiz-radio sas-quiz-radio"
+              class="sas-quiz-radio"
             >
-            <span class="polymd-quiz-option-letter sas-quiz-option-letter" aria-hidden="true">{{ option.letter }})</span>
-            <span class="polymd-quiz-option-text sas-quiz-option-text">{{ option.text }}</span>
+            <span class="sas-quiz-option-letter" aria-hidden="true">{{ option.letter }})</span>
+            <span class="sas-quiz-option-text">{{ option.text }}</span>
           </label>
           {% endfor %}
         </div>
 
         <div
-          class="sas-quiz-inline-review polymd-quiz-inline-review"
+          class="sas-quiz-inline-review"
           data-quiz-inline-review="{{ question.number }}"
           hidden
         ></div>
       </fieldset>
     {% endfor %}
 
-    <div class="polymd-quiz-actions sas-quiz-actions">
-      <button type="submit" class="polymd-btn polymd-btn-primary sas-btn sas-btn-primary" data-quiz-submit>
+    <div class="sas-quiz-actions">
+      <button type="submit" class="sas-btn sas-btn-primary" data-quiz-submit>
         {{ t(lang, "quiz.submit_button") }}
       </button>
     </div>
   </form>
 
   <div
-    class="polymd-quiz-feedback sas-quiz-feedback"
+    class="sas-quiz-feedback"
     data-quiz-feedback
     aria-live="polite"
     aria-atomic="true"
@@ -187,7 +187,7 @@
   {% if quiz_doc.single_attempt %}
   <div
     id="quiz-confirm-modal-{{ quiz_id }}"
-    class="sas-modal-backdrop polymd-quiz-modal-backdrop"
+    class="sas-modal-backdrop"
     role="dialog"
     aria-modal="true"
     aria-labelledby="quiz-confirm-title-{{ quiz_id }}"
@@ -195,20 +195,20 @@
     data-quiz-confirm-modal
     hidden
   >
-    <div class="sas-modal-box polymd-quiz-modal-box">
-      <h3 id="quiz-confirm-title-{{ quiz_id }}" class="sas-modal-title polymd-quiz-modal-title">
+    <div class="sas-modal-box">
+      <h3 id="quiz-confirm-title-{{ quiz_id }}" class="sas-modal-title">
         {{ t(lang, "quiz.confirm_title") }}
       </h3>
-      <div id="quiz-confirm-desc-{{ quiz_id }}" class="sas-modal-body polymd-quiz-modal-body">
+      <div id="quiz-confirm-desc-{{ quiz_id }}" class="sas-modal-body">
         <p data-quiz-modal-summary></p>
-        <p class="sas-quiz-modal-unanswered polymd-quiz-modal-unanswered" data-quiz-modal-unanswered></p>
-        <p class="sas-quiz-modal-notice polymd-quiz-modal-notice">{{ t(lang, "quiz.confirm_final_notice") }}</p>
+        <p class="sas-quiz-modal-unanswered" data-quiz-modal-unanswered></p>
+        <p class="sas-quiz-modal-notice">{{ t(lang, "quiz.confirm_final_notice") }}</p>
       </div>
-      <div class="sas-modal-actions polymd-quiz-modal-actions">
-        <button type="button" class="polymd-btn polymd-btn-secondary sas-btn" data-quiz-modal-cancel>
+      <div class="sas-modal-actions">
+        <button type="button" class="sas-btn" data-quiz-modal-cancel>
           {{ t(lang, "quiz.confirm_cancel") }}
         </button>
-        <button type="button" class="polymd-btn polymd-btn-primary sas-btn sas-btn-primary" data-quiz-modal-confirm>
+        <button type="button" class="sas-btn sas-btn-primary" data-quiz-modal-confirm>
           {{ t(lang, "quiz.confirm_submit") }}
         </button>
       </div>
@@ -216,4 +216,3 @@
   </div>
   {% endif %}
 </section>
-<script defer src="/static/js/quiz-engine.js"></script>
