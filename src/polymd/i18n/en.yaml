@@ -254,6 +254,14 @@ admin:
   quiz_column: "Quiz"
   submitted_at_column: "Submitted at"
   open_course_admin: "Course admin"
+  session_column: "Session"
+  score_column: "Score"
+  question_column: "Question"
+  accuracy_column: "Accuracy"
+  toggle_aria: "Toggle {type} visibility for {session}"
+  sync_heading: "Repository sync"
+  import_label: "Drip content JSON payload"
+  not_configured: "Not configured"
 
 errors:
   page_title: "Error {code} — {title}"

@@ -254,6 +254,14 @@ admin:
   quiz_column: "Quiz"
   submitted_at_column: "Soumis le"
   open_course_admin: "Admin du cours"
+  session_column: "Séance"
+  score_column: "Score"
+  question_column: "Question"
+  accuracy_column: "Réussite"
+  toggle_aria: "Basculer la visibilité de {type} pour {session}"
+  sync_heading: "Synchronisation du dépôt"
+  import_label: "Charge JSON de diffusion"
+  not_configured: "Non configuré"
 
 errors:
   page_title: "Erreur {code} — {title}"

@@ -67,9 +67,9 @@ src/polymd/
 | `GET /` | Public | Platform catalog listing all courses with `listed: true`. |
 | `GET /login` / `POST /login` | Public | Super-Admin sign-in portal (`POLYMD_ADMIN_KEY`). |
 | `GET /logout` | Any | Clear `polymd_admin_session` cookie (supports `?course=<slug>` for a single course cookie or `?all=1` to clear all course cookies). |
-| `GET /admin` | `super-admin` | Global console: course list, Sync State, manual sync triggers, platform metrics. |
-| `POST /api/admin/sync/{slug}` | `super-admin` | Trigger Git sync for a specific course. |
-| `POST /api/webhooks/sync/{slug}` | Webhook Secret | Secured Git push webhook endpoint triggering async/serialized pull. |
+| `GET /admin` | `super-admin` | Global console: all `listed` and `unlisted` Courses, Sync State, manual sync triggers, platform metrics (`303` redirect to `/login?next=/admin` when unauthenticated; `403` for course-scoped roles). |
+| `POST /api/admin/sync/{slug}` | `super-admin` | Trigger serialized Course sync and invalidate cached manifest (`401` when unauthenticated; `403` for course-scoped roles). |
+| `POST /api/webhooks/sync/{slug}` | Webhook Secret | Secured Git push webhook endpoint: rate-limited (`429`), constant-time signature verification (`403` unconfigured / `401` invalid), serialized sync, and manifest cache invalidation. |
 | `GET /c/{slug}` | Course Access Mode | Course home: overview, Drip Content progress, ordered Session timeline. |
 | `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords; also accessible on `public` courses for `teacher`/`demo` elevation). |
 | `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view (`lesson`, `slides`, `lab`, `quiz`, `solution` tabs). |
@@ -78,7 +78,7 @@ src/polymd/
 | `GET /c/{slug}/slides/{session_id}/assets/{asset_path:path}` | Course Access Mode + Drip (`slides`) | Serve relative slide images/assets strictly confined to the slides directory and course root (`403` on traversal/symlink escape). |
 | `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
 | `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
-| `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, Exam Mode, quiz stats, CSV export, sync trigger. |
+| `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, bulk presets, JSON export/import, quiz stats, per-question accuracy, submissions table, CSV export link, and Course sync trigger. |
 | `GET /c/{slug}/download/session/{session_id}/lesson` | Course Access Mode + Drip (`lesson`) | Download standalone `lesson` Markdown with Base64-embedded local images. |
 | `GET /c/{slug}/download/session/{session_id}/solution` | Course Access Mode + Drip (`solution`) | Download standalone `solution` Markdown with Base64-embedded local images (returns `403` when locked for students). |
 | `GET /c/{slug}/download/session/{session_id}/slides.pdf` | Course Access Mode + Drip (`slides`) | Download precompiled Marp `.pdf` deck (`application/pdf`). |
@@ -87,8 +87,14 @@ src/polymd/
 | `POST /api/c/{slug}/quiz/submit` | Course Access Mode + Drip (`quiz`) | Server-graded session quiz submission (`quiz_id = session_id`); enforces quiz rate limit (`429`), Unicode full-name validation (`400`), Drip Content lock (`403`, bypassed by `demo`/`teacher`/`super-admin`), and `single_attempt` uniqueness (`409`). |
 | `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (`quiz_id = "final_exam"`, not governed by `drip_states`); enforces rate limit (`429`), full-name validation (`400`), bonus/`max_score` grading, and `single_attempt` uniqueness (`409`). |
 | `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Full-text search endpoint over a course Collection. |
-| `POST /api/c/{slug}/admin/toggle` | `teacher` or `super-admin` | Toggle Drip Content item visibility. |
-| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as CSV. |
+| `POST /api/c/{slug}/admin/toggle` | `teacher` or `super-admin` | Toggle Drip Content item visibility and return updated summary. |
+| `POST /api/c/{slug}/admin/unlock-all` | `teacher` or `super-admin` | Unlock all configured Session Content Types for a Course. |
+| `POST /api/c/{slug}/admin/lock-all` | `teacher` or `super-admin` | Lock all configured Session Content Types for a Course. |
+| `POST /api/c/{slug}/admin/exam-mode` | `teacher` or `super-admin` | Enable Exam Mode (unlock only `quiz` items across all Sessions). |
+| `GET /api/c/{slug}/admin/drip/export` | `teacher` or `super-admin` | Export Course Drip Content matrix as a JSON attachment (`{slug}-drip-state.json`). |
+| `POST /api/c/{slug}/admin/drip/import` | `teacher` or `super-admin` | Validate and import a Drip Content JSON matrix strictly scoped to `{slug}`. |
+| `POST /api/c/{slug}/admin/sync` | `teacher` or `super-admin` | Trigger serialized Course sync and invalidate cached manifest. |
+| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as UTF-8 RFC-4180 CSV (optional `?quiz_id=` filter). |
 
 ---
 

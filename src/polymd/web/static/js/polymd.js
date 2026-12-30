@@ -344,6 +344,187 @@
     });
   }
 
+  function showAdminFeedback(targetId, message, isError) {
+    const el = targetId ? document.getElementById(targetId) : null;
+    if (!el) {
+      return;
+    }
+    el.textContent = "";
+    el.hidden = false;
+    el.setAttribute("role", isError ? "alert" : "status");
+    const box = document.createElement("div");
+    box.className = "polymd-alert " + (isError ? "polymd-alert-caution" : "polymd-alert-tip");
+    box.textContent = message;
+    el.appendChild(box);
+  }
+
+  function applyDripMatrixToDom(matrix) {
+    if (!matrix || typeof matrix !== "object") {
+      return;
+    }
+    document.querySelectorAll("[data-drip-toggle]").forEach(function (input) {
+      const sid = input.getAttribute("data-session-id");
+      const ct = input.getAttribute("data-content-type");
+      if (sid && ct && matrix[sid] && typeof matrix[sid][ct] === "boolean") {
+        input.checked = matrix[sid][ct];
+      }
+    });
+  }
+
+  function initAdminControls() {
+    document.querySelectorAll("[data-sync-trigger]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const url = btn.getAttribute("data-sync-url") || "";
+        const slug = btn.getAttribute("data-sync-slug") || "";
+        const feedbackId = btn.getAttribute("data-feedback-target") || "";
+        const defaultLabel = btn.getAttribute("data-label-default") || "Sync now";
+        const busyLabel = btn.getAttribute("data-label-busy") || "Syncing...";
+        const okTpl = btn.getAttribute("data-label-success") || "Sync completed ({status}).";
+        const errTpl = btn.getAttribute("data-label-error") || "Sync failed: {error}";
+        btn.disabled = true;
+        btn.textContent = busyLabel;
+        try {
+          const resp = await fetch(url, { method: "POST" });
+          const data = await resp.json().catch(function () {
+            return {};
+          });
+          if (!resp.ok) {
+            showAdminFeedback(
+              feedbackId,
+              formatLabel(errTpl, { error: data.detail || resp.status }),
+              true
+            );
+            return;
+          }
+          const statusEl = slug
+            ? document.querySelector('[data-sync-status="' + slug + '"]')
+            : null;
+          if (statusEl && data.status) {
+            statusEl.textContent = String(data.status).toUpperCase();
+            statusEl.className = "polymd-badge polymd-status-" + String(data.status);
+          }
+          const commitEl = slug
+            ? document.querySelector('[data-sync-commit="' + slug + '"]')
+            : null;
+          if (commitEl) {
+            commitEl.textContent = data.commit_sha ? String(data.commit_sha).slice(0, 7) : "—";
+          }
+          const timeEl = slug
+            ? document.querySelector('[data-sync-time="' + slug + '"]')
+            : null;
+          if (timeEl && data.synced_at) {
+            timeEl.textContent = String(data.synced_at).slice(0, 19).replace("T", " ");
+          }
+          const isErr = data.status === "error";
+          showAdminFeedback(
+            feedbackId,
+            isErr
+              ? formatLabel(errTpl, { error: data.last_error || "error" })
+              : formatLabel(okTpl, { status: data.status || "ok" }),
+            isErr
+          );
+        } catch (_err) {
+          showAdminFeedback(feedbackId, formatLabel(errTpl, { error: "network" }), true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = defaultLabel;
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-drip-toggle]").forEach(function (input) {
+      input.addEventListener("change", async function () {
+        const url = input.getAttribute("data-toggle-url") || "";
+        const sid = input.getAttribute("data-session-id") || "";
+        const ct = input.getAttribute("data-content-type") || "";
+        const feedbackId = input.getAttribute("data-feedback-target") || "";
+        const okLabel = input.getAttribute("data-label-success") || "Visibility updated.";
+        const errLabel = input.getAttribute("data-label-error") || "Update failed.";
+        const desired = input.checked;
+        input.disabled = true;
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: sid, content_type: ct, is_visible: desired }),
+          });
+          if (!resp.ok) {
+            input.checked = !desired;
+            showAdminFeedback(feedbackId, errLabel, true);
+            return;
+          }
+          showAdminFeedback(feedbackId, okLabel, false);
+        } catch (_err) {
+          input.checked = !desired;
+          showAdminFeedback(feedbackId, errLabel, true);
+        } finally {
+          input.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-drip-bulk]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const url = btn.getAttribute("data-drip-bulk") || "";
+        const feedbackId = btn.getAttribute("data-feedback-target") || "";
+        const okLabel = btn.getAttribute("data-label-success") || "Visibility updated.";
+        const errLabel = btn.getAttribute("data-label-error") || "Update failed.";
+        btn.disabled = true;
+        try {
+          const resp = await fetch(url, { method: "POST" });
+          const data = await resp.json().catch(function () {
+            return {};
+          });
+          if (!resp.ok) {
+            showAdminFeedback(feedbackId, data.detail || errLabel, true);
+            return;
+          }
+          applyDripMatrixToDom(data.matrix);
+          showAdminFeedback(feedbackId, okLabel, false);
+        } catch (_err) {
+          showAdminFeedback(feedbackId, errLabel, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll("form[data-drip-import-form]").forEach(function (form) {
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const feedbackId = form.getAttribute("data-feedback-target") || "";
+        const okLabel = form.getAttribute("data-label-success") || "Imported.";
+        const errLabel = form.getAttribute("data-label-error") || "Invalid JSON payload.";
+        const textarea = form.querySelector('textarea[name="matrix_json"]');
+        let parsed;
+        try {
+          parsed = JSON.parse(textarea ? textarea.value : "");
+        } catch (_err) {
+          showAdminFeedback(feedbackId, errLabel, true);
+          return;
+        }
+        try {
+          const resp = await fetch(form.getAttribute("action") || "", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(parsed),
+          });
+          const data = await resp.json().catch(function () {
+            return {};
+          });
+          if (!resp.ok) {
+            showAdminFeedback(feedbackId, data.detail || errLabel, true);
+            return;
+          }
+          applyDripMatrixToDom(data.matrix);
+          showAdminFeedback(feedbackId, okLabel, false);
+        } catch (_err) {
+          showAdminFeedback(feedbackId, errLabel, true);
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initIcons();
     initKatex();
@@ -352,5 +533,6 @@
     initAccessibleTabs();
     initReadingProgressAndToc();
     initQuizForms();
+    initAdminControls();
   });
 })();
