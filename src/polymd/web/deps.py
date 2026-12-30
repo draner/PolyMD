@@ -1,0 +1,284 @@
+"""Shared FastAPI request helpers, manifest cache, and template rendering utilities."""
+
+from __future__ import annotations
+
+import html as html_lib
+import re
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, unquote
+
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from polymd import __version__
+from polymd.auth import (
+    ADMIN_COOKIE_NAME,
+    CoursePermissions,
+    SessionPayload,
+    check_course_permissions,
+    course_cookie_name,
+    decode_session_cookie,
+    extract_client_ip,
+)
+from polymd.config import (
+    ConfigError,
+    CourseEntry,
+    CourseManifest,
+    load_course_manifest,
+)
+from polymd.db import SessionDripSpec
+from polymd.i18n import t
+from polymd.markdown import RenderLabels
+
+if TYPE_CHECKING:
+    from polymd.web.app import AppState
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+DEFAULT_ACCENT = "#1e3a8a"
+_IMG_SRC_RE = re.compile(
+    r'(<img\b[^>]*?\bsrc=)(["\'])([^"\']+)\2',
+    re.IGNORECASE,
+)
+_URI_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
+
+def rewrite_relative_image_urls(
+    rendered_html: str,
+    *,
+    course_slug: str,
+    doc_path: Path,
+    course_root: Path,
+) -> str:
+    """Rewrite local relative ``<img src="...">`` URLs to ``/c/{slug}/assets/...``.
+
+    Leaves absolute URLs (``http://``, ``https://``, ``data:``, ``//``, ``/``),
+    fragments, dotfiles, and paths escaping ``course_root`` untouched.
+    """
+    root = course_root.resolve()
+    doc_dir = doc_path.resolve().parent
+    slug_segment = quote(course_slug, safe="")
+
+    def _replace(match: re.Match[str]) -> str:
+        prefix, quote_char, raw_src = match.group(1), match.group(2), match.group(3)
+        unescaped = html_lib.unescape(raw_src).strip()
+        if (
+            not unescaped
+            or unescaped.startswith(("/", "\\", "#"))
+            or _URI_SCHEME_RE.match(unescaped)
+        ):
+            return match.group(0)
+
+        suffix = ""
+        path_part = unescaped
+        for sep in ("#", "?"):
+            if sep in path_part:
+                path_part, rest = path_part.split(sep, 1)
+                suffix = f"{sep}{rest}{suffix}"
+
+        decoded = unquote(path_part)
+        if not decoded or "\x00" in decoded:
+            return match.group(0)
+
+        candidate = (doc_dir / decoded).resolve()
+        if candidate == root or not candidate.is_relative_to(root):
+            return match.group(0)
+
+        rel_posix = candidate.relative_to(root).as_posix()
+        if any(part.startswith(".") for part in PurePosixPath(rel_posix).parts):
+            return match.group(0)
+
+        rewritten = f"/c/{slug_segment}/assets/{quote(rel_posix, safe='/')}{suffix}"
+        escaped_url = html_lib.escape(rewritten, quote=True)
+        return f"{prefix}{quote_char}{escaped_url}{quote_char}"
+
+    return _IMG_SRC_RE.sub(_replace, rendered_html)
+
+
+def create_templates() -> Jinja2Templates:
+    """Create the configured Jinja2Templates instance with i18n and PolyMD globals."""
+    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+    templates.env.globals["t"] = t
+    templates.env.globals["polymd_version"] = __version__
+    templates.env.globals["default_accent"] = DEFAULT_ACCENT
+    return templates
+
+
+def get_state(request: Request) -> AppState:
+    """Return the typed ``AppState`` attached to ``app.state.polymd``."""
+    state: AppState = request.app.state.polymd
+    return state
+
+
+def get_templates(request: Request) -> Jinja2Templates:
+    """Return the shared ``Jinja2Templates`` instance from ``app.state``."""
+    templates: Jinja2Templates = request.app.state.templates
+    return templates
+
+
+def get_admin_session(request: Request) -> SessionPayload | None:
+    """Decode the platform ``super-admin`` cookie, if present and valid."""
+    state = get_state(request)
+    token = request.cookies.get(ADMIN_COOKIE_NAME)
+    return decode_session_cookie(token, state.auth_secret_key)
+
+
+def get_course_session(request: Request, slug: str) -> SessionPayload | None:
+    """Decode the per-course session cookie for ``slug``, if present and valid."""
+    state = get_state(request)
+    token = request.cookies.get(course_cookie_name(slug))
+    return decode_session_cookie(token, state.auth_secret_key)
+
+
+def get_course_permissions(request: Request, course: CourseEntry) -> CoursePermissions:
+    """Resolve effective role and capability flags for the current request on ``course``."""
+    return check_course_permissions(
+        course,
+        admin_session=get_admin_session(request),
+        course_session=get_course_session(request, course.slug),
+    )
+
+
+def load_cached_manifest(state: AppState, course: CourseEntry) -> CourseManifest | None:
+    """Load and cache a course's ``CourseManifest``, returning ``None`` if unavailable."""
+    with state.manifest_lock:
+        cached = state.manifest_cache.get(course.slug)
+    if cached is not None:
+        return cached
+
+    try:
+        course_root = state.sync_service.resolve_course_root(course)
+        manifest = load_course_manifest(course_root)
+    except (ConfigError, FileNotFoundError, OSError):
+        return None
+
+    with state.manifest_lock:
+        state.manifest_cache[course.slug] = manifest
+    return manifest
+
+
+def invalidate_manifest(state: AppState, slug: str) -> None:
+    """Evict a course's cached ``CourseManifest`` after a sync operation."""
+    with state.manifest_lock:
+        state.manifest_cache.pop(slug, None)
+
+
+def build_session_drip_specs(manifest: CourseManifest) -> list[SessionDripSpec]:
+    """Convert ``CourseManifest.sessions`` into lightweight ``SessionDripSpec`` entries."""
+    return [
+        SessionDripSpec(
+            session_id=session.id,
+            content_types=session.configured_content_types(),
+        )
+        for session in manifest.sessions
+    ]
+
+
+def ensure_course_drip_defaults(
+    state: AppState,
+    course_slug: str,
+    manifest: CourseManifest,
+) -> dict[str, dict[str, bool]]:
+    """Idempotently initialize Drip Content defaults for ``course_slug``."""
+    specs = build_session_drip_specs(manifest)
+    return state.drip_repo.initialize_defaults(
+        course_slug,
+        specs,
+        first_session_open=manifest.defaults.first_session_open,
+        unlock_all=manifest.defaults.unlock_all,
+    )
+
+
+def get_client_ip(request: Request) -> str:
+    """Return the proxy-aware client IP for ``request``."""
+    direct_host = request.client.host if request.client else None
+    return extract_client_ip(request.headers, direct_host)
+
+
+def build_course_login_redirect(request: Request, slug: str) -> RedirectResponse:
+    """Redirect unauthenticated visitors to ``/c/{slug}/login`` preserving ``next``."""
+    target = request.url.path
+    if request.url.query:
+        target = f"{target}?{request.url.query}"
+    return RedirectResponse(
+        url=f"/c/{slug}/login?next={quote(target, safe='/')}",
+        status_code=303,
+    )
+
+
+def build_render_labels(lang: str) -> RenderLabels:
+    """Build localized Markdown renderer UI labels from the FR/EN i18n catalog."""
+    return RenderLabels(
+        copy=t(lang, "common.copy"),
+        copied=t(lang, "common.copied"),
+        copy_code=t(lang, "a11y.copy_code"),
+        diagram=t(lang, "a11y.diagram"),
+        alert_titles={
+            "note": t(lang, "alerts.note"),
+            "tip": t(lang, "alerts.tip"),
+            "important": t(lang, "alerts.important"),
+            "warning": t(lang, "alerts.warning"),
+            "caution": t(lang, "alerts.caution"),
+        },
+    )
+
+
+def require_course_and_manifest(
+    state: AppState,
+    slug: str,
+) -> tuple[CourseEntry, CourseManifest]:
+    """Return ``(course, manifest)`` or raise ``404`` / ``503``."""
+    lang = state.config.platform.default_language
+    course = state.config.get_course(slug)
+    if course is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.course_not_found"))
+    manifest = load_cached_manifest(state, course)
+    if manifest is None:
+        raise HTTPException(status_code=503, detail=t(lang, "catalog.manifest_error"))
+    return course, manifest
+
+
+def build_course_context(
+    request: Request,
+    course: CourseEntry,
+    manifest: CourseManifest,
+    perms: CoursePermissions,
+) -> dict[str, Any]:
+    """Return standard base-layout context values for course-scoped HTML pages."""
+    return {
+        "lang": manifest.language,
+        "course": course,
+        "manifest": manifest,
+        "course_slug": course.slug,
+        "course_title": manifest.title,
+        "course_accent": manifest.theme.accent,
+        "course_perms": perms,
+        "course_session": get_course_session(request, course.slug),
+        "has_resources": manifest.has_resources(),
+        "has_assessments": manifest.has_assessments(),
+    }
+
+
+def render_template(
+    request: Request,
+    template_name: str,
+    context: dict[str, Any],
+    *,
+    status_code: int = 200,
+) -> HTMLResponse:
+    """Render a Jinja2 template with consistent PolyMD base layout context."""
+    state = get_state(request)
+    templates = get_templates(request)
+    lang = context.get("lang") or state.config.platform.default_language
+    merged: dict[str, Any] = {
+        "lang": lang,
+        "platform": state.config.platform,
+        "course_accent": DEFAULT_ACCENT,
+        "admin_session": get_admin_session(request),
+        "course_slug": None,
+        "course_title": None,
+        "current_path": request.url.path,
+        **context,
+    }
+    return templates.TemplateResponse(request, template_name, merged, status_code=status_code)

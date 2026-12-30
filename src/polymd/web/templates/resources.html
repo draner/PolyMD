@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(lang, "resources.page_title", course_title=course_title) }}{% endblock %}
+
+{% block header_nav %}
+  {% include "partials/course_nav.html" %}
+{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb">
+  <a href="/" class="polymd-breadcrumb-link">{{ t(lang, "nav.catalog") }}</a>
+  <span aria-hidden="true">/</span>
+  <a href="/c/{{ course_slug }}" class="polymd-breadcrumb-link">{{ course_title }}</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ t(lang, "resources.heading") }}</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<header class="polymd-section-header">
+  <h1 class="polymd-page-title">{{ t(lang, "resources.heading") }}</h1>
+  <p class="polymd-page-subtitle">{{ course_title }}</p>
+</header>
+
+{% if resource_pages %}
+<section class="polymd-section-block" aria-labelledby="resources-pages-heading">
+  <h2 id="resources-pages-heading" class="polymd-section-title">{{ t(lang, "resources.pages_heading") }}</h2>
+  <div class="polymd-resource-pages">
+    {% for item in resource_pages %}
+    <article class="polymd-card polymd-doc-article" id="page-{{ item.id }}" aria-labelledby="page-title-{{ item.id }}">
+      <div class="polymd-doc-toolbar">
+        <div class="polymd-doc-meta">
+          <h3 id="page-title-{{ item.id }}" class="polymd-card-title">{{ item.title }}</h3>
+          {% if item.description %}
+          <p class="polymd-card-desc">{{ item.description }}</p>
+          {% endif %}
+        </div>
+        <a href="{{ item.download_url }}" class="polymd-btn polymd-btn-secondary">
+          {{ t(lang, "session.download_markdown") }}
+        </a>
+      </div>
+      <div class="polymd-prose">
+        {{ item.doc.html | safe }}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if collections %}
+<section class="polymd-section-block" aria-labelledby="resources-collections-heading">
+  <h2 id="resources-collections-heading" class="polymd-section-title">{{ t(lang, "resources.collections_heading") }}</h2>
+  <div class="polymd-collections-list">
+    {% for coll in collections %}
+    <article
+      class="polymd-card polymd-collection-card"
+      id="collection-{{ coll.id }}"
+      data-collection-explorer
+      data-search-url="{{ coll.search_url }}"
+      data-label-count-one="{{ t(lang, 'resources.results_count_one') }}"
+      data-label-count-many="{{ t(lang, 'resources.results_count_many') }}"
+      data-label-no-results="{{ t(lang, 'resources.no_results') }}"
+      data-label-download="{{ t(lang, 'resources.download_item') }}"
+      aria-labelledby="collection-title-{{ coll.id }}"
+    >
+      <div class="polymd-collection-header">
+        <h3 id="collection-title-{{ coll.id }}" class="polymd-card-title">{{ coll.title }}</h3>
+        {% if coll.description %}
+        <p class="polymd-card-desc">{{ coll.description }}</p>
+        {% endif %}
+      </div>
+
+      <form class="polymd-collection-controls" role="search" data-collection-form>
+        <div class="polymd-field polymd-collection-search-field">
+          <label class="polymd-label" for="coll-search-{{ coll.id }}">{{ t(lang, "common.search") }}</label>
+          <input
+            id="coll-search-{{ coll.id }}"
+            name="q"
+            type="search"
+            class="polymd-input"
+            placeholder="{{ t(lang, 'resources.search_placeholder') }}"
+            data-collection-query
+          >
+        </div>
+
+        {% if coll.categories %}
+        <div class="polymd-field">
+          <label class="polymd-label" for="coll-cat-{{ coll.id }}">{{ coll.category_label }}</label>
+          <select id="coll-cat-{{ coll.id }}" name="category" class="polymd-select" data-collection-category>
+            <option value="">{{ t(lang, "resources.all_categories") }}</option>
+            {% for cat in coll.categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
+        {% if coll.tags %}
+        <div class="polymd-field">
+          <label class="polymd-label" for="coll-tag-{{ coll.id }}">{{ t(lang, "resources.tag_label") }}</label>
+          <select id="coll-tag-{{ coll.id }}" name="tag" class="polymd-select" data-collection-tag>
+            <option value="">{{ t(lang, "resources.all_tags") }}</option>
+            {% for tag_value in coll.tags %}
+            <option value="{{ tag_value }}">{{ tag_value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
+        <div class="polymd-collection-reset-wrap">
+          <button type="reset" class="polymd-btn polymd-btn-secondary" data-collection-reset>
+            {{ t(lang, "common.reset") }}
+          </button>
+        </div>
+      </form>
+
+      <p class="polymd-collection-count" data-collection-count aria-live="polite" aria-atomic="true">
+        {% if coll.items | length == 1 %}
+          {{ t(lang, "resources.results_count_one") }}
+        {% else %}
+          {{ t(lang, "resources.results_count_many", count=coll.items | length) }}
+        {% endif %}
+      </p>
+
+      <div class="polymd-collection-grid" data-collection-results>
+        {% if coll.items %}
+          {% for item in coll.items %}
+          <article class="polymd-collection-item">
+            <div class="polymd-collection-item-top">
+              <span class="polymd-badge polymd-badge-muted">{{ item.id }}</span>
+              {% if item.category %}
+              <span class="polymd-badge polymd-badge-accent">{{ item.category }}</span>
+              {% endif %}
+            </div>
+            <h4 class="polymd-collection-item-title">{{ item.title }}</h4>
+            {% if item.summary %}
+            <p class="polymd-collection-item-summary">{{ item.summary }}</p>
+            {% endif %}
+            {% if item.metadata %}
+            <dl class="polymd-collection-meta">
+              {% for k, v in item.metadata.items() %}
+              <div class="polymd-collection-meta-pair">
+                <dt>{{ k }}</dt>
+                <dd>{{ v }}</dd>
+              </div>
+              {% endfor %}
+            </dl>
+            {% endif %}
+            {% if item.tags %}
+            <ul class="polymd-tag-list">
+              {% for tg in item.tags %}
+              <li class="polymd-tag">{{ tg }}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+            <div class="polymd-collection-item-actions">
+              <a href="{{ item.download_url }}" class="polymd-btn polymd-btn-secondary">
+                {{ t(lang, "resources.download_item") }}
+              </a>
+            </div>
+          </article>
+          {% endfor %}
+        {% else %}
+          <p class="polymd-collection-empty">{{ t(lang, "resources.no_results") }}</p>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

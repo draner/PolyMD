@@ -3,7 +3,7 @@
 **An open-source, multi-course Markdown teaching platform powered by Git repositories.**
 
 > [!NOTE]
-> **Status:** `0.1.0-dev` — Active bootstrap phase. Architecture, specifications, and ADRs are finalized; follow progress on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
+> **Status:** `v0.1.0` — Initial MVP complete. Follow milestones on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
 
 PolyMD turns standalone Git repositories of Markdown files into a polished, accessible, and self-hostable course portal. Course authors keep writing plain Markdown, Marp slides, and quizzes in their own Git repositories (public or private), while PolyMD handles multi-course routing, progressive content release (*Drip Content*), server-graded quizzes, full-text search, bilingual UI (`en` / `fr`), and offline-safe rendering with zero external runtime CDNs.
 
@@ -23,7 +23,78 @@ PolyMD turns standalone Git repositories of Markdown files into a polished, acce
 
 ---
 
-## Quick Start (Bootstrap Skeleton)
+## CLI Usage
+
+```bash
+# Scaffold a new bilingual course repository (with Forgejo & GitHub Marp CI workflows)
+polymd init my-course --lang en --title "Intro to Python" --code "CS-101"
+polymd init mon-cours --lang fr --force
+
+# Validate course.yaml, path confinement, all 8 document types, and quiz integrity
+polymd validate my-course            # Exits 0 on warnings (e.g. uncompiled slides), 1 on errors
+polymd validate --strict my-course   # Exits 1 on errors OR warnings
+
+# Compile Marp slide decks locally (uses `marp` on PATH, or falls back to `npx --yes @marp-team/marp-cli`)
+polymd build-slides my-course
+polymd build-slides my-course --format html --session s1
+
+# Start the web server (multi-course config or zero-config single-course local preview)
+polymd serve --config polymd.yaml
+polymd serve --course my-course --host 127.0.0.1 --port 8080 --reload
+```
+
+`polymd init` options:
+- `--lang en|fr` (default: `en`) — Language for the scaffolded manifest, sample documents, and quiz markers.
+- `--title <text>` — Custom course title written to `course.yaml` and `README.md`.
+- `--code <text>` — Short course code badge (default: `COURSE-101`).
+- `--force` — Allow scaffolding into an existing non-empty directory.
+
+Generated files include `course.yaml`, `README.md`, `.gitignore`, `.forgejo/workflows/build-slides.yml`, `.github/workflows/build-slides.yml`, and sample `lesson`, Marp `slides`, `lab` (+ attachment), `quiz`, `solution`, resource `page`, and `collection` item files. Templates are stored under non-dot names inside `src/polymd/templates_scaffold/` so wheel distributions always include them.
+
+`polymd validate` checks `course.yaml` schema, existence and course-root confinement of all declared paths (including symlink escapes and `lab` downloads), frontmatter validity, all 8 document types (including `assessments.rubric`, `peer_review`, `final_exam`, and `reports`), declared `slides.html`/`slides.pdf` artifacts, and quiz integrity (duplicate question numbers, missing/conflicting correct answers, `< 2` options). Exit codes: `0` when valid (warnings allowed without `--strict`), `1` on errors or on warnings when `--strict` is set.
+
+`polymd build-slides <course_dir>` options:
+- `--format all|html|pdf` (default: `all`) — Output format(s) to compile.
+- `--session <id|all>` (default: `all`) — Compile a single session by ID or all sessions with `slides.source`.
+
+Runs Marp with `shell=False` and `--allow-local-files`, preferring a local `marp` binary on `PATH` and falling back to `npx --yes @marp-team/marp-cli`. Outputs are written to declared `slides.html` / `slides.pdf` paths (or alongside `slides.source` when omitted). If neither `marp` nor `npx` is installed, it exits `1` with instructions for local installation and the bundled Forgejo/GitHub CI workflows.
+
+`polymd serve` options:
+- `--config` / `-c <path>` — Path to `polymd.yaml` (defaults to `POLYMD_CONFIG` or `./polymd.yaml`). Mutually exclusive with `--course`.
+- `--course <dir>` — Preview a single local course without `polymd.yaml` (synthesizes an in-memory `public`, `listed`, `local`-source config with `sync_on_startup: false` and a local SQLite database under `<dir>/.polymd/`).
+- `--host <host>` — Bind address (defaults to `HOST` env var or `0.0.0.0`).
+- `--port <port>` — Bind port, `1`–`65535` (defaults to `PORT` env var or `8000`).
+- `--reload` — Enable Uvicorn auto-reload for local development.
+
+## Try the Demo Course
+
+PolyMD ships an offline-ready showcase course at [`examples/demo-course/`](examples/demo-course/) covering all 8 Document Types (`lesson`, precompiled Marp `slides`, `lab` with direct and ZIP downloads, `solution`, formative `quiz`, resource `page`, searchable `collection`, and ranked Cohort `report` with tied scores) alongside `rubric`, `peer_review`, and a summative `final_exam` (`single_attempt`, `bonus_from`, `max_score`).
+
+```bash
+# Copy the annotated multi-course configuration example (env-var references only)
+cp polymd.yaml.example polymd.yaml
+
+# Strictly validate the demo course (0 errors, 0 warnings)
+uv run polymd validate --strict examples/demo-course
+
+# Preview the demo course locally
+uv run polymd serve --course examples/demo-course
+```
+
+## Deploy with Docker & Coolify
+
+PolyMD ships a lightweight **Python-only** multi-stage `Dockerfile` (with `git`, no Node.js or Chromium), non-root `polymd` runtime user (via `entrypoint.sh`), `/healthz` healthcheck, and optional PostgreSQL profile (`INSTALL_POSTGRES=true` + `DATABASE_URL`):
+
+```bash
+cp .env.example .env
+cp polymd.yaml.example polymd.yaml
+# Set POLYMD_ADMIN_KEY and AUTH_SECRET_KEY (32+ chars) in .env
+docker compose up -d --build
+```
+
+For Coolify setup, persistent `/app/data_persist` volume, `X-Forwarded-Proto` proxy handling, Forgejo/GitHub push webhooks, and switching `DATABASE_URL` to PostgreSQL, see the **[Docker & Coolify Deployment Guide](docs/deployment/coolify.md)**.
+
+## Quick Start (Development)
 
 Requires Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
 
@@ -42,6 +113,7 @@ uv run mypy src
 PolyMD enforces a strict documentation-first policy: **code must never get ahead of user-facing documentation**.
 
 - **[Roadmap](ROADMAP.md)** — Public product milestones, current status, and upcoming releases.
+- **[Docker & Coolify Deployment Guide](docs/deployment/coolify.md)** — Production container setup, persistent storage, webhooks, reverse proxy headers, and PostgreSQL switch.
 - **[Contributing Guide](CONTRIBUTING.md)** — Community participation, local setup, quality gates, and the Public Mirror contribution workflow.
 - **[Architecture Blueprint](docs/architecture.md)** — Component overview, routing map, security, persistence, offline assets, and i18n.
 - **[Platform Config Spec (`polymd.yaml`)](docs/specs/polymd-yaml.md)** — Multi-course declaration, Git/local sources, access modes, and webhooks.

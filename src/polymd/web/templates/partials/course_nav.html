@@ -1,0 +1,36 @@
+{% if course_slug %}
+<a href="/c/{{ course_slug }}" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100" {% if current_path == '/c/' ~ course_slug %}aria-current="page"{% endif %}>
+  {{ t(lang, "nav.course_home") }}
+</a>
+{% if has_resources %}
+<a href="/c/{{ course_slug }}/resources" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100" {% if current_path == '/c/' ~ course_slug ~ '/resources' %}aria-current="page"{% endif %}>
+  {{ t(lang, "nav.resources") }}
+</a>
+{% endif %}
+{% if has_assessments %}
+<a href="/c/{{ course_slug }}/assessments" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100" {% if current_path == '/c/' ~ course_slug ~ '/assessments' %}aria-current="page"{% endif %}>
+  {{ t(lang, "nav.assessments") }}
+</a>
+{% endif %}
+{% if course_perms and course_perms.can_manage_course %}
+<a href="/c/{{ course_slug }}/admin" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100" {% if current_path == '/c/' ~ course_slug ~ '/admin' %}aria-current="page"{% endif %}>
+  {{ t(lang, "nav.admin") }}
+</a>
+{% endif %}
+{% if course_session %}
+<a href="/logout?course={{ course_slug }}" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+  {{ t(lang, "nav.logout") }}
+</a>
+{% elif admin_session %}
+<a href="/admin" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+  {{ t(lang, "nav.platform_admin") }}
+</a>
+<a href="/logout" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+  {{ t(lang, "nav.logout") }}
+</a>
+{% else %}
+<a href="/c/{{ course_slug }}/login" class="polymd-nav-link px-2.5 py-1.5 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100">
+  {{ t(lang, "nav.login") }}
+</a>
+{% endif %}
+{% endif %}

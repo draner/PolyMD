@@ -1,0 +1,706 @@
+"""End-to-end HTTP tests for Super-Admin console, Course Teacher console, Admin APIs, and webhooks."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import hmac
+import io
+import json
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from polymd.config import (
+    CourseAccessConfig,
+    CourseEntry,
+    LocalCourseSource,
+    PlatformConfig,
+    PolymdConfig,
+    RuntimeSettings,
+)
+from polymd.web import create_app
+
+
+class _ManualClock:
+    def __init__(self, start: float = 1000.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+_EXTERNAL_CDN_PATTERNS = (
+    "cdn.tailwindcss.com",
+    "cdn.jsdelivr.net",
+    "unpkg.com",
+    "fonts.googleapis.com",
+    "cdnjs.cloudflare.com",
+)
+
+
+def _assert_no_external_cdns(html: str) -> None:
+    for pattern in _EXTERNAL_CDN_PATTERNS:
+        assert pattern not in html, f"Unexpected external CDN reference: {pattern}"
+    assert not re.search(r'(?:src|href)=["\']https?://', html, re.IGNORECASE)
+
+
+def _build_config(
+    tmp_path: Path,
+    courses: list[CourseEntry],
+    *,
+    default_language: str = "en",
+) -> PolymdConfig:
+    return PolymdConfig(
+        platform=PlatformConfig(
+            title="PolyMD Admin Portal",
+            subtitle="Teaching Operations",
+            default_language=default_language,  # type: ignore[arg-type]
+            data_dir=str(tmp_path / "data"),
+            sync_on_startup=False,
+        ),
+        courses=courses,
+    )
+
+
+def _dev_settings(tmp_path: Path) -> RuntimeSettings:
+    return RuntimeSettings(
+        env="development",
+        cookie_secure=False,
+        auth_secret_key="dev-secret-key-with-at-least-thirty-two-bytes!",
+        polymd_admin_key="super-secret-admin",
+        database_url=f"sqlite:///{(tmp_path / 'data' / 'admin.db').resolve().as_posix()}",
+    )
+
+
+def _write_course(
+    tmp_path: Path,
+    slug: str,
+    *,
+    title: str | None = None,
+    language: str = "en",
+    first_session_open: bool = True,
+    include_second_session: bool = True,
+    include_quiz: bool = True,
+) -> Path:
+    course_dir = tmp_path / f"course_{slug}"
+    (course_dir / "s1").mkdir(parents=True, exist_ok=True)
+    (course_dir / "s1" / "lesson.md").write_text(
+        "---\ntitle: Intro\n---\n\n# Intro\n\nLesson 1 body.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "solution.md").write_text(
+        "---\ntitle: Solution 1\n---\n\n# Solution 1\n\nSecret solution.\n",
+        encoding="utf-8",
+    )
+    if include_quiz:
+        (course_dir / "s1" / "quiz.md").write_text(
+            "---\n"
+            'title: "Session 1 Quiz"\n'
+            "single_attempt: false\n"
+            "---\n\n"
+            "#### Question 1: Status Code\n"
+            "**Which status means OK?**\n"
+            "- [ ] A) 200\n"
+            "- [ ] B) 404\n\n"
+            "> **Answer: A**\n"
+            "> *Explanation:* HTTP 200 means OK.\n\n"
+            "#### Question 2: Safe Method\n"
+            "**Which method is safe?**\n"
+            "- [ ] A) DELETE\n"
+            "- [ ] B) GET\n\n"
+            "> **Answer: B**\n"
+            "> *Explanation:* GET is safe and idempotent.\n",
+            encoding="utf-8",
+        )
+
+    sessions_yaml = [
+        '  - id: "s1"',
+        '    title: "Session One"',
+        '    lesson: "s1/lesson.md"',
+        '    solution: "s1/solution.md"',
+    ]
+    if include_quiz:
+        sessions_yaml.append('    quiz: "s1/quiz.md"')
+
+    if include_second_session:
+        (course_dir / "s2").mkdir(parents=True, exist_ok=True)
+        (course_dir / "s2" / "lesson.md").write_text(
+            "---\ntitle: Deep Dive\n---\n\n# Deep Dive\n\nLesson 2 body.\n",
+            encoding="utf-8",
+        )
+        sessions_yaml.extend(
+            [
+                '  - id: "s2"',
+                '    title: "Session Two"',
+                '    lesson: "s2/lesson.md"',
+            ]
+        )
+
+    course_title = title or f"Course {slug}"
+    manifest = "\n".join(
+        [
+            'schema_version: "1"',
+            f'title: "{course_title}"',
+            f"language: {language}",
+            "defaults:",
+            f"  first_session_open: {'true' if first_session_open else 'false'}",
+            "  unlock_all: false",
+            "sessions:",
+            *sessions_yaml,
+            "",
+        ]
+    )
+    (course_dir / "course.yaml").write_text(manifest, encoding="utf-8")
+    return course_dir
+
+
+def _local_entry(
+    slug: str,
+    course_dir: Path,
+    *,
+    listed: bool = True,
+    mode: str = "public",
+    student_env: str | None = None,
+    demo_env: str | None = None,
+    teacher_env: str | None = None,
+    webhook_env: str | None = None,
+) -> CourseEntry:
+    return CourseEntry(
+        slug=slug,
+        source=LocalCourseSource(type="local", path=str(course_dir), resolved_path=course_dir),
+        listed=listed,
+        access=CourseAccessConfig(
+            mode=mode,  # type: ignore[arg-type]
+            student_password_env=student_env,
+            demo_password_env=demo_env,
+            teacher_password_env=teacher_env,
+        ),
+        webhook_secret_env=webhook_env,
+    )
+
+
+def _login_super_admin(client: TestClient) -> None:
+    resp = client.post(
+        "/login",
+        data={"password": "super-secret-admin"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+
+
+def _login_course(client: TestClient, slug: str, password: str) -> None:
+    resp = client.post(
+        f"/c/{slug}/login",
+        data={"password": password},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+
+
+def test_super_admin_console_and_sync_api_auth_and_manifest_invalidation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALPHA_TEACHER_PW", "alpha-teach")
+    monkeypatch.setenv("ALPHA_DEMO_PW", "alpha-demo")
+    monkeypatch.setenv("ALPHA_STUDENT_PW", "alpha-stud")
+
+    alpha_dir = _write_course(tmp_path, "alpha", title="Alpha Original")
+    hidden_dir = _write_course(tmp_path, "hidden-lab", title="Hidden Lab")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "alpha",
+                alpha_dir,
+                listed=True,
+                mode="password",
+                student_env="ALPHA_STUDENT_PW",
+                demo_env="ALPHA_DEMO_PW",
+                teacher_env="ALPHA_TEACHER_PW",
+            ),
+            _local_entry("hidden-lab", hidden_dir, listed=False),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        # Unauthenticated: HTML redirects to /login, API returns 401
+        assert client.get("/admin", follow_redirects=False).status_code == 303
+        unauth_loc = client.get("/admin", follow_redirects=False).headers["location"]
+        assert unauth_loc == "/login?next=/admin"
+        assert client.post("/api/admin/sync/alpha").status_code == 401
+
+        # Non-super-admin roles (teacher, demo, student) are denied with 403
+        for pw in ("alpha-teach", "alpha-demo", "alpha-stud"):
+            client.cookies.clear()
+            _login_course(client, "alpha", pw)
+            assert client.get("/admin", follow_redirects=False).status_code == 403
+            assert client.post("/api/admin/sync/alpha").status_code == 403
+
+        # Authenticate as super-admin
+        client.cookies.clear()
+        _login_super_admin(client)
+
+        # Warm manifest cache with original title
+        home_before = client.get("/c/alpha")
+        assert home_before.status_code == 200
+        assert "Alpha Original" in home_before.text
+
+        # GET /admin displays BOTH listed and unlisted courses + metrics + no external CDNs
+        admin_resp = client.get("/admin")
+        assert admin_resp.status_code == 200
+        _assert_no_external_cdns(admin_resp.text)
+        assert "Alpha Original" in admin_resp.text
+        assert "Hidden Lab" in admin_resp.text
+        assert "Listed" in admin_resp.text
+        assert "Unlisted" in admin_resp.text
+        assert 'aria-live="polite"' in admin_resp.text
+
+        # Update course.yaml on disk; cached manifest still serves old title until sync invalidates it
+        updated_yaml = (alpha_dir / "course.yaml").read_text(encoding="utf-8").replace(
+            "Alpha Original",
+            "Alpha Updated",
+        )
+        (alpha_dir / "course.yaml").write_text(updated_yaml, encoding="utf-8")
+
+        # Unknown slug returns 404
+        assert client.post("/api/admin/sync/does-not-exist").status_code == 404
+
+        # Manual sync succeeds and invalidates cached manifest
+        sync_resp = client.post("/api/admin/sync/alpha")
+        assert sync_resp.status_code == 200
+        sync_data = sync_resp.json()
+        assert sync_data["course_slug"] == "alpha"
+        assert sync_data["source_type"] == "local"
+        assert sync_data["status"] == "local"
+        assert sync_data["synced_at"] is not None
+
+        home_after = client.get("/c/alpha")
+        assert home_after.status_code == 200
+        assert "Alpha Updated" in home_after.text
+
+        # Admin page now reflects persisted sync state
+        admin_after = client.get("/admin")
+        assert admin_after.status_code == 200
+        assert "Local" in admin_after.text
+
+
+def test_webhook_sync_signature_verification_rate_limit_and_manifest_refresh(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret = "wh-super-secret-value-123"
+    monkeypatch.setenv("COURSE_WH_SECRET", secret)
+
+    wh_dir = _write_course(tmp_path, "wh-course", title="Before Webhook")
+    no_secret_dir = _write_course(tmp_path, "no-secret", title="No Secret")
+    clock = _ManualClock()
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry("wh-course", wh_dir, webhook_env="COURSE_WH_SECRET"),
+            _local_entry("no-secret", no_secret_dir, webhook_env=None),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), now_fn=clock, run_startup_sync=False)
+    body = b'{"ref":"refs/heads/main"}'
+    sig_hex = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+
+    with TestClient(app) as client:
+        # Unknown course -> 404
+        assert (
+            client.post("/api/webhooks/sync/unknown", content=body).status_code == 404
+        )
+
+        # Unconfigured secret -> 403
+        assert (
+            client.post("/api/webhooks/sync/no-secret", content=body).status_code == 403
+        )
+
+        # Missing or invalid signature -> 401
+        assert (
+            client.post("/api/webhooks/sync/wh-course", content=body).status_code == 401
+        )
+        assert (
+            client.post(
+                "/api/webhooks/sync/wh-course",
+                content=body,
+                headers={"X-Hub-Signature-256": "sha256=deadbeef"},
+            ).status_code
+            == 401
+        )
+
+        # Warm manifest cache with initial title
+        assert "Before Webhook" in client.get("/c/wh-course").text
+
+        # Update course.yaml on disk
+        updated = (wh_dir / "course.yaml").read_text(encoding="utf-8").replace(
+            "Before Webhook", "After Webhook Hub"
+        )
+        (wh_dir / "course.yaml").write_text(updated, encoding="utf-8")
+
+        # Valid X-Hub-Signature-256 syncs and invalidates cache
+        resp_hub = client.post(
+            "/api/webhooks/sync/wh-course",
+            content=body,
+            headers={
+                "X-Hub-Signature-256": f"sha256={sig_hex}",
+                "Content-Type": "application/json",
+            },
+        )
+        assert resp_hub.status_code == 200
+        assert resp_hub.json()["course_slug"] == "wh-course"
+        assert resp_hub.json()["status"] == "local"
+        assert "After Webhook Hub" in client.get("/c/wh-course").text
+
+        # Valid X-Forgejo-Signature (bare hex) also works
+        resp_forgejo = client.post(
+            "/api/webhooks/sync/wh-course",
+            content=body,
+            headers={"X-Forgejo-Signature": sig_hex},
+        )
+        assert resp_forgejo.status_code == 200
+
+        # Valid Authorization: Bearer also works
+        resp_bearer = client.post(
+            "/api/webhooks/sync/wh-course",
+            content=body,
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+        assert resp_bearer.status_code == 200
+
+        # Exceed webhook rate limit (default 30/60s; 5 requests already used above)
+        for _ in range(25):
+            assert (
+                client.post(
+                    "/api/webhooks/sync/wh-course",
+                    content=body,
+                    headers={"Authorization": f"Bearer {secret}"},
+                ).status_code
+                == 200
+            )
+        limited = client.post(
+            "/api/webhooks/sync/wh-course",
+            content=body,
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+        assert limited.status_code == 429
+        assert int(limited.headers["Retry-After"]) >= 1
+
+        # After window passes, requests succeed again
+        clock.advance(61.0)
+        after_window = client.post(
+            "/api/webhooks/sync/wh-course",
+            content=body,
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+        assert after_window.status_code == 200
+
+
+def test_course_admin_console_access_isolation_and_french_a11y(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("A_TEACH", "a-teach")
+    monkeypatch.setenv("A_DEMO", "a-demo")
+    monkeypatch.setenv("A_STUD", "a-stud")
+    monkeypatch.setenv("B_TEACH", "b-teach")
+
+    course_a_dir = _write_course(tmp_path, "course-a", title="Cours Alpha", language="fr")
+    course_b_dir = _write_course(tmp_path, "course-b", title="Course Beta", language="en")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "course-a",
+                course_a_dir,
+                mode="password",
+                student_env="A_STUD",
+                demo_env="A_DEMO",
+                teacher_env="A_TEACH",
+            ),
+            _local_entry(
+                "course-b",
+                course_b_dir,
+                mode="public",
+                teacher_env="B_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        # Unknown course -> 404
+        assert client.get("/c/nonexistent/admin").status_code == 404
+
+        # Unauthenticated -> 303 redirect to course login
+        unauth = client.get("/c/course-a/admin", follow_redirects=False)
+        assert unauth.status_code == 303
+        assert unauth.headers["location"] == "/c/course-a/login?next=/c/course-a/admin"
+
+        # Demo and student on course-a -> 403
+        _login_course(client, "course-a", "a-demo")
+        assert client.get("/c/course-a/admin", follow_redirects=False).status_code == 403
+
+        client.cookies.clear()
+        _login_course(client, "course-a", "a-stud")
+        assert client.get("/c/course-a/admin", follow_redirects=False).status_code == 403
+
+        # Teacher of course-b is denied on course-a (redirect to login, no access)
+        client.cookies.clear()
+        _login_course(client, "course-b", "b-teach")
+        cross_resp = client.get("/c/course-a/admin", follow_redirects=False)
+        assert cross_resp.status_code == 303
+        assert cross_resp.headers["location"] == "/c/course-a/login?next=/c/course-a/admin"
+
+        # Teacher of course-a gets 200 with FR UI, Drip matrix, quiz stats, zero CDNs
+        _login_course(client, "course-a", "a-teach")
+        ok_resp = client.get("/c/course-a/admin")
+        assert ok_resp.status_code == 200
+        _assert_no_external_cdns(ok_resp.text)
+        assert '<html lang="fr">' in ok_resp.text
+        assert "Matrice de diffusion progressive" in ok_resp.text
+        assert "Tout déverrouiller" in ok_resp.text
+        assert "Tout verrouiller" in ok_resp.text
+        assert "Mode examen" in ok_resp.text
+        assert "Exporter CSV" in ok_resp.text
+        assert 'aria-live="polite"' in ok_resp.text
+        assert 'data-drip-toggle' in ok_resp.text
+        assert 'href="/api/c/course-a/admin/quiz/export.csv"' in ok_resp.text
+        assert 'href="/api/c/course-a/admin/drip/export"' in ok_resp.text
+
+        # Super-admin can also access course-a admin
+        client.cookies.clear()
+        _login_super_admin(client)
+        sa_resp = client.get("/c/course-a/admin")
+        assert sa_resp.status_code == 200
+        assert "Matrice de diffusion progressive" in sa_resp.text
+
+
+def test_course_admin_drip_bulk_export_import_sync_and_csv_apis(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("A_TEACH", "a-teach")
+    monkeypatch.setenv("A_DEMO", "a-demo")
+    monkeypatch.setenv("A_STUD", "a-stud")
+    monkeypatch.setenv("B_TEACH", "b-teach")
+    monkeypatch.setenv("B_STUD", "b-stud")
+
+    course_a_dir = _write_course(tmp_path, "course-a", title="Alpha v1")
+    course_b_dir = _write_course(tmp_path, "course-b", title="Beta v1")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "course-a",
+                course_a_dir,
+                mode="password",
+                student_env="A_STUD",
+                demo_env="A_DEMO",
+                teacher_env="A_TEACH",
+            ),
+            _local_entry(
+                "course-b",
+                course_b_dir,
+                mode="password",
+                student_env="B_STUD",
+                teacher_env="B_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        # Unauthenticated API calls -> 401
+        assert (
+            client.post(
+                "/api/c/course-a/admin/toggle",
+                json={"session_id": "s1", "content_type": "solution", "is_visible": True},
+            ).status_code
+            == 401
+        )
+        assert client.post("/api/c/course-a/admin/unlock-all").status_code == 401
+        assert client.post("/api/c/course-a/admin/lock-all").status_code == 401
+        assert client.post("/api/c/course-a/admin/exam-mode").status_code == 401
+        assert client.get("/api/c/course-a/admin/drip/export").status_code == 401
+        assert client.post("/api/c/course-a/admin/drip/import", json={"matrix": {}}).status_code == 401
+        assert client.post("/api/c/course-a/admin/sync").status_code == 401
+        assert client.get("/api/c/course-a/admin/quiz/export.csv").status_code == 401
+
+        # Demo, student, and teacher of course-b are all denied on course-a APIs
+        _login_course(client, "course-a", "a-demo")
+        assert client.post("/api/c/course-a/admin/unlock-all").status_code == 403
+        assert client.get("/api/c/course-a/admin/quiz/export.csv").status_code == 403
+
+        client.cookies.clear()
+        _login_course(client, "course-a", "a-stud")
+        assert client.post("/api/c/course-a/admin/exam-mode").status_code == 403
+        # Submit a quiz as student on course-a for later CSV export check
+        quiz_resp = client.post(
+            "/api/c/course-a/quiz/submit",
+            json={"session_id": "s1", "student_name": "Élodie Martin", "answers": {"1": "A", "2": "B"}},
+        )
+        assert quiz_resp.status_code == 200
+
+        client.cookies.clear()
+        _login_course(client, "course-b", "b-teach")
+        assert client.post("/api/c/course-a/admin/lock-all").status_code == 401
+        assert client.get("/api/c/course-a/admin/quiz/export.csv").status_code == 401
+        # Record a quiz submission in course-b (super-admin submits) to prove CSV scoping
+        _login_super_admin(client)
+        assert (
+            client.post(
+                "/api/c/course-b/quiz/submit",
+                json={"session_id": "s1", "student_name": "Other Student", "answers": {"1": "A", "2": "A"}},
+            ).status_code
+            == 200
+        )
+
+        # Authenticate as teacher of course-a
+        client.cookies.clear()
+        _login_course(client, "course-a", "a-teach")
+
+        # Toggle solution visible
+        toggle_resp = client.post(
+            "/api/c/course-a/admin/toggle",
+            json={"session_id": "s1", "content_type": "solution", "is_visible": True},
+        )
+        assert toggle_resp.status_code == 200
+        assert toggle_resp.json()["is_visible"] is True
+        assert toggle_resp.json()["session_id"] == "s1"
+        assert toggle_resp.json()["content_type"] == "solution"
+        assert toggle_resp.json()["summary"]["unlocked"] >= 1
+
+        # Invalid session / content type
+        assert (
+            client.post(
+                "/api/c/course-a/admin/toggle",
+                json={"session_id": "missing", "content_type": "lesson", "is_visible": True},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/api/c/course-a/admin/toggle",
+                json={"session_id": "s1", "content_type": "invalid", "is_visible": True},
+            ).status_code
+            == 400
+        )
+
+        # Bulk unlock-all
+        unlock_resp = client.post("/api/c/course-a/admin/unlock-all")
+        assert unlock_resp.status_code == 200
+        assert unlock_resp.json()["summary"]["percentage"] == 100.0
+
+        # Bulk exam-mode (only quiz visible)
+        exam_resp = client.post("/api/c/course-a/admin/exam-mode")
+        assert exam_resp.status_code == 200
+        matrix = exam_resp.json()["matrix"]
+        assert matrix["s1"]["quiz"] is True
+        assert matrix["s1"]["lesson"] is False
+        assert matrix["s1"]["solution"] is False
+        assert matrix["s2"]["lesson"] is False
+
+        # Bulk lock-all
+        lock_resp = client.post("/api/c/course-a/admin/lock-all")
+        assert lock_resp.status_code == 200
+        assert lock_resp.json()["summary"]["unlocked"] == 0
+
+        # JSON export & import (foreign course_slug ignored, scoped strictly to course-a)
+        export_resp = client.get("/api/c/course-a/admin/drip/export")
+        assert export_resp.status_code == 200
+        exported = export_resp.json()
+        assert exported["course_slug"] == "course-a"
+        assert exported["matrix"]["s1"]["lesson"] is False
+
+        import_payload = {
+            "course_slug": "foreign-course",
+            "matrix": {"s1": {"lesson": True, "solution": False}, "s2": {"lesson": True}},
+        }
+        import_resp = client.post("/api/c/course-a/admin/drip/import", json=import_payload)
+        assert import_resp.status_code == 200
+        assert import_resp.json()["matrix"]["s1"]["lesson"] is True
+        assert import_resp.json()["matrix"]["s2"]["lesson"] is True
+
+        # Invalid JSON import -> 400
+        bad_import = client.post(
+            "/api/c/course-a/admin/drip/import",
+            json={"matrix": {"s1": {"bogus": True}}},
+        )
+        assert bad_import.status_code == 400
+
+        # Unconfigured content_type on a valid session -> 400 (no orphan row written)
+        unconfigured_toggle = client.post(
+            "/api/c/course-a/admin/toggle",
+            json={"session_id": "s2", "content_type": "solution", "is_visible": True},
+        )
+        assert unconfigured_toggle.status_code == 400
+        assert "solution" not in client.get("/api/c/course-a/admin/drip/export").json()["matrix"].get("s2", {})
+
+        # Import with unknown session_id or unconfigured content_type -> 400 (atomic, no orphans)
+        unknown_session_import = client.post(
+            "/api/c/course-a/admin/drip/import",
+            json={"matrix": {"s1": {"lesson": False}, "ghost": {"lesson": True}}},
+        )
+        assert unknown_session_import.status_code == 400
+        assert "ghost" not in client.get("/api/c/course-a/admin/drip/export").json()["matrix"]
+        assert client.get("/api/c/course-a/admin/drip/export").json()["matrix"]["s1"]["lesson"] is True
+
+        unconfigured_import = client.post(
+            "/api/c/course-a/admin/drip/import",
+            json={"matrix": {"s2": {"solution": True}}},
+        )
+        assert unconfigured_import.status_code == 400
+        assert "solution" not in client.get("/api/c/course-a/admin/drip/export").json()["matrix"].get("s2", {})
+
+        # Course sync invalidates manifest cache
+        assert "Alpha v1" in client.get("/c/course-a").text
+        (course_a_dir / "course.yaml").write_text(
+            (course_a_dir / "course.yaml").read_text(encoding="utf-8").replace("Alpha v1", "Alpha v2"),
+            encoding="utf-8",
+        )
+        sync_resp = client.post("/api/c/course-a/admin/sync")
+        assert sync_resp.status_code == 200
+        assert sync_resp.json()["course_slug"] == "course-a"
+        assert sync_resp.json()["status"] == "local"
+        assert "Alpha v2" in client.get("/c/course-a").text
+
+        # CSV export: correct content-type, attachment disposition, UTF-8, scoped strictly to course-a
+        csv_resp = client.get("/api/c/course-a/admin/quiz/export.csv")
+        assert csv_resp.status_code == 200
+        assert csv_resp.headers["content-type"].startswith("text/csv")
+        assert "charset=utf-8" in csv_resp.headers["content-type"].lower()
+        assert "attachment" in csv_resp.headers["content-disposition"]
+        assert "course-a-quiz-submissions.csv" in csv_resp.headers["content-disposition"]
+
+        rows = list(csv.DictReader(io.StringIO(csv_resp.content.decode("utf-8"))))
+        assert len(rows) == 1
+        assert rows[0]["course_slug"] == "course-a"
+        assert rows[0]["student_name"] == "Élodie Martin"
+        assert rows[0]["percentage"] == "100.0"
+
+        # Filtered CSV export with non-matching quiz_id returns header only
+        empty_csv_resp = client.get("/api/c/course-a/admin/quiz/export.csv?quiz_id=s2")
+        assert empty_csv_resp.status_code == 200
+        empty_rows = list(csv.DictReader(io.StringIO(empty_csv_resp.content.decode("utf-8"))))
+        assert empty_rows == []
+
+        # Teacher console renders recorded submission stats & answers
+        console_resp = client.get("/c/course-a/admin")
+        assert console_resp.status_code == 200
+        assert "Élodie Martin" in console_resp.text
+        assert "100.0%" in console_resp.text
+
+        # Confirm valid JSON shape on drip export even with pretty whitespace
+        assert json.loads(client.get("/api/c/course-a/admin/drip/export").text)["matrix"]["s1"]["lesson"] is True
+
+
+

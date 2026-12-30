@@ -122,4 +122,34 @@ courses:
 | `COOKIE_SECURE` | `false` (`true` behind HTTPS) | Forces `Secure` flag on session cookies. |
 | `ENV` | `development` | `development` or `production`. |
 | `HOST` | `0.0.0.0` | Bind host for `polymd serve`. |
-| `PORT` | `8000` | Bind port for `polymd serve`. |
+| `PORT` | `8000` | Bind port for `polymd serve` (`1`–`65535`). |
+
+---
+
+## Validation Rules
+
+- The YAML root must be a mapping; malformed YAML or empty files fail with a parse error.
+- `courses[].slug` must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` (exact full match) and be unique across `courses`.
+- All `*_env` fields (`token_env`, `ssh_key_env`, `student_password_env`, `demo_password_env`, `teacher_password_env`, `webhook_secret_env`) reject empty or whitespace-only strings when specified.
+- `git` sources cannot set both `token_env` and `ssh_key_env` simultaneously, and `subdir` must be a relative path containing no `..` traversal segments, null bytes, or absolute/drive/UNC prefixes (`.` is allowed).
+- `local` sources allow relative paths (including `../...`), resolved against the parent directory of `polymd.yaml`; absolute paths are preserved as resolved absolute paths.
+- `access.mode: "password"` requires a non-empty `student_password_env`. Optional `demo_password_env` and `teacher_password_env` are accepted in both `"public"` and `"password"` modes.
+- Secret values referenced by `*_env` variables are resolved on demand from process environment variables without ever being logged; `build_default_database_url(data_dir)` produces a portable `sqlite:///<abs_posix_path>/polymd.db` URL.
+- Runtime filesystem access checks resolve candidate paths with `resolve_safe_path()` using canonical `Path.resolve()` and `is_relative_to()` containment, rejecting absolute paths, `..` traversal, null bytes, and symlinks pointing outside the trusted root.
+
+---
+
+## Synchronization & Webhook Conventions
+
+- **Initial clone & updates (`type: "git"`)**: First sync performs a shallow single-branch clone (`--depth 1 --single-branch --branch <branch>`) into `<data_dir>/courses/<slug>`. Subsequent syncs run `git fetch --depth 1 origin <branch>`, `git reset --hard FETCH_HEAD`, and `git clean -fd`, handling force-pushes and stray untracked files cleanly.
+- **Process safety & concurrency**: Every Git subprocess runs with `shell=False`, `GIT_TERMINAL_PROMPT=0`, and timeout `platform.sync_timeout_seconds`. Concurrent syncs for the same `slug` serialize under a per-course lock while distinct courses sync independently.
+- **Credential hygiene**:
+  - `token_env` values are supplied exclusively via ephemeral process environment variables (`GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.<scheme>://<host>/.extraheader`, `GIT_CONFIG_VALUE_0=AUTHORIZATION: basic <base64("x-access-token:" + token)>`). Tokens are never embedded in URLs, command arguments, `.git/config`, logs, exceptions, or persisted `last_error` messages; both raw tokens and their base64-encoded forms are replaced with `[REDACTED]`.
+  - `ssh_key_env` must reference an existing key file and configures `GIT_SSH_COMMAND` with `-i <quoted_path> -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new`.
+- **Resilience**: A failed initial clone removes any partial broken checkout directory and records `status: "error"`. A failed subsequent pull keeps the last good checkout on disk and preserves the prior `commit_sha` while recording `status: "error"` and redacted `last_error`. Multi-course startup syncs isolate failures per course.
+- **Local sources (`type: "local"`)**: Validate that the resolved directory and its `course.yaml` exist, recording `status: "local"` (or `status: "error"` if missing).
+- **Subdirectory confinement**: `git` `subdir` paths are confined inside the cloned checkout via `resolve_safe_path()`.
+- **Push webhook authentication (`webhook_secret_env`)**: Verification rejects unconfigured, unset, or empty secrets and compares credentials in constant time (`hmac.compare_digest`). Header lookup is case-insensitive and accepts any valid match:
+  - `X-Hub-Signature-256`: `sha256=<hex_digest>` (prefix required; HMAC-SHA256 of raw request body).
+  - `X-Forgejo-Signature`: `<hex_digest>` or `sha256=<hex_digest>` (HMAC-SHA256 of raw request body).
+  - `Authorization`: `Bearer <secret>` (case-insensitive scheme).

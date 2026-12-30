@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(lang, "slides.page_title", session_title=session.title) }} — {{ manifest.title }}{% endblock %}
+
+{% block header_nav %}{% include "partials/course_nav.html" %}{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
+  <ol class="polymd-breadcrumb-list">
+    <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
+    <li><a href="/c/{{ course_slug }}">{{ manifest.title }}</a></li>
+    <li><a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides">{{ session_badge }} — {{ session.title }}</a></li>
+    <li aria-current="page">{{ t(lang, "session.tab_slides") }}</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<section class="polymd-slides-viewer">
+  <div class="polymd-slides-toolbar">
+    <div class="polymd-slides-toolbar-info">
+      <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="polymd-btn polymd-btn-secondary">
+        &larr; {{ t(lang, "slides.exit_fullscreen") }}
+      </a>
+      <h1 class="polymd-slides-title">{{ session.title }}</h1>
+      {% if slides_doc.size %}
+      <span class="polymd-badge polymd-badge-muted">{{ slides_doc.size }}</span>
+      {% endif %}
+      {% if slides_doc.theme %}
+      <span class="polymd-badge polymd-badge-muted">{{ slides_doc.theme }}</span>
+      {% endif %}
+    </div>
+    {% if slides_doc.has_pdf %}
+    <div class="polymd-slides-toolbar-actions">
+      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
+        {{ t(lang, "slides.download_pdf") }}
+      </a>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if role_banner %}
+  <div class="polymd-alert polymd-alert-note polymd-role-banner" role="status" aria-live="polite">
+    {{ role_banner }}
+  </div>
+  {% endif %}
+
+  {% if slides_doc.has_html %}
+  <div class="polymd-slides-frame-wrap polymd-card">
+    <iframe
+      src="/c/{{ course_slug }}/slides/{{ session.id }}/raw"
+      title="{{ t(lang, 'slides.iframe_title', session_title=session.title) }}"
+      class="polymd-slides-iframe polymd-slides-iframe-full"
+      allowfullscreen
+    ></iframe>
+  </div>
+  {% elif slides_doc.has_source %}
+  <div class="polymd-card polymd-slides-fallback" role="status">
+    <h2 class="polymd-section-heading">{{ t(lang, "slides.uncompiled_title") }}</h2>
+    <p class="polymd-muted">{{ t(lang, "slides.uncompiled_body") }}</p>
+    {% if slides_doc.has_pdf %}
+    <div class="polymd-slides-fallback-actions">
+      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
+        {{ t(lang, "slides.download_pdf") }}
+      </a>
+    </div>
+    {% endif %}
+  </div>
+  {% elif slides_doc.has_pdf %}
+  <div class="polymd-card polymd-slides-fallback" role="status">
+    <h2 class="polymd-section-heading">{{ t(lang, "session.tab_slides") }}</h2>
+    <p class="polymd-muted">{{ t(lang, "slides.missing_artifact") }}</p>
+    <div class="polymd-slides-fallback-actions">
+      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
+        {{ t(lang, "slides.download_pdf") }}
+      </a>
+    </div>
+  </div>
+  {% else %}
+  <div class="polymd-card polymd-slides-fallback" role="status">
+    <h2 class="polymd-section-heading">{{ t(lang, "slides.missing_artifact") }}</h2>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -113,8 +113,8 @@ assessments:
 
 ### `resources` (Optional)
 
-- `pages[]`: List of `{ id, title, description?, file }` referencing `page` Markdown files.
-- `collections[]`: List of `{ id, title, description?, dir, category_label? }` referencing directories of `collection` Markdown items.
+- `pages[]`: List of `{ id, title, description?, file }` referencing `page` Markdown files. `id` must match `^[a-z0-9_-]+$` and be unique within `pages`.
+- `collections[]`: List of `{ id, title, description?, dir, category_label? }` referencing directories of `collection` Markdown items. `id` must match `^[a-z0-9_-]+$` and be unique within `collections`.
 
 ### `assessments` (Optional)
 
@@ -122,3 +122,7 @@ assessments:
 - `peer_review`: Relative path to a `page` Markdown file describing a peer-review protocol.
 - `final_exam`: Relative path to a `quiz` Markdown file used as the summative final exam.
 - `reports`: `{ dir, title? }` pointing to a `report` directory containing `README.md` and `report_*.md`.
+
+### Path Validation Rules
+
+All declared file and directory paths (`sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`.

@@ -8,18 +8,18 @@ PolyMD standardizes **8 optional Markdown document types** so courses stay 100% 
 
 All Markdown files must be **UTF-8** encoded and may include:
 
-- **Optional YAML frontmatter** delimited by `---` lines at the top of the file.
+- **Optional YAML frontmatter** delimited by `---` lines at the top of the file (loaded strictly via `yaml.safe_load` with CRLF/CR normalization to LF; omitted or empty frontmatter resolves to `{}`, while unclosed delimiters, invalid YAML, or non-mapping roots raise `FrontmatterError`).
 - **GitHub-style callout alerts**:
   ```markdown
   > [!NOTE] Optional Custom Title
   > Callout body supporting **bold**, lists, and code.
   ```
-  Supported types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`.
-- **Mermaid diagrams** via fenced ```` ```mermaid ```` blocks (rendered client-side with vendored Mermaid.js).
-- **LaTeX math** via `$...$` / `\(...\)` inline and `$$...$$` / `\[...\]` display (rendered with vendored KaTeX).
-- **Syntax-highlighted code blocks** via fenced blocks (highlighted server-side with Pygments and given a copy button).
-- **Tables & task lists** (GitHub Flavored Markdown extras).
-- **Relative local images** (e.g., `![Architecture](../slides/images/arch.svg)`). When a user downloads a raw `.md` file from PolyMD, local images are automatically embedded as Base64 Data URIs so the downloaded note works offline.
+  Supported types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION` (rendered as semantic `<div class="polymd-alert polymd-alert-{kind}" role="note">` blocks with escaped custom titles or default type titles).
+- **Mermaid diagrams** via fenced ```` ```mermaid ```` blocks (emitted as HTML-escaped `<div class="polymd-mermaid" role="img" aria-label="Diagram"><pre class="mermaid">...</pre></div>` placeholders and rendered client-side with vendored Mermaid.js).
+- **LaTeX math** via `$...$` / `\(...\)` inline and `$$...$$` / `\[...\]` display (preserved intact outside code blocks, HTML-escaped for safe parsing, and rendered with vendored KaTeX).
+- **Syntax-highlighted code blocks** via fenced blocks (highlighted server-side with Pygments and wrapped with a language badge and accessible copy-to-clipboard button markup).
+- **Tables & task lists** (GitHub Flavored Markdown tables and disabled task-list checkboxes).
+- **Relative local images** (e.g., `![Architecture](../slides/images/arch.svg)`). When a user downloads a raw `.md` file from PolyMD, existing local raster/SVG images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`) outside code blocks are embedded as Base64 Data URIs while `http://`, `https://`, and `data:` URIs remain untouched and any path or symlink escaping the course root is blocked with `PathTraversalError`.
 
 ---
 
@@ -54,7 +54,7 @@ footer: "Open Engineering Department"
 ---
 ```
 
-Compiled `.html` and `.pdf` outputs declared in `course.yaml` are served directly (see [ADR-0003](../adr/0003-precompiled-marp-slides-with-ci-workflows.md)). `polymd validate` warns if a slide source has no compiled HTML/PDF yet and errors if declared HTML/PDF paths do not exist.
+Compiled `.html` and `.pdf` outputs declared in `course.yaml` are served directly (see [ADR-0003](../adr/0003-precompiled-marp-slides-with-ci-workflows.md)). Unquoted YAML 1.1 aspect ratios such as `size: 16:9` or `size: 4:3` are preserved as ratio strings (e.g., `"16:9"`). All declared `source`, `html`, and `pdf` paths are confined to the course root via `resolve_safe_path` (raising `PathTraversalError` on escape). `polymd validate` (via `parse_slides`) warns (`uncompiled_slides`) if a slide source exists with no compiled HTML or PDF yet, and errors (`missing_slide_source`, `missing_slide_html`, `missing_slide_pdf`) if any declared path does not exist on disk.
 
 ---
 
@@ -83,7 +83,7 @@ downloads:
 ...
 ```
 
-All `downloads[].path` entries are resolved relative to the course root and blocked if they attempt path traversal.
+All `downloads[].path` entries are resolved relative to the course root via `resolve_safe_path` and raise `PathTraversalError` if they attempt path traversal or symlink escape. `archive` defaults to `false` when omitted. Missing declared download targets emit a `missing_lab_download` error diagnostic (`exists=False`), and malformed optional `commands`/`downloads` entries emit warnings (`invalid_lab_command`, `invalid_lab_download`, `invalid_frontmatter_field`) without aborting parsing.
 
 ---
 
@@ -118,17 +118,25 @@ bonus_from: null # Optional question number threshold; questions >= bonus_from a
 > *Explanation:* Static pipelines execute a fixed DAG, whereas agentic loops feed observations back into the decision step.
 ```
 
-### Quiz Parsing Rules
+### Quiz Parsing & Grading Rules
 
 - Optional `## <Section Name>` headings group questions visually.
 - Each question begins with `#### Question <N>: <Title>` (or `#### Question <N> : <Title>`).
-- The prompt is the text between the heading and the first option line (outer `**...**` wrapper is stripped if present).
+- The prompt is the text between the heading and the first option line (a single outer `**...**` wrapper is stripped if present; internal bold spans such as `**first** and **second**` are preserved).
 - Options match `- [ ] A) ...` or `- [x] B) ...` (`A`–`D`; uppercase letter).
 - The correct answer is resolved from:
-  1. An explicit answer blockquote matching `> **Answer: X**` (EN) or `> **Réponse exacte : X**` (FR), OR
-  2. The option marked with `[x]`.
-- Optional explanation blockquote matches `> *Explanation:* ...` (EN) or `> *Explication pédagogique :* ...` (FR).
-- `polymd validate` verifies: unique question numbers, at least 2 options per question, exactly one valid correct answer, and non-empty prompt text.
+  - An explicit answer blockquote matching `> **Answer: X**` (EN) or `> **Réponse exacte : X**` (FR), OR
+  - The single option marked with `[x]`.
+  - If **both** an `[x]` option and an explicit answer blockquote are present and disagree, parsing records a `conflicting_answer` validation error (and raises `DocumentParseError` when `strict=True`).
+- Optional explanation blockquote matches `> *Explanation:* ...` (EN) or `> *Explication pédagogique :* ...` (FR), supporting multi-line `>` continuation lines.
+- Validation checks: valid frontmatter field types (`single_attempt` boolean, non-negative `max_score`, positive integer `bonus_from`), unique question numbers, at least 2 unique options per question, non-empty prompt text, exactly one valid correct answer matching an available option, no multiple `[x]` checkboxes, and no conflicting `[x]` vs explicit answer blockquotes.
+- Empty quizzes (zero questions) emit a `no_questions_found` warning without failing strict parsing.
+- Server-side grading (`grade_quiz`) compares trimmed, case-insensitive selections against parsed questions:
+  - Regular questions satisfy `bonus_from is None or number < bonus_from`; bonus questions satisfy `bonus_from is not None and number >= bonus_from`.
+  - `raw_points` counts all correctly answered questions (regular and bonus).
+  - When `max_score` is set: `total = max_score` and `score = min(max_score, raw_points)`.
+  - When `max_score` is `None`: `total` equals the count of regular (non-bonus) questions and `score = raw_points` (intentionally uncapped, so bonus points can produce `score > total` and `percentage > 100.0`).
+  - `percentage = round((score / total) * 100, 2)` when `total > 0`, else `0.0`.
 
 ---
 
@@ -166,9 +174,10 @@ metadata:
 ...
 ```
 
-- Required frontmatter keys: `id`, `title` (falls back to filename stem if omitted in non-strict mode, flagged as warning by `polymd validate`).
-- Optional keys: `category`, `tags` (list of strings), `summary`, `metadata` (freeform string key-value map rendered as a compact metadata strip).
-- Full-text search matches across `id`, `title`, `category`, `tags`, `summary`, `metadata`, and body text.
+- Required frontmatter keys: `id`, `title` (falls back to filename stem if omitted: emitted as a `warning` diagnostic in non-strict mode, or an `error` diagnostic in strict mode).
+- Optional keys: `category`, `tags` (list of strings, deduplicated preserving order), `summary`, `metadata` (freeform string key-value map rendered as a compact metadata strip).
+- `README.md` (case-insensitive), non-`.md` files, and subdirectories are ignored by default; every loaded file is confined to the course root (`PathTraversalError` on escape).
+- Full-text search (`search_collection`) performs case-insensitive, NFKD accent-folded multi-token matching across `id`, `title`, `category`, `tags`, `summary`, `metadata` values, and body text (every query token must match), combined with exact trimmed, case-insensitive `category` and `tag` filters when non-empty.
 
 ---
 
@@ -225,4 +234,6 @@ level: "Excellent"
 ...
 ```
 
-If `final_score` is omitted, PolyMD computes `min(max_score, sum(scores.values()) + bonus)`. Reports are ranked descending by `final_score` (competition ranking for ties) and downloadable as sanitized `.md`.
+If `final_score` is omitted, PolyMD computes `min(max_score, sum(scores.values()) + bonus)`; if `final_score` is provided and exceeds `max_score`, it is capped at `max_score`. If `README.md` is absent, a default summary (`max_score: 20.0`) is used and a `warning` diagnostic is emitted. Reports are ranked descending by `final_score` using competition ranking (`1, 1, 3` for ties), with deterministic tie-breaking by `id` then filename.
+
+Before rendering HTML or exposing downloadable `.md`, `sanitize_report_markdown()` strips active/dangerous HTML (`<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<svg>`, form/metadata tags), inline `on*=` event handler attributes, and `javascript:` / `vbscript:` / `data:text/html` URLs outside fenced and inline code regions. All directory and file reads are confined to the course root (`PathTraversalError` on escape).

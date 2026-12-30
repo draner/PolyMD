@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(lang, "admin.platform_title") }} — {{ platform.title }}{% endblock %}
+
+{% block content %}
+<div class="polymd-admin-shell">
+  <header class="polymd-admin-header">
+    <div>
+      <h1 class="polymd-page-title">{{ t(lang, "admin.platform_title") }}</h1>
+      <p class="polymd-muted">{{ platform.subtitle or t(lang, "admin.platform_heading") }}</p>
+    </div>
+    <a href="/" class="polymd-btn polymd-btn-secondary">{{ t(lang, "auth.return_to_catalog") }}</a>
+  </header>
+
+  <section aria-labelledby="platform-metrics-heading" class="polymd-metrics-section">
+    <h2 id="platform-metrics-heading" class="sr-only">{{ t(lang, "admin.platform_metrics") }}</h2>
+    <div class="polymd-metrics-grid">
+      <div class="polymd-card polymd-metric-card">
+        <span class="polymd-metric-label">{{ t(lang, "admin.metric_courses") }}</span>
+        <span class="polymd-metric-value">{{ metric_courses }}</span>
+      </div>
+      <div class="polymd-card polymd-metric-card">
+        <span class="polymd-metric-label">{{ t(lang, "admin.metric_listed") }}</span>
+        <span class="polymd-metric-value">{{ metric_listed }}</span>
+      </div>
+      <div class="polymd-card polymd-metric-card">
+        <span class="polymd-metric-label">{{ t(lang, "admin.metric_unlisted") }}</span>
+        <span class="polymd-metric-value">{{ metric_unlisted }}</span>
+      </div>
+      <div class="polymd-card polymd-metric-card">
+        <span class="polymd-metric-label">{{ t(lang, "admin.metric_errors") }}</span>
+        <span class="polymd-metric-value{% if metric_errors > 0 %} polymd-metric-error{% endif %}">{{ metric_errors }}</span>
+      </div>
+    </div>
+  </section>
+
+  <div
+    id="platform-admin-feedback"
+    class="polymd-admin-feedback"
+    role="status"
+    aria-live="polite"
+    hidden
+  ></div>
+
+  <section aria-labelledby="registered-courses-heading" class="polymd-card polymd-admin-card">
+    <div class="polymd-admin-card-header">
+      <h2 id="registered-courses-heading" class="polymd-section-heading">{{ t(lang, "admin.platform_heading") }}</h2>
+    </div>
+
+    {% if courses %}
+    <div class="polymd-table-wrap">
+      <table class="polymd-table">
+        <caption class="sr-only">{{ t(lang, "admin.platform_heading") }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t(lang, "admin.col_course") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_visibility") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_access") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_source") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_status") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_commit") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_synced") }}</th>
+            <th scope="col">{{ t(lang, "admin.col_actions") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in courses %}
+          <tr data-course-row="{{ row.slug }}">
+            <th scope="row" class="polymd-table-rowhead">
+              <div class="polymd-table-course-cell">
+                <a href="/c/{{ row.slug }}" class="polymd-text-link">{{ row.title }}</a>
+                <span class="polymd-code-pill">{{ row.slug }}</span>
+              </div>
+              {% if row.last_error %}
+              <p class="polymd-table-error">{{ row.last_error }}</p>
+              {% endif %}
+            </th>
+            <td>
+              {% if row.listed %}
+              <span class="polymd-badge polymd-status-ok">{{ t(lang, "admin.visibility_listed") }}</span>
+              {% else %}
+              <span class="polymd-badge polymd-badge-muted">{{ t(lang, "admin.visibility_unlisted") }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="polymd-badge polymd-badge-muted">
+                {{ t(lang, "catalog.mode_" ~ row.access_mode) }}
+              </span>
+            </td>
+            <td>{{ t(lang, "catalog.source_" ~ row.source_type) }}</td>
+            <td>
+              <span
+                class="polymd-badge polymd-status-{{ row.status }}"
+                data-sync-status="{{ row.slug }}"
+                data-status-labels='{{ {"ok": t(lang, "admin.status_ok"), "local": t(lang, "admin.status_local"), "error": t(lang, "admin.status_error"), "never": t(lang, "admin.status_never")} | tojson }}'
+              >
+                {{ t(lang, "admin.status_" ~ row.status) }}
+              </span>
+            </td>
+            <td class="polymd-mono" data-sync-commit="{{ row.slug }}">
+              {{ row.commit_sha[:7] if row.commit_sha else "—" }}
+            </td>
+            <td class="polymd-mono polymd-table-date" data-sync-time="{{ row.slug }}">
+              {{ row.last_synced_at[:19].replace("T", " ") if row.last_synced_at else "—" }}
+            </td>
+            <td>
+              <div class="polymd-table-actions">
+                <button
+                  type="button"
+                  class="polymd-btn polymd-btn-secondary polymd-btn-sm"
+                  data-sync-trigger
+                  data-sync-url="/api/admin/sync/{{ row.slug }}"
+                  data-sync-slug="{{ row.slug }}"
+                  data-label-default="{{ t(lang, 'admin.sync_button') }}"
+                  data-label-busy="{{ t(lang, 'admin.syncing') }}"
+                  data-label-success="{{ t(lang, 'admin.sync_success') }}"
+                  data-label-error="{{ t(lang, 'admin.sync_failed') }}"
+                  data-feedback-target="platform-admin-feedback"
+                >
+                  {{ t(lang, "admin.sync_button") }}
+                </button>
+                <a href="/c/{{ row.slug }}/admin" class="polymd-btn polymd-btn-secondary polymd-btn-sm">
+                  {{ t(lang, "admin.open_course_admin") }}
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="polymd-empty-card">
+      <p class="polymd-muted">{{ t(lang, "catalog.empty_title") }}</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
