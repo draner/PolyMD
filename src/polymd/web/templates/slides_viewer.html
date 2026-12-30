@@ -225,6 +225,7 @@
               <div class="sp-shortcut-row"><dt><kbd>L</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_laser") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>B</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_blackout") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>W</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_whiteout") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>P</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_presenter_window") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>C</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_clear") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_undo") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>?</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_help") }}</dd></div>
@@ -376,6 +377,17 @@
       </div>
 
       <div class="sp-hud-group sp-hud-right">
+        <a
+          href="/c/{{ course_slug }}/slides/{{ session.id }}/presenter"
+          target="polymd_presenter_{{ course_slug }}_{{ session.id }}"
+          rel="noopener"
+          class="sp-icon-btn"
+          data-presenter-open-window
+          aria-label="{{ t(lang, 'slides.open_presenter_window') }}"
+          title="{{ t(lang, 'slides.open_presenter_window') }} (P)"
+        >
+          <i data-lucide="columns-2" class="sp-icon" aria-hidden="true"></i>
+        </a>
         <button
           type="button"
           class="sp-icon-btn"

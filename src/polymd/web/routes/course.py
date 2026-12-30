@@ -580,9 +580,12 @@ def _require_slides_access(
     return course, manifest, session_index, slides_doc, is_visible, perms.role
 
 
-@router.get("/c/{slug}/slides/{session_id}", response_model=None)
-async def slides_viewer(request: Request, slug: str, session_id: str) -> Response:
-    """Render the standalone teacher-only Slide Presenter stage for a Session."""
+def _build_presenter_context(
+    request: Request,
+    slug: str,
+    session_id: str,
+) -> dict[str, object] | RedirectResponse:
+    """Enforce Access Mode and ``can_manage_course`` and build shared Slide Presenter context."""
     state = get_state(request)
     course, manifest = require_course_and_manifest(state, slug)
     perms = get_course_permissions(request, course)
@@ -627,7 +630,25 @@ async def slides_viewer(request: Request, slug: str, session_id: str) -> Respons
             "role_banner": role_banner,
         }
     )
+    return context
+
+
+@router.get("/c/{slug}/slides/{session_id}", response_model=None)
+async def slides_viewer(request: Request, slug: str, session_id: str) -> Response:
+    """Render the standalone teacher-only Slide Presenter stage for a Session."""
+    context = _build_presenter_context(request, slug, session_id)
+    if isinstance(context, RedirectResponse):
+        return context
     return render_template(request, "slides_viewer.html", context)
+
+
+@router.get("/c/{slug}/slides/{session_id}/presenter", response_model=None)
+async def slides_presenter_window(request: Request, slug: str, session_id: str) -> Response:
+    """Render the standalone teacher-only Dual-screen Presenter Window for a Session."""
+    context = _build_presenter_context(request, slug, session_id)
+    if isinstance(context, RedirectResponse):
+        return context
+    return render_template(request, "slides_presenter.html", context)
 
 
 @router.get("/c/{slug}/slides/{session_id}/raw", response_model=None)

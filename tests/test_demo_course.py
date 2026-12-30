@@ -166,11 +166,28 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         health = client.get("/healthz")
         assert health.status_code == 200
 
-        # Anonymous visitors cannot open the teacher-only Slide Presenter stage.
-        for presenter_route in ("/c/demo-course/slides/s1", "/c/demo-course/slides/s2"):
+        # Anonymous visitors cannot open the teacher-only Slide Presenter stage or presenter window.
+        for presenter_route in (
+            "/c/demo-course/slides/s1",
+            "/c/demo-course/slides/s2",
+            "/c/demo-course/slides/s1/presenter",
+            "/c/demo-course/slides/s2/presenter",
+        ):
             blocked = client.get(presenter_route)
             assert blocked.status_code == 403
             _assert_no_external_cdns(blocked.text, route=presenter_route)
+
+        # Super-admin can open the Dual-screen Presenter Window with zero external CDNs.
+        admin_login = client.post("/login", data={"password": "demo-admin-key"}, follow_redirects=False)
+        assert admin_login.status_code == 303
+        for presenter_route in (
+            "/c/demo-course/slides/s1/presenter",
+            "/c/demo-course/slides/s2/presenter",
+        ):
+            allowed = client.get(presenter_route)
+            assert allowed.status_code == 200, f"Route {presenter_route} returned {allowed.status_code}"
+            _assert_no_external_cdns(allowed.text, route=presenter_route)
+        client.cookies.clear()
 
         for route in html_routes:
             resp = client.get(route)

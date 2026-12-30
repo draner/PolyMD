@@ -293,6 +293,161 @@ def test_slide_presenter_mounts_classroom_tools_localized_offline(
         assert "Raccourcis clavier du présentateur" in fr_html
 
 
+def test_dual_screen_presenter_window_contract_localization_and_launch_button(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    _en_dir, entry_en = _create_slides_course(tmp_path, slug="pw-en", language="en")
+    _fr_dir, entry_fr = _create_slides_course(tmp_path, slug="pw-fr", language="fr")
+    config = _build_config(tmp_path, [entry_en, entry_fr])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        # Anonymous visitor on public course receives 403.
+        assert client.get("/c/pw-en/slides/s1/presenter").status_code == 403
+
+        # Teacher sees Presenter View launch link + P shortcut on main Slide Presenter stage.
+        _login_teacher(client, monkeypatch, slug="pw-en")
+        stage = client.get("/c/pw-en/slides/s1")
+        assert stage.status_code == 200
+        assert 'href="/c/pw-en/slides/s1/presenter"' in stage.text
+        assert "data-presenter-open-window" in stage.text
+        assert "<kbd>P</kbd>" in stage.text
+        assert "Open dual-screen presenter window" in stage.text
+
+        # Standalone Dual-screen Presenter Window contract (EN).
+        en_resp = client.get("/c/pw-en/slides/s1/presenter")
+        assert en_resp.status_code == 200
+        assert en_resp.headers["x-frame-options"] == "SAMEORIGIN"
+        en_html = en_resp.text
+
+        for marker in (
+            "data-presenter-window",
+            "data-pw-current-iframe",
+            "data-pw-next-iframe",
+            "data-pw-end-overlay",
+            "data-pw-notes",
+            "data-pw-notes-dec",
+            "data-pw-notes-inc",
+            "data-pw-notes-empty",
+            "data-pw-timer-display",
+            "data-pw-timer-toggle",
+            "data-pw-timer-reset",
+            "data-pw-clock",
+            "data-pw-prev",
+            "data-pw-next",
+            "data-pw-blackout",
+            "data-pw-whiteout",
+            'src="/c/pw-en/slides/s1/raw?embed=presenter"',
+            "/static/js/slide-presenter-state.js",
+            "/static/js/slide-presenter-window.js",
+            "/static/css/slide-presenter.css",
+            'role="region"',
+            'role="status"',
+        ):
+            assert marker in en_html, f"Missing marker: {marker}"
+
+        # No duplicated annotation canvas, no site chrome, no inline scripts/styles, no CDNs.
+        assert "data-presenter-annotation-canvas" not in en_html
+        assert "studio-top" not in en_html
+        assert "studio-subbar" not in en_html
+        assert "polymd-breadcrumb-bar" not in en_html
+        assert "<footer" not in en_html.lower()
+        assert 'style="' not in en_html.lower()
+        for match in re.finditer(r"<script\b([^>]*)>(.*?)</script>", en_html, re.IGNORECASE | re.DOTALL):
+            attrs, body = match.group(1), match.group(2).strip()
+            assert "src=" in attrs.lower(), f"Inline script found: {body[:60]}"
+            assert "http://" not in attrs.lower() and "https://" not in attrs.lower()
+        for cdn in (
+            "cdn.tailwindcss.com",
+            "cdn.jsdelivr.net",
+            "unpkg.com",
+            "fonts.googleapis.com",
+            "fonts.gstatic.com",
+            "cdnjs.cloudflare.com",
+        ):
+            assert cdn not in en_html
+
+        # EN strings.
+        assert "Current slide" in en_html
+        assert "Next slide" in en_html
+        assert "End of presentation" in en_html
+        assert "Speaker notes" in en_html
+        assert "No speaker notes for this slide." in en_html
+        assert "Current time" in en_html
+
+        # FR localization parity.
+        _login_teacher(client, monkeypatch, slug="pw-fr")
+        fr_resp = client.get("/c/pw-fr/slides/s1/presenter")
+        assert fr_resp.status_code == 200
+        fr_html = fr_resp.text
+        assert "Diapositive actuelle" in fr_html
+        assert "Diapositive suivante" in fr_html
+        assert "Fin de la présentation" in fr_html
+        assert "Notes de l&#39;orateur" in fr_html or "Notes de l'orateur" in fr_html
+        assert "Aucune note pour cette diapositive." in fr_html
+        assert "Heure actuelle" in fr_html
+
+
+def test_dual_screen_presenter_enforces_access_mode_roles_and_uncompiled_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEST_SLIDES_STUDENT_PW", "student-pw")
+    monkeypatch.setenv("TEST_SLIDES_DEMO_PW", "demo-pw")
+    monkeypatch.setenv("TEST_SLIDES_TEACHER_PW", "teacher-pw")
+    _locked_dir, entry_locked = _create_slides_course(tmp_path, slug="pw-locked", mode="password")
+    _en_raw_dir, entry_en_raw = _create_slides_course(
+        tmp_path, slug="pw-en-raw", language="en", include_html=False, include_pdf=False
+    )
+    _fr_raw_dir, entry_fr_raw = _create_slides_course(
+        tmp_path, slug="pw-fr-raw", language="fr", include_html=False, include_pdf=False
+    )
+    config = _build_config(tmp_path, [entry_locked, entry_en_raw, entry_fr_raw])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        # Unauthenticated password course redirects 303 to login.
+        unauth = client.get("/c/pw-locked/slides/s1/presenter", follow_redirects=False)
+        assert unauth.status_code == 303
+        assert unauth.headers["location"].startswith("/c/pw-locked/login")
+
+        # Student -> 403.
+        assert client.post("/c/pw-locked/login", data={"password": "student-pw"}, follow_redirects=False).status_code == 303
+        assert client.get("/c/pw-locked/slides/s1/presenter").status_code == 403
+        assert client.get("/c/pw-locked/slides/s2/presenter").status_code == 403
+
+        # Demo -> 403.
+        assert client.post("/c/pw-locked/login", data={"password": "demo-pw"}, follow_redirects=False).status_code == 303
+        assert client.get("/c/pw-locked/slides/s1/presenter").status_code == 403
+        assert client.get("/c/pw-locked/slides/s2/presenter").status_code == 403
+
+        # Teacher -> 200 on both unlocked and drip-locked decks (with badge on s2).
+        assert client.post("/c/pw-locked/login", data={"password": "teacher-pw"}, follow_redirects=False).status_code == 303
+        assert client.get("/c/pw-locked/slides/s1/presenter").status_code == 200
+        pw_s2 = client.get("/c/pw-locked/slides/s2/presenter")
+        assert pw_s2.status_code == 200
+        assert "data-drip-locked-badge" in pw_s2.text
+
+        # Super-admin -> 200 on password course.
+        client.cookies.clear()
+        assert client.post("/login", data={"password": "admin-secret-key"}, follow_redirects=False).status_code == 303
+        assert client.get("/c/pw-locked/slides/s2/presenter").status_code == 200
+
+        # Uncompiled .md-only decks render clean localized fallback without 500.
+        en_raw = client.get("/c/pw-en-raw/slides/s1/presenter")
+        assert en_raw.status_code == 200
+        assert "have not been compiled yet" in en_raw.text
+        assert "<iframe" not in en_raw.text
+
+        fr_raw = client.get("/c/pw-fr-raw/slides/s1/presenter")
+        assert fr_raw.status_code == 200
+        assert "pas encore été compilées" in fr_raw.text
+        assert "<iframe" not in fr_raw.text
+
+
 def test_slides_uncompiled_source_renders_localized_fallback_never_500(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
