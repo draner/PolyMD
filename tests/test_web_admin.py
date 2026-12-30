@@ -703,4 +703,348 @@ def test_course_admin_drip_bulk_export_import_sync_and_csv_apis(
         assert json.loads(client.get("/api/c/course-a/admin/drip/export").text)["matrix"]["s1"]["lesson"] is True
 
 
+def _write_rich_course(tmp_path: Path, slug: str, *, language: str = "en") -> Path:
+    course_dir = tmp_path / f"rich_{slug}"
+    (course_dir / "s1").mkdir(parents=True, exist_ok=True)
+    (course_dir / "s1" / "lesson.md").write_text(
+        "---\ntitle: Intro\n---\n\n# Intro\n\nBody.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "slides.html").write_text(
+        "<!DOCTYPE html><html><body><h1>Slides</h1></body></html>",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "lab.md").write_text(
+        "---\ntitle: Lab 1\n---\n\n# Lab 1\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "quiz.md").write_text(
+        "---\n"
+        'title: "Session 1 Practice Quiz"\n'
+        "single_attempt: false\n"
+        "---\n\n"
+        "#### Question 1: HTTP OK\n"
+        "**Which status code means OK?**\n"
+        "- [ ] A) 200\n"
+        "- [ ] B) 301\n"
+        "- [ ] C) 404\n"
+        "- [ ] D) 500\n\n"
+        "> **Answer: A**\n"
+        "> *Explanation:* 200 OK.\n\n"
+        "#### Question 2: Safe Method\n"
+        "**Which method is safe?**\n"
+        "- [ ] A) DELETE\n"
+        "- [ ] B) GET\n"
+        "- [ ] C) POST\n"
+        "- [ ] D) PATCH\n\n"
+        "> **Answer: B**\n"
+        "> *Explanation:* GET is safe.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "solution.md").write_text(
+        "---\ntitle: Solution 1\n---\n\n# Solution 1\n",
+        encoding="utf-8",
+    )
+
+    (course_dir / "s2").mkdir(parents=True, exist_ok=True)
+    (course_dir / "s2" / "lesson.md").write_text(
+        "---\ntitle: Deep Dive\n---\n\n# Deep Dive\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s2" / "quiz.md").write_text(
+        "---\n"
+        'title: "Session 2 Quiz"\n'
+        "single_attempt: false\n"
+        "---\n\n"
+        "#### Question 1: Idempotency\n"
+        "**Which method is idempotent?**\n"
+        "- [ ] A) POST\n"
+        "- [ ] B) PUT\n"
+        "- [ ] C) CONNECT\n"
+        "- [ ] D) NONE\n\n"
+        "> **Answer: B**\n"
+        "> *Explanation:* PUT is idempotent.\n",
+        encoding="utf-8",
+    )
+
+    reports_dir = course_dir / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / "README.md").write_text(
+        "---\n"
+        'cohort: "2026"\n'
+        'date: "2026-06-01"\n'
+        "max_score: 20\n"
+        "criteria:\n"
+        '  - key: "arch"\n'
+        '    label: "Architecture"\n'
+        "    max: 10\n"
+        '  - key: "tests"\n'
+        '    label: "Tests"\n'
+        "    max: 10\n"
+        "---\n\n"
+        "# Cohort Summary\n",
+        encoding="utf-8",
+    )
+    (reports_dir / "report_team_alpha.md").write_text(
+        "---\n"
+        'id: "team-alpha"\n'
+        'name: "Team Alpha"\n'
+        'subtitle: "API Security"\n'
+        "members:\n"
+        '  - "Martin Élodie"\n'
+        "scores:\n"
+        "  arch: 9\n"
+        "  tests: 8.5\n"
+        "bonus: 0\n"
+        "---\n\n"
+        "# Team Alpha\n\nSolid engineering.\n",
+        encoding="utf-8",
+    )
+
+    manifest = "\n".join(
+        [
+            'schema_version: "1"',
+            f'title: "Rich Course {slug}"',
+            f"language: {language}",
+            "defaults:",
+            "  first_session_open: true",
+            "  unlock_all: false",
+            "sessions:",
+            '  - id: "s1"',
+            '    title: "Session One"',
+            '    lesson: "s1/lesson.md"',
+            '    slides:',
+            '      html: "s1/slides.html"',
+            '    lab: "s1/lab.md"',
+            '    quiz: "s1/quiz.md"',
+            '    solution: "s1/solution.md"',
+            '  - id: "s2"',
+            '    title: "Session Two"',
+            '    lesson: "s2/lesson.md"',
+            '    quiz: "s2/quiz.md"',
+            "assessments:",
+            "  reports:",
+            '    dir: "reports"',
+            '    title: "Cohort Reports"',
+            "",
+        ]
+    )
+    (course_dir / "course.yaml").write_text(manifest, encoding="utf-8")
+    return course_dir
+
+
+def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_modal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("R_TEACH", "r-teach")
+    monkeypatch.setenv("R_STUD", "r-stud")
+
+    course_dir = _write_rich_course(tmp_path, "studio", language="en")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "studio",
+                course_dir,
+                mode="password",
+                student_env="R_STUD",
+                teacher_env="R_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        # Submit multi-attempt practice quiz as Élodie Martin (50% then 100%)
+        _login_course(client, "studio", "r-stud")
+        r1 = client.post(
+            "/api/c/studio/quiz/submit",
+            json={
+                "session_id": "s1",
+                "student_name": "Élodie Martin",
+                "answers": {"1": "A", "2": "C"},
+            },
+        )
+        assert r1.status_code == 200
+        r2 = client.post(
+            "/api/c/studio/quiz/submit",
+            json={
+                "session_id": "s1",
+                "student_name": "Élodie Martin",
+                "answers": {"1": "A", "2": "B"},
+            },
+        )
+        assert r2.status_code == 200
+
+        # Submit one attempt with an unanswered question as Bob Lee
+        r3 = client.post(
+            "/api/c/studio/quiz/submit",
+            json={
+                "session_id": "s1",
+                "student_name": "Bob Lee",
+                "answers": {"1": "D"},
+            },
+        )
+        assert r3.status_code == 200
+
+        # Insert an archived quiz submission directly via quiz_repo
+        app.state.polymd.quiz_repo.create_submission(
+            course_slug="studio",
+            student_name="Élodie Martin",
+            quiz_id="legacy-q0",
+            is_single_attempt=False,
+            score=1.0,
+            total=1.0,
+            percentage=100.0,
+            answers_json={"selected": {"1": "A"}, "correct": {"1": True}},
+        )
+
+        # Authenticate as teacher
+        client.cookies.clear()
+        _login_course(client, "studio", "r-teach")
+
+        # Default view (aggregation=best)
+        resp = client.get("/c/studio/admin")
+        assert resp.status_code == 200
+        html = resp.text
+        _assert_no_external_cdns(html)
+        # Zero inline <script> blocks (external /static/js/admin-course.js only)
+        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.IGNORECASE)
+        assert 'src="/static/js/admin-course.js"' in html
+        assert 'aria-live="polite"' in html
+
+        # 1. 4 top KPI summary cards (.kpi-grid-4)
+        assert "kpi-grid-4" in html
+        assert "data-kpi-sessions" in html
+        assert "data-kpi-students" in html
+        assert "data-kpi-submissions" in html
+        assert "data-kpi-drip-pct" in html
+        assert ">2<" in html  # 2 sessions & 2 distinct students
+        assert ">4<" in html  # 4 total submissions
+
+        # 2. Color-coded Drip Content pills + direct slide projection link + bulk presets
+        assert "drip-pill" in html
+        assert "data-drip-toggle" in html
+        assert "is-on-lesson" in html
+        assert "is-off" in html
+        assert 'href="/c/studio/slides/s1"' in html
+        assert "Unlock all" in html
+        assert "Exam mode" in html
+        assert "Lock all" in html
+        assert 'href="/api/c/studio/admin/drip/export"' in html
+        assert "data-admin-drip-import-form" in html
+
+        # 3. Global Score Aggregation Policy selector + 3 accessible tabs
+        assert 'data-aggregation-select' in html
+        assert 'value="best"' in html
+        assert 'value="latest"' in html
+        assert 'value="first"' in html
+        assert 'role="tablist"' in html
+        assert html.count('role="tab"') >= 3
+        assert 'id="admin-tab-quiz"' in html
+        assert 'id="admin-tab-gradebook"' in html
+        assert 'id="admin-tab-submissions"' in html
+        assert 'id="admin-panel-quiz"' in html
+        assert 'id="admin-panel-gradebook"' in html
+        assert 'id="admin-panel-submissions"' in html
+
+        # By Quiz split master-detail drilldown + archived quiz badge + distractors
+        assert "split-5-7" in html
+        assert "legacy-q0" in html
+        assert "Archived" in html
+        assert "bar-row" in html
+        assert "Unanswered" in html or "unanswered" in html.lower()
+        assert "A:" in html and "B:" in html and "C:" in html and "D:" in html
+
+        # Gradebook matrix: Normalized Student Key, Cohort Report, archived col, Excel FR, exports
+        assert "elodie martin" in html
+        assert "bob lee" in html
+        assert "17.5" in html  # Cohort Report score (9 + 8.5)
+        assert "Cohort report" in html
+        assert "data-gb-search" in html
+        assert "data-excel-fr-toggle" in html
+        assert 'href="/api/c/studio/admin/export/gradebook.csv?aggregation=best"' in html
+        assert 'href="/api/c/studio/admin/export/quiz.csv?quiz_id=s1&amp;aggregation=best"' in html
+        assert 'href="/api/c/studio/admin/export/analytics.json?aggregation=best"' in html
+        assert 'href="/api/c/studio/admin/quiz/export.csv"' in html
+
+        # Submissions tab + accessible delete modal (NO score edit, NO bulk wipe)
+        assert "data-sub-filter" in html
+        assert "data-delete-submission-btn" in html
+        assert 'role="dialog"' in html
+        assert 'aria-modal="true"' in html
+        assert "delete-submission-modal" in html
+        assert "edit-score" not in html.lower()
+        assert "bulk-delete" not in html.lower()
+        assert "wipe" not in html.lower()
+        assert "purge" not in html.lower()
+
+        # Aggregation switching via query param reflects server-side policy
+        resp_first = client.get("/c/studio/admin?aggregation=first")
+        assert resp_first.status_code == 200
+        first_html = resp_first.text
+        assert 'value="first" selected' in first_html
+        assert 'href="/api/c/studio/admin/export/gradebook.csv?aggregation=first"' in first_html
+        assert "50.0%" in first_html  # Élodie's first attempt was 1/2 (50.0%)
+
+        # Invalid aggregation policy returns 400
+        assert client.get("/c/studio/admin?aggregation=invalid").status_code == 400
+
+        # Dedicated JS asset served offline with key handlers
+        js_resp = client.get("/static/js/admin-course.js")
+        assert js_resp.status_code == 200
+        js = js_resp.text
+        assert "/api/c/" not in js or "admin/analytics" in js
+        assert "DELETE" in js
+        assert "Escape" in js
+        assert "delimiter=semicolon" in js or "semicolon" in js
+        assert "bom" in js
+        assert "data-drip-progress-pill" in js
+        assert "edit-score" not in js.lower()
+        assert "bulk-delete" not in js.lower()
+
+
+def test_course_admin_submissions_not_capped_at_50(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CAP_TEACH", "cap-teach")
+    monkeypatch.setenv("CAP_STUD", "cap-stud")
+    course_dir = _write_course(tmp_path, "cap-course", title="Cap Course", language="en")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "cap-course",
+                course_dir,
+                mode="password",
+                student_env="CAP_STUD",
+                teacher_env="CAP_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        for idx in range(55):
+            app.state.polymd.quiz_repo.create_submission(
+                course_slug="cap-course",
+                student_name=f"Student {idx:02d}",
+                quiz_id="s1",
+                is_single_attempt=False,
+                score=1.0,
+                total=2.0,
+                percentage=50.0,
+                answers_json={"selected": {"1": "A"}, "correct": {"1": True, "2": False}},
+            )
+        _login_course(client, "cap-course", "cap-teach")
+        resp = client.get("/c/cap-course/admin")
+        assert resp.status_code == 200
+        assert "Student 00" in resp.text
+        assert "Student 54" in resp.text
+        assert resp.text.count("data-delete-submission-btn") == 55
+
+
+
 
