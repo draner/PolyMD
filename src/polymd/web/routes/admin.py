@@ -18,6 +18,7 @@ from polymd.config import CourseEntry, CourseManifest, PathTraversalError, resol
 from polymd.db import (
     CONTENT_TYPES,
     DEFAULT_AGGREGATION_POLICY,
+    VALID_AGGREGATION_POLICIES,
     CohortReportEntry,
     ContentType,
     CourseAnalytics,
@@ -90,6 +91,8 @@ class DripMatrixRow:
     session_id: str
     badge: str
     title: str
+    duration: str | None
+    has_slides: bool
     cells: tuple[DripMatrixCell, ...]
 
 
@@ -293,8 +296,56 @@ async def webhook_sync(request: Request, slug: str) -> JSONResponse:
     return JSONResponse(status_code=200, content=_serialize_sync_result(result))
 
 
+def _build_admin_js_labels(lang: str) -> dict[str, str]:
+    """Build localized strings passed safely via ``data-i18n`` to ``admin-course.js``."""
+    return {
+        "drip_published": t(lang, "admin.drip_published"),
+        "drip_hidden": t(lang, "admin.drip_hidden"),
+        "drip_kpi_sub": t(lang, "admin.kpi_drip_sub"),
+        "drip_pill_template": t(lang, "nav.drip_progress_pill"),
+        "kpi_submissions_sub": t(lang, "admin.kpi_submissions_sub"),
+        "analytics_avg_summary": t(lang, "admin.analytics_avg_summary"),
+        "analytics_no_avg": t(lang, "admin.analytics_no_avg"),
+        "quiz_archived_badge": t(lang, "admin.quiz_archived_badge"),
+        "quiz_single_attempt_badge": t(lang, "admin.quiz_single_attempt_badge"),
+        "quiz_median_label": t(lang, "admin.quiz_median_label"),
+        "quiz_minmax_label": t(lang, "admin.quiz_minmax_label"),
+        "quiz_distribution_heading": t(lang, "admin.quiz_distribution_heading"),
+        "quiz_bucket_0_49": t(lang, "admin.quiz_bucket_0_49"),
+        "quiz_bucket_50_74": t(lang, "admin.quiz_bucket_50_74"),
+        "quiz_bucket_75_89": t(lang, "admin.quiz_bucket_75_89"),
+        "quiz_bucket_90_100": t(lang, "admin.quiz_bucket_90_100"),
+        "quiz_distractors_heading": t(lang, "admin.quiz_distractors_heading"),
+        "quiz_correct_badge": t(lang, "admin.quiz_correct_badge"),
+        "quiz_unanswered_label": t(lang, "admin.quiz_unanswered_label"),
+        "quiz_no_attempts": t(lang, "admin.quiz_no_attempts"),
+        "question_label": t(lang, "quiz.question_label"),
+        "gb_cohort_note": t(lang, "admin.gb_cohort_note"),
+        "gb_no_students": t(lang, "admin.gb_no_students"),
+        "archived_short": t(lang, "admin.archived_short"),
+        "sub_filter_all": t(lang, "admin.sub_filter_all"),
+        "sub_delete_button": t(lang, "admin.sub_delete_button"),
+        "sub_delete_aria": t(lang, "admin.sub_delete_aria"),
+        "sub_deleted": t(lang, "admin.sub_deleted"),
+        "sub_delete_failed": t(lang, "admin.sub_delete_failed"),
+        "no_submissions": t(lang, "admin.no_submissions"),
+        "select_quiz_hint": t(lang, "admin.select_quiz_hint"),
+        "toggle_updated": t(lang, "admin.toggle_updated"),
+        "toggle_error": t(lang, "errors.message_400"),
+        "import_success": t(lang, "admin.import_success"),
+        "import_error": t(lang, "admin.import_error"),
+        "policy_best": t(lang, "admin.policy_best"),
+        "policy_latest": t(lang, "admin.policy_latest"),
+        "policy_first": t(lang, "admin.policy_first"),
+    }
+
+
 @router.get("/c/{slug}/admin", response_model=None)
-async def course_admin_console(request: Request, slug: str) -> Response:
+async def course_admin_console(
+    request: Request,
+    slug: str,
+    aggregation: str = DEFAULT_AGGREGATION_POLICY,
+) -> Response:
     """Render the Course-scoped instructor console (``teacher`` or ``super-admin``)."""
     state = get_state(request)
     course = state.config.get_course(slug)
@@ -314,6 +365,7 @@ async def course_admin_console(request: Request, slug: str) -> Response:
 
     course, manifest = require_course_and_manifest(state, slug)
     lang = manifest.language
+    policy = _parse_aggregation_param(aggregation, lang=lang)
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     specs = build_session_drip_specs(manifest)
     summary = state.drip_repo.get_summary(course.slug, specs)
@@ -336,12 +388,30 @@ async def course_admin_console(request: Request, slug: str) -> Response:
                 session_id=session.id,
                 badge=badge,
                 title=session.title,
+                duration=session.duration,
+                has_slides="slides" in configured,
                 cells=cells,
             )
         )
 
-    stats = state.quiz_repo.get_stats(course.slug)
-    submissions = state.quiz_repo.list_submissions(course.slug)
+    analytics, has_cohort_reports = _compute_course_analytics(
+        state,
+        course,
+        manifest,
+        policy=policy,
+    )
+    selected_quiz = analytics.quizzes[0] if analytics.quizzes else None
+    selected_dist_max = (
+        max([1, *selected_quiz.distribution.values()]) if selected_quiz is not None else 1
+    )
+    attempted_avgs = [
+        row.avg_attempted_pct
+        for row in analytics.gradebook_rows
+        if row.avg_attempted_pct is not None
+    ]
+    global_avg_pct = (
+        round(sum(attempted_avgs) / len(attempted_avgs), 2) if attempted_avgs else None
+    )
     sync_state = state.sync_repo.get_state(course.slug)
 
     context = build_course_context(request, course, manifest, perms)
@@ -350,9 +420,23 @@ async def course_admin_console(request: Request, slug: str) -> Response:
             "content_types": CONTENT_TYPES,
             "drip_rows": drip_rows,
             "drip_summary": summary,
-            "quiz_stats": stats,
-            "submissions": submissions[:50],
+            "analytics": analytics,
+            "has_cohort_reports": has_cohort_reports,
+            "aggregation_policy": policy,
+            "aggregation_policies": VALID_AGGREGATION_POLICIES,
+            "selected_quiz": selected_quiz,
+            "selected_dist_max": selected_dist_max,
+            "distribution_buckets": (
+                ("0_49", t(lang, "admin.quiz_bucket_0_49")),
+                ("50_74", t(lang, "admin.quiz_bucket_50_74")),
+                ("75_89", t(lang, "admin.quiz_bucket_75_89")),
+                ("90_100", t(lang, "admin.quiz_bucket_90_100")),
+            ),
+            "option_letters": ("A", "B", "C", "D"),
+            "global_avg_pct": global_avg_pct,
+            "submissions": analytics.submissions,
             "sync_state": sync_state,
+            "admin_js_labels": _build_admin_js_labels(lang),
         }
     )
     return render_template(request, "admin_course.html", context)
