@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Initial open-source bootstrap for **PolyMD** under the MIT License.
+- Architecture Decision Records (`docs/adr/`):
+  - `0001`: Multi-course hosting backed by Git repositories and local paths.
+  - `0002`: Zero-registration access control with Super-Admin and per-course `public`/`password` modes.
+  - `0003`: Precompiled Marp slides with bundled Forgejo Actions and GitHub Actions CI workflows.
+  - `0004`: SQLAlchemy 2.x and Alembic persistence layer (SQLite default, PostgreSQL-ready).
+  - `0005`: Typed Markdown documents with lightweight YAML frontmatter, FR/EN i18n, offline assets, and accessibility.
+- Founding specifications (`docs/specs/`): `polymd-yaml.md`, `course-yaml.md`, and `document-formats.md` covering all 8 document types (`lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, `report`).
+- Architectural blueprint (`docs/architecture.md`) and single-context domain glossary (`GLOSSARY.md`).
+- Agent and contributor guide (`AGENTS.md`) with mandatory documentation-sync and changelog policies.
+- Engineering workflow configuration under `docs/agents/` (Forgejo `fj` issue tracker, default triage labels, domain docs rules).
+- Minimal Python `src`-layout package skeleton (`src/polymd/`) with Typer CLI stubs and smoke tests.

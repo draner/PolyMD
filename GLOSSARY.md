@@ -1,0 +1,52 @@
+# Domain Glossary
+
+Canonical vocabulary for **PolyMD**. Use these terms consistently across code, tests, documentation, specs, and Forgejo issues. Avoid drifted synonyms listed under _Avoid_.
+
+## Core Entities
+
+- **Platform**: A running PolyMD server instance configured by a single `polymd.yaml` file and backed by one database (`DATABASE_URL`).
+  - _Avoid_: portal engine, CMS, LMS backend.
+- **Course**: An independent teaching unit loaded from a single **Course Source**, rendered at `/c/{slug}`, and identified by its **Course Slug**.
+  - _Avoid_: module, class, subject (when referring to the top-level unit).
+- **Course Slug**: The unique URL-safe identifier (`[a-z0-9-]+`) assigned to a Course in `polymd.yaml`. Used as the primary scoping key in URLs, local clone directories, and database tables.
+  - _Avoid_: course ID, course key.
+- **Course Source**: Where a Course's files live. Either a `git` source (remote repository URL, branch, optional subdirectory, optional auth env vars) or a `local` source (`path:` on the host filesystem for authoring).
+  - _Avoid_: backend repo, content plugin.
+- **Platform Config (`polymd.yaml`)**: The declarative YAML file describing platform-level settings and all registered Course Sources, access modes, listing visibility, and webhook secrets.
+- **Course Manifest (`course.yaml`)**: The YAML file at the root of a Course (or configured `subdir`) describing its metadata, language, theme, sessions, resources, assessments, and default Drip Content state.
+  - _Avoid_: syllabus config, metadata file.
+- **Session**: An ordered teaching unit inside a Course (e.g., a lecture, lab session, or bonus capsule), containing optional `lesson`, `slides`, `lab`, `quiz`, and `solution` content items.
+  - _Avoid_: chapter, week (unless explicitly titled that way by a course author).
+
+## Content & Document Types
+
+- **Document Type**: One of the 8 standardized, optional Markdown formats defined in `docs/specs/document-formats.md`: `lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, and `report`.
+- **Content Type**: The 5 toggleable elements of a Session controlled by **Drip Content**: `lesson`, `slides`, `lab`, `quiz`, and `solution`.
+- **Collection**: A directory of Markdown items sharing a YAML frontmatter schema (`id`, `title`, `category`, `tags`, `summary`, optional `metadata`), exposed with full-text search and category/tag filtering in the Course's Resources area.
+  - _Avoid_: syllabus bank, item database.
+- **Cohort Report**: A folder containing a cohort summary (`README.md`) and individual team/student report files (`report_*.md`) driven by YAML frontmatter scores and criteria, displayed under Assessments.
+  - _Avoid_: evaluation dump, gradebook sheet.
+
+## Progressive Release & Evaluation
+
+- **Drip Content**: The per-Course, per-Session visibility matrix controlling which Content Types are currently accessible to `student` users.
+- **Exam Mode**: A bulk Drip Content preset for a Course that unlocks only `quiz` content types and hides `lesson`, `slides`, `lab`, and `solution` content types.
+- **Quiz Submission**: A persisted, server-graded attempt by a student on a session quiz or final exam, scoped by `course_slug` and identified by a **Normalized Student Key**.
+- **Normalized Student Key**: A canonical, accent-stripped, lowercased, token-sorted form of a student's full name used to deduplicate single-attempt exams and group statistics consistently.
+
+## Access & Visibility
+
+- **Listing Visibility**: Whether a Course appears on the root catalog page `/` (`listed: true`) or is reachable only via its direct URL `/c/{slug}` (`listed: false` / `unlisted`).
+- **Access Mode**: A Course's authentication policy declared in `polymd.yaml`:
+  - `public`: open read access without a password; full name is requested only when submitting a quiz.
+  - `password`: requires a course password (referenced via env vars) before viewing course content.
+- **Role**: One of the 4 session roles (with no user accounts or sign-up):
+  - `super-admin`: platform operator authenticated via `POLYMD_ADMIN_KEY`; manages all Courses, Git syncs, and global views.
+  - `teacher`: course instructor authenticated via the course's `teacher_password_env`; manages Drip Content and quiz statistics/exports for that Course.
+  - `demo`: reviewer role authenticated via the course's `demo_password_env`; read-only access bypassing Drip Content locks for that Course.
+  - `student`: learner subject to the Course's Access Mode and Drip Content matrix.
+
+## Synchronization
+
+- **Sync State**: Persisted metadata per `course_slug` tracking the last synchronization attempt, active Git commit SHA, timestamp, status (`ok`, `error`, `local`), and optional error message.
+- **Webhook Secret**: Environment-variable-referenced secret used to authenticate incoming Git push webhook requests to `POST /api/webhooks/sync/{slug}`.

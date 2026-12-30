@@ -1,0 +1,125 @@
+# Specification: `polymd.yaml` (Platform Configuration)
+
+`polymd.yaml` configures a running PolyMD Platform instance and declares all hosted Course Sources. Pass its path via `POLYMD_CONFIG` or `polymd serve --config polymd.yaml` (default: `./polymd.yaml`).
+
+> [!IMPORTANT]
+> Never place raw passwords, Git tokens, SSH keys, or webhook secrets inside `polymd.yaml`. Always reference environment variable names (`*_env`).
+
+---
+
+## Full Annotated Example
+
+```yaml
+platform:
+  title: "PolyMD Course Portal"
+  subtitle: "Open & University Engineering Courses"
+  default_language: "en" # "en" | "fr"
+  data_dir: "./data_persist" # Used for cloned Git checkouts & default SQLite DB
+  sync_on_startup: true
+  sync_timeout_seconds: 120
+
+courses:
+  # Example 1: Public remote Git repository, open-access listed course
+  - slug: "intro-python"
+    source:
+      type: "git"
+      url: "https://git.example.org/org/intro-python.git"
+      branch: "main"
+      subdir: "." # Optional subdirectory containing course.yaml
+    listed: true # Shown on root catalog "/"
+    access:
+      mode: "public" # Open read access; name asked only on quiz submit
+      teacher_password_env: "INTRO_PY_TEACHER_KEY" # Optional course admin key
+    webhook_secret_env: "INTRO_PY_WEBHOOK_SECRET" # Optional push webhook secret
+
+  # Example 2: Private remote Git repository, password-gated unlisted course
+  - slug: "agentic-ai-2026"
+    source:
+      type: "git"
+      url: "https://git.renard.xyz/dranerv/cours-agentique.git"
+      branch: "main"
+      subdir: "."
+      token_env: "AGENTIC_GIT_TOKEN" # HTTPS Personal Access Token (optional)
+      # ssh_key_env: "AGENTIC_SSH_KEY_PATH" # Path to SSH private key (alternative to token_env)
+    listed: false # Reachable only via direct link "/c/agentic-ai-2026"
+    access:
+      mode: "password"
+      student_password_env: "AGENTIC_STUDENT_PASSWORD"
+      demo_password_env: "AGENTIC_DEMO_PASSWORD" # Optional
+      teacher_password_env: "AGENTIC_TEACHER_KEY" # Optional
+    webhook_secret_env: "AGENTIC_WEBHOOK_SECRET"
+
+  # Example 3: Local directory for authoring without pushing commits
+  - slug: "draft-course"
+    source:
+      type: "local"
+      path: "../my-local-course"
+    listed: true
+    access:
+      mode: "public"
+```
+
+---
+
+## Field Reference
+
+### `platform`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `title` | `string` | `"PolyMD"` | Display name shown on the root catalog and header. |
+| `subtitle` | `string` | `""` | Short subtitle displayed on the root catalog page. |
+| `default_language` | `"en" \| "fr"` | `"en"` | UI language for platform-level pages (`/`, `/admin`, `/login`). |
+| `data_dir` | `string` | `"./data_persist"` | Base directory for Git checkouts (`<data_dir>/courses/<slug>`) and default SQLite file. |
+| `sync_on_startup` | `bool` | `true` | Automatically clone/pull Git sources on server startup. |
+| `sync_timeout_seconds` | `int` | `120` | Timeout per Git clone/pull command (`>= 5`). |
+
+### `courses[]`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `slug` | `string` | Yes | Unique URL-safe identifier matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`. |
+| `source` | `object` | Yes | Discriminated union on `type` (`"git"` or `"local"`). |
+| `listed` | `bool` | No (`true`) | Whether the course appears on `/`. |
+| `access` | `object` | No (`{mode: "public"}`) | Per-course Access Mode and password env var references. |
+| `webhook_secret_env` | `string \| null` | No (`null`) | Env var name holding the secret for `POST /api/webhooks/sync/{slug}`. |
+
+#### `source` (`type: "git"`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `url` | `string` | Yes | HTTPS or SSH Git clone URL. |
+| `branch` | `string` | No (`"main"`) | Branch or ref to track. |
+| `subdir` | `string` | No (`"."`) | Relative subdirectory inside the repo containing `course.yaml`. Must not escape repo root. |
+| `token_env` | `string \| null` | No (`null`) | Env var name containing an HTTPS Git access token (for private repos). |
+| `ssh_key_env` | `string \| null` | No (`null`) | Env var name containing a filesystem path to an SSH private key. |
+
+#### `source` (`type: "local"`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | `string` | Yes | Filesystem path (relative to `polymd.yaml` or absolute) containing `course.yaml`. |
+
+#### `access`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mode` | `"public" \| "password"` | Yes | `"public"` allows open reading; `"password"` requires authentication. |
+| `student_password_env` | `string \| null` | When `mode: "password"` | Env var holding the student access password. |
+| `demo_password_env` | `string \| null` | No (`null`) | Env var holding an optional read-only demo password bypassing Drip Content locks. |
+| `teacher_password_env` | `string \| null` | No (`null`) | Env var holding an optional course-scoped teacher/admin password. |
+
+---
+
+## Platform Environment Variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `POLYMD_CONFIG` | `./polymd.yaml` | Path to `polymd.yaml`. |
+| `POLYMD_ADMIN_KEY` | _(required in prod)_ | Super-Admin password for `/admin` and all courses. |
+| `AUTH_SECRET_KEY` | _(required in prod)_ | Cryptographic secret for HMAC-SHA256 session cookie signing (32+ random chars). |
+| `DATABASE_URL` | `sqlite:///<data_dir>/polymd.db` | SQLAlchemy database URL (`sqlite:///...` or `postgresql+psycopg://...`). |
+| `COOKIE_SECURE` | `false` (`true` behind HTTPS) | Forces `Secure` flag on session cookies. |
+| `ENV` | `development` | `development` or `production`. |
+| `HOST` | `0.0.0.0` | Bind host for `polymd serve`. |
+| `PORT` | `8000` | Bind port for `polymd serve`. |

@@ -1,0 +1,122 @@
+# PolyMD Architecture
+
+This document describes the target architecture for PolyMD `0.1.0` / `v1`. Key design choices are captured in [`docs/adr/`](adr/).
+
+---
+
+## 1. High-Level Component Diagram
+
+```mermaid
+flowchart LR
+    subgraph Sources["Course Sources (ADR-0001)"]
+        GitA["Git Repo A (public/private)"]
+        GitB["Git Repo B (public/private)"]
+        Local["Local Directory (path:)"]
+    end
+
+    subgraph Platform["PolyMD Server (FastAPI)"]
+        Config["Config Loader<br/>(polymd.yaml & course.yaml)"]
+        Sync["Git Sync Service<br/>(startup / admin / webhook)"]
+        Parser["Markdown Engine &<br/>8 Document Parsers"]
+        Auth["Auth & Security<br/>(HMAC cookies, rate limit)"]
+        Web["Web UI & API<br/>(Jinja2 + FR/EN i18n)"]
+        DB["Repository Layer<br/>(SQLAlchemy 2.x + Alembic)"]
+    end
+
+    Static["Vendored Offline Assets<br/>(Tailwind, Alpine, Lucide,<br/>KaTeX, Mermaid)"]
+    Store[("SQLite (default)<br/>or PostgreSQL<br/>(DATABASE_URL)")]
+
+    GitA -->|clone / pull| Sync
+    GitB -->|clone / pull| Sync
+    Local -->|direct read| Config
+    Sync -->|checkout dir| Config
+    Config --> Parser
+    Sync --> DB
+    Parser --> Web
+    Auth --> Web
+    DB --> Web
+    DB --> Store
+    Static --> Web
+```
+
+---
+
+## 2. Planned Package Layout
+
+```text
+src/polymd/
+├── __init__.py          # Package version
+├── cli.py               # Typer CLI (init, validate, serve, build-slides)
+├── config/              # Pydantic schemas & loaders (polymd.yaml, course.yaml)
+├── db/                  # SQLAlchemy models, repositories, Alembic migrations
+├── sync/                # Git clone/pull runner, local source adapter, webhook verifier
+├── markdown/            # Renderer (alerts, Mermaid, KaTeX, Pygments, Base64) & 8 parsers
+├── auth/                # Cookie signing, role resolution, anti-bruteforce, rate limiter
+├── i18n/                # FR / EN translation catalogs and lookup helpers
+├── web/                 # FastAPI app, routes, Jinja2 templates, vendored static assets
+└── templates_scaffold/  # Course skeleton + Forgejo/GitHub Actions Marp CI workflows
+```
+
+---
+
+## 3. URL Routing Map
+
+| Route | Auth / Role | Purpose |
+|---|---|---|
+| `GET /healthz` | Public | Lightweight container healthcheck (`200 OK`). |
+| `GET /` | Public | Platform catalog listing all courses with `listed: true`. |
+| `GET /login` / `POST /login` | Public | Super-Admin sign-in portal (`POLYMD_ADMIN_KEY`). |
+| `GET /logout` | Any | Clear session cookie. |
+| `GET /admin` | `super-admin` | Global console: course list, Sync State, manual sync triggers, platform metrics. |
+| `POST /api/admin/sync/{slug}` | `super-admin` | Trigger Git sync for a specific course. |
+| `POST /api/webhooks/sync/{slug}` | Webhook Secret | Secured Git push webhook endpoint triggering async/serialized pull. |
+| `GET /c/{slug}` | Course Access Mode | Course home: overview, Drip Content progress, ordered Session timeline. |
+| `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords). |
+| `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view (`lesson`, `slides`, `lab`, `quiz`, `solution` tabs). |
+| `GET /c/{slug}/slides/{session_id}` | Course Access Mode | Full-screen Marp presentation viewer. |
+| `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
+| `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
+| `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, Exam Mode, quiz stats, CSV export, sync trigger. |
+| `GET /c/{slug}/download/...` | Course Access Mode | Controlled download for raw Markdown (Base64-embedded images), lab archives, slides PDF, collection items, and report files. |
+| `POST /api/c/{slug}/quiz/submit` | Course Access Mode | Server-graded session quiz submission. |
+| `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (enforces `single_attempt` when configured). |
+| `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Full-text search endpoint over a course Collection. |
+| `POST /api/c/{slug}/admin/toggle` | `teacher` or `super-admin` | Toggle Drip Content item visibility. |
+| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as CSV. |
+
+---
+
+## 4. Security Architecture
+
+- **Secrets isolation**: Git credentials, webhook secrets, `POLYMD_ADMIN_KEY`, `AUTH_SECRET_KEY`, and course passwords are read exclusively from environment variables named in `polymd.yaml`.
+- **Signed sessions**: Cookies carry a JSON payload signed with HMAC-SHA256 using `AUTH_SECRET_KEY`, with `HttpOnly`, `SameSite=Lax`, and configurable `COOKIE_SECURE` (auto-enabled behind `X-Forwarded-Proto: https`).
+- **Path traversal prevention**: All file downloads and slide assets are resolved relative to the course root and rejected if they escape it.
+- **Rate limiting & lockout**: Proxy-aware client IP extraction (`X-Forwarded-For` / `X-Real-IP`), login brute-force lockout, and sliding-window rate limits for login, quiz submission, and webhook calls.
+- **Server-side grading**: Quiz answers and scores are never trusted from the client; grading runs exclusively against parsed Markdown quiz definitions on the server.
+- **Webhook verification**: Supports Forgejo/GitHub HMAC-SHA256 signatures (`X-Hub-Signature-256` / `X-Forgejo-Signature`) as well as constant-time Bearer token comparison against the course's `webhook_secret_env`.
+
+---
+
+## 5. Persistence Schema (`DATABASE_URL`)
+
+All tables are managed by Alembic migrations and scoped by `course_slug`:
+
+- `quiz_submissions`: `id`, `course_slug`, `student_name`, `student_key`, `quiz_id`, `score`, `total`, `percentage`, `answers_json`, `ip_address`, `submitted_at`. Enforces uniqueness on `(course_slug, student_key, quiz_id)` when submitted with `single_attempt=true` (via dedicated flag/table or scoped unique constraint compatible with SQLite and PostgreSQL).
+- `drip_states`: `id`, `course_slug`, `session_id`, `content_type`, `is_visible`, `updated_at` (unique on `(course_slug, session_id, content_type)`).
+- `course_sync_states`: `course_slug` (PK), `source_type`, `commit_sha`, `status` (`ok` | `error` | `local`), `last_synced_at`, `last_error`.
+
+---
+
+## 6. Offline Frontend & Accessibility
+
+- Zero external runtime CDNs: Tailwind CSS (compiled static bundle), Alpine.js, Lucide icons, KaTeX (JS/CSS/fonts), and Mermaid.js are served from PolyMD's `/static/` route.
+- Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, focus-visible indicators, and WCAG AA contrast.
+- Respects `prefers-reduced-motion`.
+
+---
+
+## 7. Internationalization (i18n)
+
+- Platform default UI language comes from `polymd.yaml` (`default_language: en | fr`).
+- Each course overrides UI language for its pages via `course.yaml` (`language: en | fr`).
+- All template labels, error messages, form validations, and admin actions pull from `src/polymd/i18n/en.yaml` and `src/polymd/i18n/fr.yaml`.
