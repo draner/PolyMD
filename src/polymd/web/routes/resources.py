@@ -407,7 +407,12 @@ async def search_course_collection(
 
 
 @router.get("/c/{slug}/assessments", response_model=None)
-async def course_assessments(request: Request, slug: str) -> Response:
+async def course_assessments(
+    request: Request,
+    slug: str,
+    view: str | None = Query(default=None),
+    team: str | None = Query(default=None),
+) -> Response:
     """Render optional ``rubric``, ``peer_review``, ``final_exam``, and Cohort ``report`` dashboard."""
     state = get_state(request)
     course, manifest = require_course_and_manifest(state, slug)
@@ -449,6 +454,39 @@ async def course_assessments(request: Request, slug: str) -> Response:
         else None
     )
 
+    available_views: list[str] = []
+    if rubric_doc is not None:
+        available_views.append("rubric")
+    if peer_review_doc is not None:
+        available_views.append("peer_review")
+    if final_exam_doc is not None:
+        available_views.append("final_exam")
+    if report_dashboard is not None:
+        available_views.append("reports")
+
+    valid_team_ids = (
+        [report.id for report in report_dashboard.reports]
+        if report_dashboard is not None
+        else []
+    )
+    norm_view = view.strip() if view else ""
+    norm_team = team.strip() if team else ""
+    has_valid_view = bool(norm_view) and norm_view in available_views
+    has_valid_team = bool(norm_team) and norm_team in valid_team_ids
+
+    if has_valid_view:
+        active_view = norm_view
+    elif has_valid_team and "reports" in available_views:
+        active_view = "reports"
+    elif available_views:
+        active_view = available_views[0]
+    else:
+        active_view = ""
+
+    active_team = (
+        norm_team if (active_view == "reports" and has_valid_team) else "overview"
+    )
+
     context = build_course_context(request, course, manifest, perms)
     context.update(
         {
@@ -459,6 +497,10 @@ async def course_assessments(request: Request, slug: str) -> Response:
             "quiz_submit_url": f"/api/c/{course.slug}/quiz/final/submit",
             "quiz_is_final": True,
             "report_dashboard": report_dashboard,
+            "available_views": available_views,
+            "valid_team_ids": valid_team_ids,
+            "active_view": active_view,
+            "active_team": active_team,
         }
     )
     assess_fragments: list[str | None] = [
@@ -479,6 +521,7 @@ async def course_assessments(request: Request, slug: str) -> Response:
         request,
         "assessments.html",
         context,
+        use_legacy_css=False,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
     )

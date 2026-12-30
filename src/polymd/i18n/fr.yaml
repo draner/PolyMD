@@ -367,6 +367,18 @@ assessments:
   final_exam_heading: "Examen final"
   reports_heading: "Rapports de promotion"
   no_assessments: "Aucune évaluation n'est configurée pour ce cours."
+  back_to_overview: "Retour à la synthèse"
+  switch_team_label: "Équipe"
+  prev_team: "Équipe précédente"
+  next_team: "Équipe suivante"
+  open_report: "Ouvrir le rapport"
+  actions_column: "Action"
+  leaderboard_caption: "Classement de la promotion avec colonnes triables"
+  sort_by: "Trier par {column}"
+  sort_ascending: "croissant"
+  sort_descending: "décroissant"
+  sorted_announcement: "Trié par {column}, {direction}"
+  report_navigation_label: "Navigation du rapport d'équipe"
 
 reports:
   cohort_label: "Promotion"

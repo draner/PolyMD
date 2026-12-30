@@ -677,31 +677,43 @@ def test_assessments_two_level_cohort_navigation_and_eval_score_pills(
         html = resp.text
         _assert_offline_and_no_inline_scripts(html)
 
+        # Migrated Swiss Academic Studio shell & zero legacy CSS
+        assert "sas-topbar" in html
+        assert "polymd.css" not in html
+        assert "tailwind.min.css" not in html
+        assert "alpine.min.js" not in html
+        assert "/static/js/assessments-ui.js" in html
+
         # Level-1 pill tabs
-        assert "pill-tabs" in html
+        assert "sas-pill-tabs" in html
         assert 'id="tab-assess-rubric"' in html
         assert 'id="tab-assess-peer_review"' in html
         assert 'id="tab-assess-final_exam"' in html
         assert 'id="tab-assess-reports"' in html
 
-        # Level-2 cohort report navigation & KPI overview
-        assert 'data-cohort-view-btn="overview"' in html
-        assert 'data-cohort-view-btn="team-alpha"' in html
-        assert 'data-cohort-view-btn="team-beta"' in html
-        assert "kpi-grid-4" in html
-        assert "Synthèse &amp; classement" in html
+        # Streamlined sortable leaderboard (no redundant card grid)
+        assert "sas-kpi-grid" in html
+        assert "data-cohort-leaderboard" in html
+        assert "studio-cohort-cards-grid" not in html
+        assert "studio-team-overview-card" not in html
+        assert 'href="?view=reports&amp;team=team-alpha"' in html
+        assert 'href="?view=reports&amp;team=team-beta"' in html
+        assert "Ouvrir le rapport" in html
 
-        # Styled eval-report classes and score pills (alpha 19/20 full, beta 13/20 partial)
-        assert "eval-report" in html
-        assert "eval-h3" in html
-        assert "eval-h4" in html
-        assert "eval-score-full" in html
-        assert "eval-score-partial" in html
+        # Team report detail navigation & high/partial score chips
+        assert "sas-report-topbar" in html
+        assert "data-cohort-overview-btn" in html
+        assert "data-cohort-team-select" in html
+        assert "data-cohort-prev-btn" in html
+        assert "data-cohort-next-btn" in html
+        assert "sas-report-score-pill" in html
+        assert "is-high" in html
+        assert "is-partial" in html
 
         # Existing sensitive contracts preserved
         assert "data-quiz-form" in html
         assert "data-quiz-session-id" not in html
-        assert 'class="polymd-rank-badge">#1<' in html
+        assert 'class="sas-rank-badge sas-mono tabular-nums">#1<' in html
         assert 'aria-valuenow="19"' in html
         assert 'aria-valuenow="13"' in html
 
