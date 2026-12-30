@@ -17,16 +17,18 @@ from polymd.config.exceptions import (
 )
 from polymd.config.paths import validate_relative_path
 from polymd.config.platform import (
-    HEX_COLOR_PATTERN,
     SESSION_ID_PATTERN,
     Language,
+    PlatformThemeConfig,
     _validate_non_empty_str,
 )
 
 ContentType = Literal["lesson", "slides", "lab", "quiz", "solution"]
+ThemeFont = Literal["sans", "serif", "editorial"]
+SessionsView = Literal["timeline", "grid", "compact"]
+ContentWidth = Literal["standard", "wide"]
 
 _SESSION_ID_RE = re.compile(SESSION_ID_PATTERN)
-_HEX_COLOR_RE = re.compile(HEX_COLOR_PATTERN)
 
 
 def _validate_optional_relative_path(value: str | None) -> str | None:
@@ -55,19 +57,20 @@ def _check_unique_ids(ids: list[str], label: str) -> None:
         raise ValueError(f"Duplicate {label} id(s) found: {dup_list}.")
 
 
-class ThemeConfig(BaseModel):
-    """Optional theme customization for a Course."""
+class ThemeConfig(PlatformThemeConfig):
+    """Optional declarative Course Theme customization for a Course."""
 
-    accent: str = "#1e3a8a"
+    font: ThemeFont = "editorial"
 
-    @field_validator("accent")
-    @classmethod
-    def _check_accent(cls, value: str) -> str:
-        if not _HEX_COLOR_RE.fullmatch(value):
-            raise ValueError(
-                f"Invalid theme accent color {value!r}; must match {HEX_COLOR_PATTERN}."
-            )
-        return value
+
+class LayoutConfig(BaseModel):
+    """Optional declarative Course Layout settings."""
+
+    sessions_view: SessionsView = "timeline"
+    show_toc: bool = True
+    show_durations: bool = True
+    default_tab: ContentType | None = None
+    content_width: ContentWidth = "standard"
 
 
 class DripDefaultsConfig(BaseModel):
@@ -238,6 +241,7 @@ class CourseManifest(BaseModel):
     language: Language = "en"
     repo_url: str | None = None
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
+    layout: LayoutConfig = Field(default_factory=LayoutConfig)
     defaults: DripDefaultsConfig = Field(default_factory=DripDefaultsConfig)
     sessions: list[SessionConfig] = Field(default_factory=list)
     resources: ResourcesConfig | None = None
