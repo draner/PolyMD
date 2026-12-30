@@ -46,6 +46,7 @@ a11y:
   locked_content: "Contenu verrouillé"
   diagram: "Diagramme"
   status_region: "Messages d'état"
+  reading_progress: "Progression de lecture"
 
 catalog:
   page_title: "{title} — Catalogue des cours"

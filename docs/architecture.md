@@ -66,18 +66,20 @@ src/polymd/
 | `GET /healthz` | Public | Lightweight container healthcheck (`200 OK`). |
 | `GET /` | Public | Platform catalog listing all courses with `listed: true`. |
 | `GET /login` / `POST /login` | Public | Super-Admin sign-in portal (`POLYMD_ADMIN_KEY`). |
-| `GET /logout` | Any | Clear session cookie. |
+| `GET /logout` | Any | Clear `polymd_admin_session` cookie (supports `?course=<slug>` for a single course cookie or `?all=1` to clear all course cookies). |
 | `GET /admin` | `super-admin` | Global console: course list, Sync State, manual sync triggers, platform metrics. |
 | `POST /api/admin/sync/{slug}` | `super-admin` | Trigger Git sync for a specific course. |
 | `POST /api/webhooks/sync/{slug}` | Webhook Secret | Secured Git push webhook endpoint triggering async/serialized pull. |
 | `GET /c/{slug}` | Course Access Mode | Course home: overview, Drip Content progress, ordered Session timeline. |
-| `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords). |
+| `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords; also accessible on `public` courses for `teacher`/`demo` elevation). |
 | `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view (`lesson`, `slides`, `lab`, `quiz`, `solution` tabs). |
 | `GET /c/{slug}/slides/{session_id}` | Course Access Mode | Full-screen Marp presentation viewer. |
 | `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
 | `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
 | `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, Exam Mode, quiz stats, CSV export, sync trigger. |
-| `GET /c/{slug}/download/...` | Course Access Mode | Controlled download for raw Markdown (Base64-embedded images), lab archives, slides PDF, collection items, and report files. |
+| `GET /c/{slug}/download/session/{session_id}/lesson` | Course Access Mode + Drip (`lesson`) | Download standalone `lesson` Markdown with Base64-embedded local images. |
+| `GET /c/{slug}/download/session/{session_id}/solution` | Course Access Mode + Drip (`solution`) | Download standalone `solution` Markdown with Base64-embedded local images (returns `403` when locked for students). |
+| `GET /c/{slug}/download/...` | Course Access Mode | Controlled download for raw Markdown (Base64-embedded images), lab archives, slides PDF, collection items, and report files; rejects path traversal attempts (`403`). |
 | `POST /api/c/{slug}/quiz/submit` | Course Access Mode | Server-graded session quiz submission. |
 | `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (enforces `single_attempt` when configured). |
 | `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Full-text search endpoint over a course Collection. |

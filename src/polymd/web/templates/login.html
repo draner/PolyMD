@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(lang, "auth.login_title", title=login_target_title) }}{% endblock %}
+
+{% block content %}
+<section class="polymd-login-shell">
+  <div class="polymd-card polymd-login-card">
+    <div class="polymd-card-accent-bar" style="height: 4px; --card-accent: {{ course_accent }};" aria-hidden="true"></div>
+    <div class="polymd-login-body">
+      <h1 class="polymd-page-title">{{ login_heading }}</h1>
+      <p class="polymd-muted">{{ login_subtitle }}</p>
+
+      {% if error_message %}
+      <div class="polymd-alert polymd-alert-caution" role="alert" aria-live="polite">
+        {{ error_message }}
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ form_action }}" class="polymd-form" novalidate>
+        {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+
+        <div class="polymd-field">
+          <label for="polymd-password" class="polymd-label">{{ t(lang, "auth.password_label") }}</label>
+          <input
+            id="polymd-password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+            placeholder="{{ t(lang, 'auth.password_placeholder') }}"
+            class="polymd-input"
+          >
+        </div>
+
+        <button type="submit" class="polymd-btn polymd-btn-primary polymd-btn-block">
+          {{ t(lang, "auth.submit_login") }}
+        </button>
+      </form>
+
+      <div class="polymd-login-footer">
+        {% if course_slug %}
+        <a href="/c/{{ course_slug }}" class="polymd-text-link">{{ t(lang, "auth.return_to_course") }}</a>
+        {% else %}
+        <a href="/" class="polymd-text-link">{{ t(lang, "auth.return_to_catalog") }}</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

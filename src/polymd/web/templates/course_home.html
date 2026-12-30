@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(lang, "course.page_title", title=manifest.title, platform=platform.title) }}{% endblock %}
+
+{% block header_nav %}{% include "partials/course_nav.html" %}{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
+  <ol class="polymd-breadcrumb-list">
+    <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
+    <li aria-current="page">{{ manifest.title }}</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<section class="polymd-course-hero polymd-card">
+  <div class="polymd-card-accent-bar" style="height: 5px; --card-accent: {{ course_accent }};" aria-hidden="true"></div>
+  <div class="polymd-course-hero-body">
+    <div class="polymd-course-hero-meta">
+      {% if manifest.code %}
+      <span class="polymd-badge polymd-badge-accent">{{ manifest.code }}</span>
+      {% endif %}
+      {% if manifest.organization %}
+      <span class="polymd-badge polymd-badge-muted">{{ manifest.organization }}</span>
+      {% endif %}
+      {% if manifest.duration %}
+      <span class="polymd-badge polymd-badge-muted">{{ manifest.duration }}</span>
+      {% endif %}
+    </div>
+
+    <h1 class="polymd-course-title">{{ manifest.title }}</h1>
+    {% if manifest.subtitle %}
+    <p class="polymd-course-subtitle">{{ manifest.subtitle }}</p>
+    {% endif %}
+    {% if manifest.description %}
+    <p class="polymd-muted">{{ manifest.description }}</p>
+    {% endif %}
+
+    <div class="polymd-course-hero-actions">
+      {% if has_resources %}
+      <a href="/c/{{ course_slug }}/resources" class="polymd-btn polymd-btn-secondary">{{ t(lang, "course.resources_link") }}</a>
+      {% endif %}
+      {% if has_assessments %}
+      <a href="/c/{{ course_slug }}/assessments" class="polymd-btn polymd-btn-secondary">{{ t(lang, "course.assessments_link") }}</a>
+      {% endif %}
+      {% if course_perms.can_manage_course %}
+      <a href="/c/{{ course_slug }}/admin" class="polymd-btn polymd-btn-primary">{{ t(lang, "course.admin_link") }}</a>
+      {% endif %}
+      {% if manifest.repo_url %}
+      <a href="{{ manifest.repo_url }}" class="polymd-btn polymd-btn-secondary" target="_blank" rel="noopener noreferrer">
+        {{ t(lang, "course.repo_link") }}
+        <span class="sr-only"> ({{ t(lang, "a11y.external_link") }})</span>
+      </a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% if role_banner %}
+<div class="polymd-alert polymd-alert-note polymd-role-banner" role="status" aria-live="polite">
+  {{ role_banner }}
+</div>
+{% endif %}
+
+<section class="polymd-card polymd-progress-card" aria-labelledby="progress-heading">
+  <div class="polymd-progress-header">
+    <h2 id="progress-heading" class="polymd-section-heading">{{ t(lang, "course.progress_heading") }}</h2>
+    <span class="polymd-progress-summary">
+      {{ t(lang, "course.progress_summary", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}
+    </span>
+  </div>
+  <div
+    class="polymd-progress-track"
+    role="progressbar"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow="{{ drip_summary.percentage }}"
+    aria-label="{{ t(lang, 'a11y.progress_label', unlocked=drip_summary.unlocked, total=drip_summary.total) }}"
+  >
+    <div class="polymd-progress-fill" style="width: {{ drip_summary.percentage }}%;"></div>
+  </div>
+</section>
+
+<section class="polymd-sessions-section" aria-labelledby="sessions-heading">
+  <h2 id="sessions-heading" class="polymd-section-heading">{{ t(lang, "course.sessions_heading") }}</h2>
+
+  {% if session_cards %}
+  <ol class="polymd-session-timeline">
+    {% for card in session_cards %}
+    <li class="polymd-card polymd-session-card">
+      <div class="polymd-session-card-main">
+        <div class="polymd-session-card-header">
+          <span class="polymd-badge polymd-badge-accent">{{ card.badge }}</span>
+          {% if card.duration %}
+          <span class="polymd-badge polymd-badge-muted">{{ card.duration }}</span>
+          {% endif %}
+        </div>
+        <h3 class="polymd-session-title">
+          <a href="/c/{{ course_slug }}/session/{{ card.id }}">{{ card.title }}</a>
+        </h3>
+        {% if card.subtitle %}
+        <p class="polymd-muted">{{ card.subtitle }}</p>
+        {% endif %}
+
+        {% if card.items %}
+        <ul class="polymd-chip-list">
+          {% for item in card.items %}
+          <li class="polymd-chip {% if item.is_visible %}polymd-chip-open{% else %}polymd-chip-locked{% endif %}">
+            <a href="/c/{{ course_slug }}/session/{{ card.id }}?tab={{ item.content_type }}" class="polymd-chip-link">
+              <span>{{ item.label }}</span>
+              <span class="polymd-chip-state">
+                {% if item.is_visible %}
+                {{ t(lang, "course.available_badge") }}
+                {% else %}
+                {{ t(lang, "course.locked_badge") }}
+                {% endif %}
+              </span>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+
+      <div class="polymd-session-card-action">
+        <a href="/c/{{ course_slug }}/session/{{ card.id }}" class="polymd-btn polymd-btn-primary">
+          {{ t(lang, "course.open_session") }}
+        </a>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="polymd-card polymd-empty-card">
+    <p class="polymd-muted">{{ t(lang, "course.no_sessions") }}</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

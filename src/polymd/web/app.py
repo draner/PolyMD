@@ -45,7 +45,7 @@ from polymd.db import (
 from polymd.i18n import t
 from polymd.sync import CourseSyncService
 from polymd.web.deps import create_templates, render_template
-from polymd.web.routes import platform_router
+from polymd.web.routes import course_router, downloads_router, platform_router
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -237,6 +237,8 @@ def create_app(
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     app.include_router(platform_router)
+    app.include_router(course_router)
+    app.include_router(downloads_router)
     _register_error_handlers(app)
 
     return app
