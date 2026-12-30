@@ -1204,6 +1204,241 @@
   margin: 0.15rem 0 0 0;
 }
 
+/* Admin consoles (super-admin & course teacher). */
+.polymd-admin-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.polymd-admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.polymd-admin-card {
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.polymd-admin-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.polymd-admin-bulk-actions,
+.polymd-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.polymd-btn-sm {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.825rem;
+}
+
+.polymd-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+.polymd-metric-card {
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.polymd-metric-inline {
+  padding: 0.85rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.polymd-metric-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--polymd-ink-muted);
+}
+
+.polymd-metric-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--polymd-ink);
+}
+
+.polymd-metric-error {
+  color: #b91c1c;
+}
+
+.polymd-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.polymd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.polymd-table th,
+.polymd-table td {
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.polymd-table thead th {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--polymd-ink-muted);
+  background-color: #f8fafc;
+}
+
+.polymd-table-rowhead {
+  font-weight: 600;
+  color: var(--polymd-ink);
+}
+
+.polymd-table-course-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.polymd-code-pill,
+.polymd-mono {
+  font-family: var(--polymd-font-mono);
+  font-size: 0.8rem;
+}
+
+.polymd-code-pill {
+  background-color: #f1f5f9;
+  color: #334155;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+}
+
+.polymd-table-date {
+  white-space: nowrap;
+  color: var(--polymd-ink-muted);
+}
+
+.polymd-table-error {
+  margin: 0.3rem 0 0 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #991b1b;
+}
+
+.polymd-status-ok,
+.polymd-status-local {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+
+.polymd-status-error {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.polymd-status-never {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
+.polymd-cell-center {
+  text-align: center !important;
+}
+
+.polymd-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0.25rem;
+}
+
+.polymd-toggle-input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--polymd-accent);
+  cursor: pointer;
+}
+
+.polymd-sync-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.polymd-sync-meta-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.polymd-sync-error-box {
+  padding: 0.65rem 0.85rem;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+}
+
+.polymd-drip-import-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.polymd-admin-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.polymd-admin-subheading {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--polymd-ink);
+  margin: 0;
+}
+
+.polymd-admin-feedback[hidden] {
+  display: none;
+}
+
+.polymd-empty-inline {
+  padding: 0.5rem 0;
+}
+
 /* Respect user motion preferences. */
 @media (prefers-reduced-motion: reduce) {
   *,

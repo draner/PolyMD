@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(lang, "admin.course_title", course_title=manifest.title) }}{% endblock %}
+
+{% block header_nav %}
+{% include "partials/course_nav.html" %}
+{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
+  <ol class="polymd-breadcrumb-list">
+    <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
+    <li><a href="/c/{{ course_slug }}">{{ manifest.title }}</a></li>
+    <li aria-current="page">{{ t(lang, "nav.admin") }}</li>
+  </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="polymd-admin-shell" data-course-admin="{{ course_slug }}">
+  <header class="polymd-admin-header">
+    <div>
+      <h1 class="polymd-page-title">{{ t(lang, "admin.course_heading") }} — {{ manifest.title }}</h1>
+      <p class="polymd-muted" data-drip-summary-text>
+        {{ t(lang, "course.progress_summary", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}
+      </p>
+    </div>
+    <a href="/c/{{ course_slug }}" class="polymd-btn polymd-btn-secondary">{{ t(lang, "session.back_to_course") }}</a>
+  </header>
+
+  <div
+    id="course-admin-feedback"
+    class="polymd-admin-feedback"
+    role="status"
+    aria-live="polite"
+    hidden
+  ></div>
+
+  <section aria-labelledby="sync-section-heading" class="polymd-card polymd-admin-card">
+    <div class="polymd-admin-card-header">
+      <h2 id="sync-section-heading" class="polymd-section-heading">{{ t(lang, "admin.sync_heading") }}</h2>
+      <button
+        type="button"
+        class="polymd-btn polymd-btn-secondary polymd-btn-sm"
+        data-sync-trigger
+        data-sync-url="/api/c/{{ course_slug }}/admin/sync"
+        data-sync-slug="{{ course_slug }}"
+        data-label-default="{{ t(lang, 'admin.sync_button') }}"
+        data-label-busy="{{ t(lang, 'admin.syncing') }}"
+        data-label-success="{{ t(lang, 'admin.sync_success') }}"
+        data-label-error="{{ t(lang, 'admin.sync_failed') }}"
+        data-feedback-target="course-admin-feedback"
+      >
+        {{ t(lang, "admin.sync_button") }}
+      </button>
+    </div>
+    <div class="polymd-sync-meta-row">
+      <div>
+        <span class="polymd-metric-label">{{ t(lang, "admin.col_status") }}</span>
+        {% set status_val = sync_state.status if sync_state else "never" %}
+        <span class="polymd-badge polymd-status-{{ status_val }}" data-sync-status="{{ course_slug }}">
+          {{ t(lang, "admin.status_" ~ status_val) }}
+        </span>
+      </div>
+      <div>
+        <span class="polymd-metric-label">{{ t(lang, "admin.col_commit") }}</span>
+        <span class="polymd-mono" data-sync-commit="{{ course_slug }}">
+          {{ sync_state.commit_sha[:7] if sync_state and sync_state.commit_sha else "—" }}
+        </span>
+      </div>
+      <div>
+        <span class="polymd-metric-label">{{ t(lang, "admin.col_synced") }}</span>
+        <span class="polymd-mono" data-sync-time="{{ course_slug }}">
+          {{ sync_state.last_synced_at.isoformat()[:19].replace("T", " ") if sync_state else "—" }}
+        </span>
+      </div>
+    </div>
+    {% if sync_state and sync_state.last_error %}
+    <p class="polymd-table-error polymd-sync-error-box">{{ sync_state.last_error }}</p>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="drip-matrix-heading" class="polymd-card polymd-admin-card">
+    <div class="polymd-admin-card-header">
+      <h2 id="drip-matrix-heading" class="polymd-section-heading">{{ t(lang, "admin.drip_heading") }}</h2>
+      <div class="polymd-admin-bulk-actions" role="group" aria-label="{{ t(lang, 'admin.bulk_actions_heading') }}">
+        <button
+          type="button"
+          class="polymd-btn polymd-btn-secondary polymd-btn-sm"
+          data-drip-bulk="/api/c/{{ course_slug }}/admin/unlock-all"
+          data-feedback-target="course-admin-feedback"
+          data-label-success="{{ t(lang, 'admin.toggle_updated') }}"
+          data-label-error="{{ t(lang, 'errors.message_400') }}"
+        >
+          {{ t(lang, "admin.unlock_all") }}
+        </button>
+        <button
+          type="button"
+          class="polymd-btn polymd-btn-secondary polymd-btn-sm"
+          data-drip-bulk="/api/c/{{ course_slug }}/admin/lock-all"
+          data-feedback-target="course-admin-feedback"
+          data-label-success="{{ t(lang, 'admin.toggle_updated') }}"
+          data-label-error="{{ t(lang, 'errors.message_400') }}"
+        >
+          {{ t(lang, "admin.lock_all") }}
+        </button>
+        <button
+          type="button"
+          class="polymd-btn polymd-btn-primary polymd-btn-sm"
+          data-drip-bulk="/api/c/{{ course_slug }}/admin/exam-mode"
+          data-feedback-target="course-admin-feedback"
+          data-label-success="{{ t(lang, 'admin.toggle_updated') }}"
+          data-label-error="{{ t(lang, 'errors.message_400') }}"
+        >
+          {{ t(lang, "admin.exam_mode") }}
+        </button>
+        <a href="/api/c/{{ course_slug }}/admin/drip/export" class="polymd-btn polymd-btn-secondary polymd-btn-sm">
+          {{ t(lang, "admin.export_drip") }}
+        </a>
+      </div>
+    </div>
+
+    {% if drip_rows %}
+    <div class="polymd-table-wrap">
+      <table class="polymd-table polymd-drip-table">
+        <caption class="sr-only">{{ t(lang, "admin.drip_heading") }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t(lang, "admin.session_column") }}</th>
+            {% for ct in content_types %}
+            <th scope="col" class="polymd-cell-center">{{ t(lang, "session.tab_" ~ ct) }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in drip_rows %}
+          <tr>
+            <th scope="row" class="polymd-table-rowhead">
+              <div class="polymd-table-course-cell">
+                <span class="polymd-badge polymd-badge-muted">{{ row.badge }}</span>
+                <a href="/c/{{ course_slug }}/session/{{ row.session_id }}" class="polymd-text-link">{{ row.title }}</a>
+              </div>
+            </th>
+            {% for cell in row.cells %}
+            <td class="polymd-cell-center">
+              {% if cell.configured %}
+              <label class="polymd-toggle-label">
+                <input
+                  type="checkbox"
+                  class="polymd-toggle-input"
+                  data-drip-toggle
+                  data-toggle-url="/api/c/{{ course_slug }}/admin/toggle"
+                  data-session-id="{{ row.session_id }}"
+                  data-content-type="{{ cell.content_type }}"
+                  data-feedback-target="course-admin-feedback"
+                  data-label-success="{{ t(lang, 'admin.toggle_updated') }}"
+                  data-label-error="{{ t(lang, 'errors.message_400') }}"
+                  aria-label="{{ t(lang, 'admin.toggle_aria', type=t(lang, 'session.tab_' ~ cell.content_type), session=row.title) }}"
+                  {% if cell.is_visible %}checked{% endif %}
+                >
+                <span class="sr-only">
+                  {{ t(lang, "course.available_badge") if cell.is_visible else t(lang, "course.locked_badge") }}
+                </span>
+              </label>
+              {% else %}
+              <span class="polymd-muted" aria-label="{{ t(lang, 'admin.not_configured') }}">—</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="polymd-empty-card">
+      <p class="polymd-muted">{{ t(lang, "course.no_sessions") }}</p>
+    </div>
+    {% endif %}
+
+    <form
+      class="polymd-drip-import-form"
+      data-drip-import-form
+      action="/api/c/{{ course_slug }}/admin/drip/import"
+      data-feedback-target="course-admin-feedback"
+      data-label-success="{{ t(lang, 'admin.import_success') }}"
+      data-label-error="{{ t(lang, 'admin.import_error') }}"
+    >
+      <label for="drip-import-json" class="polymd-label">{{ t(lang, "admin.import_label") }}</label>
+      <textarea
+        id="drip-import-json"
+        name="matrix_json"
+        rows="3"
+        class="polymd-input polymd-mono"
+        placeholder='{"matrix": {}}'
+      ></textarea>
+      <div>
+        <button type="submit" class="polymd-btn polymd-btn-secondary polymd-btn-sm">
+          {{ t(lang, "admin.import_drip") }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section aria-labelledby="quiz-stats-heading" class="polymd-card polymd-admin-card">
+    <div class="polymd-admin-card-header">
+      <h2 id="quiz-stats-heading" class="polymd-section-heading">{{ t(lang, "admin.quiz_stats_heading") }}</h2>
+      <a href="/api/c/{{ course_slug }}/admin/quiz/export.csv" class="polymd-btn polymd-btn-secondary polymd-btn-sm">
+        {{ t(lang, "admin.export_csv") }}
+      </a>
+    </div>
+
+    <div class="polymd-metrics-grid polymd-stats-grid">
+      <div class="polymd-metric-inline">
+        <span class="polymd-metric-label">{{ t(lang, "admin.attempts_label") }}</span>
+        <span class="polymd-metric-value">{{ quiz_stats.attempt_count }}</span>
+      </div>
+      <div class="polymd-metric-inline">
+        <span class="polymd-metric-label">{{ t(lang, "admin.students_label") }}</span>
+        <span class="polymd-metric-value">{{ quiz_stats.distinct_students }}</span>
+      </div>
+      <div class="polymd-metric-inline">
+        <span class="polymd-metric-label">{{ t(lang, "admin.average_label") }}</span>
+        <span class="polymd-metric-value">{{ quiz_stats.avg_percentage }}%</span>
+      </div>
+      <div class="polymd-metric-inline">
+        <span class="polymd-metric-label">{{ t(lang, "admin.min_label") }} / {{ t(lang, "admin.max_label") }}</span>
+        <span class="polymd-metric-value">{{ quiz_stats.min_percentage }}% / {{ quiz_stats.max_percentage }}%</span>
+      </div>
+    </div>
+
+    {% if quiz_stats.per_question_accuracy %}
+    <div class="polymd-admin-subsection">
+      <h3 class="polymd-admin-subheading">{{ t(lang, "admin.accuracy_heading") }}</h3>
+      <div class="polymd-table-wrap">
+        <table class="polymd-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ t(lang, "admin.question_column") }}</th>
+              <th scope="col">{{ t(lang, "admin.accuracy_column") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for q_num, acc in quiz_stats.per_question_accuracy.items() %}
+            <tr>
+              <th scope="row">{{ t(lang, "quiz.question_label", number=q_num) }}</th>
+              <td>{{ acc }}%</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if submissions %}
+    <div class="polymd-admin-subsection">
+      <div class="polymd-table-wrap">
+        <table class="polymd-table">
+          <caption class="sr-only">{{ t(lang, "admin.submissions_table_caption") }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ t(lang, "admin.student_column") }}</th>
+              <th scope="col">{{ t(lang, "admin.quiz_column") }}</th>
+              <th scope="col">{{ t(lang, "admin.score_column") }}</th>
+              <th scope="col">{{ t(lang, "admin.submitted_at_column") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sub in submissions %}
+            <tr>
+              <th scope="row">{{ sub.student_name }}</th>
+              <td class="polymd-mono">{{ sub.quiz_id }}</td>
+              <td>{{ sub.score }} / {{ sub.total }} ({{ sub.percentage }}%)</td>
+              <td class="polymd-mono polymd-table-date">{{ sub.submitted_at.isoformat()[:19].replace("T", " ") }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <p class="polymd-muted polymd-empty-inline">{{ t(lang, "admin.no_submissions") }}</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

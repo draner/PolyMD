@@ -1,8 +1,15 @@
 """FastAPI route modules for PolyMD."""
 
+from polymd.web.routes.admin import router as admin_router
 from polymd.web.routes.course import router as course_router
 from polymd.web.routes.downloads import router as downloads_router
 from polymd.web.routes.platform import router as platform_router
 from polymd.web.routes.quiz import router as quiz_router
 
-__all__ = ["course_router", "downloads_router", "platform_router", "quiz_router"]
+__all__ = [
+    "admin_router",
+    "course_router",
+    "downloads_router",
+    "platform_router",
+    "quiz_router",
+]
