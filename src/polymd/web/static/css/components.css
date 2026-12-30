@@ -81,6 +81,26 @@
     width: 100%;
   }
 
+  /* Sidebar header actions: close (drawer, < 1024px) vs. collapse (desktop rail).
+   * Declared here, after .sas-btn, because @layer components out-ranks @layer layout. */
+  .sas-sidebar-collapse-btn {
+    display: none;
+  }
+
+  .sas-sidebar-close-btn {
+    display: inline-flex;
+  }
+
+  @media (min-width: 1024px) {
+    .sas-sidebar-collapse-btn {
+      display: inline-flex;
+    }
+
+    .sas-sidebar-close-btn {
+      display: none;
+    }
+  }
+
   /* Badges & semantic pills. */
   .sas-badge {
     display: inline-flex;

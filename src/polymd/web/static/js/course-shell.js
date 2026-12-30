@@ -185,7 +185,7 @@
     });
 
     var collapseBtns = Array.prototype.slice.call(document.querySelectorAll("[data-sidebar-toggle]"));
-    var drawerOpenBtns = Array.prototype.slice.call(document.querySelectorAll("[data-drawer-open]"));
+    var drawerOpenBtns = Array.prototype.slice.call(document.querySelectorAll("button[data-drawer-open]"));
     var drawerCloseBtns = Array.prototype.slice.call(document.querySelectorAll("[data-drawer-close]"));
     var backdrop = document.querySelector("[data-drawer-backdrop]");
     var lastFocused = null;

@@ -12,6 +12,7 @@
     line-height: var(--leading-normal);
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: calc(var(--topbar-height) + var(--space-5));
+    scrollbar-gutter: stable;
     background-color: var(--bg-page);
     color: var(--ink);
   }

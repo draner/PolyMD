@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Starter Templates & Demo Course**: updated `src/polymd/templates_scaffold/full/{en,fr}/course.yaml` to declare `layout.sidebar_collapsed: false` (passing `polymd validate --strict` with 0 errors/warnings), and upgraded demo/template slide decks to 6-slide Marp presentations precompiled offline with `@marp-team/marp-cli`.
 - **Strict Slide Presenter role boundary**: restricted `GET /c/{slug}/slides/{session_id}` (and `/presenter`) strictly to `teacher` and `super-admin` (`303` login redirect on unauthenticated `password` **Courses**, `403` for `student`, `demo`, and anonymous visitors; drip-lock bypass indicator for managers).
 - **Documentation finalized**: updated `README.md`, `ROADMAP.md`, `docs/architecture.md`, `docs/design-system.md`, `docs/specs/course-yaml.md`, [ADR-0008](docs/adr/0008-declarative-course-theming-and-layout.md), and [ADR-0011](docs/adr/0011-swiss-academic-studio-design-system.md) to reflect the completed Swiss Academic Studio architecture and contracted asset set.
+- Changed the topbar to span the full viewport width (no `80rem` container cap), so the breadcrumb breakpoint matches the real available space.
+- Changed the topbar breadcrumb to appear only from `1536px` viewport width so it can no longer collide with the **Course Search** trigger.
+- Changed the topbar **Course** switcher trigger to show only the active course code (falling back to the slug), with the full title as tooltip and in the accessible name, so the course title is no longer duplicated next to the platform title; menu entries still list title and code.
 
 ### Removed
 
@@ -56,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed the **Course** sidebar header showing both the desktop collapse button and the drawer close button at once (the `.sas-btn` rule in `@layer components` was overriding their `display` rules from `@layer layout`), which left the modal drawer open with page scroll locked. Also reserved the scrollbar gutter (`scrollbar-gutter: stable`) to stop layout flashing when the scroll lock toggles, and made the topbar breadcrumb, brand, and **Course** switcher shrink and truncate instead of overlapping the **Course Search** trigger.
+- Fixed clicking anywhere on a **Course** page opening the sidebar drawer (the `[data-drawer-open]` selector in `course-shell.js` also matched the shell element itself), which locked page scroll, hid the scrollbar, and focused the sidebar collapse button. Widened the topbar brand and **Course** switcher title limits so titles are truncated less.
+- Fixed stale CSS/JS after upgrades or edits: `/static/*` responses now send `Cache-Control: no-cache` so browsers always revalidate via ETag.
 - Fixed **Slide Presenter** capture-phase keyboard interception (`slide-presenter-bridge.js`), `Shift+Space` navigation, undoable erase/clear snapshots, server-side `.bespoke-marp-note` stripping on `/raw`, reload `hello` handshake, `detectAspectRatio()` handling, localized `<kbd>` labels, focus-trapped shortcuts modal, and `session_01.md` shortcut cue (`S` → `P`).
 - Fixed dual-mode Session reading progress and TOC scrollspy (`reading-progress.js`, `session-reader.js`), dark-mode Mermaid re-rendering on runtime theme toggle, inline icon+label alignment without wrapping, seamless code-block containers with zero corner gaps, and tablist double-binding guards (`[data-custom-tablist]`).
 

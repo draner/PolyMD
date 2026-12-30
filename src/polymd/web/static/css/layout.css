@@ -33,6 +33,7 @@
 
   .sas-topbar-inner {
     height: 100%;
+    max-width: none; /* full-bleed: .sas-container's 80rem cap would defeat viewport breakpoints */
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -66,7 +67,8 @@
     font-size: var(--text-sm);
     letter-spacing: -0.01em;
     white-space: nowrap;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
     border-radius: var(--radius-sm);
   }
 
@@ -107,7 +109,8 @@
   }
 
   .sas-brand-title {
-    max-width: 14rem;
+    max-width: 20rem;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -122,12 +125,15 @@
   .sas-topbar-breadcrumb {
     display: none;
     align-items: center;
+    flex: 1 1 0;
     min-width: 0;
+    overflow: hidden;
     color: var(--topbar-ink-muted);
     font-size: var(--text-sm);
   }
 
-  @media (min-width: 768px) {
+  /* Breadcrumb only when the topbar has spare room; otherwise it collides with search. */
+  @media (min-width: 1536px) {
     .sas-topbar-breadcrumb {
       display: flex;
     }
@@ -259,11 +265,13 @@
   /* Course switcher dropdown in topbar. */
   .sas-switcher {
     position: relative;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .sas-switcher-trigger {
-    max-width: 12rem;
+    max-width: min(10rem, 100%);
+    min-width: 0;
   }
 
   .sas-switcher-trigger-label {
@@ -577,13 +585,7 @@
     flex-shrink: 0;
   }
 
-  .sas-sidebar-collapse-btn {
-    display: none;
-  }
-
-  .sas-sidebar-close-btn {
-    display: inline-flex;
-  }
+  /* Collapse/close button visibility lives in components.css (must out-rank .sas-btn). */
 
   .sas-sidebar-nav {
     display: flex;
@@ -731,14 +733,6 @@
 
     .sas-sidebar-backdrop {
       display: none !important;
-    }
-
-    .sas-sidebar-collapse-btn {
-      display: inline-flex;
-    }
-
-    .sas-sidebar-close-btn {
-      display: none;
     }
 
     .sas-app-shell[data-sidebar-collapsed="true"] .sas-sidebar {

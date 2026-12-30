@@ -241,6 +241,9 @@ def create_app(
         # SAMEORIGIN is required so precompiled Marp slide HTML loads inside the slide iframe.
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.path.startswith("/static/"):
+            # Always revalidate (ETag/Last-Modified) so CSS/JS edits show up without a hard reload.
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

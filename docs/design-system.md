@@ -106,7 +106,7 @@ Apply `font-variant-numeric: tabular-nums` on counters, KPI values, scores, time
 
 | Component | Semantics & Keyboard | Live / State Contract |
 |---|---|---|
-| **Single Compact Topbar (`.sas-topbar`)** | Sticky `56px` `<header>`, brand link, course switcher dropdown, breadcrumb slot, search slot, role badge, theme toggle, account action | Skip-link targets `#main-content` (`tabindex="-1"`) |
+| **Single Compact Topbar (`.sas-topbar`)** | Sticky `56px` `<header>`, full-width bar, brand link, course switcher dropdown (shows the active course code), breadcrumb slot (shown from `1536px`), search slot, role badge, theme toggle, account action | Skip-link targets `#main-content` (`tabindex="-1"`) |
 | **Course Switcher Dropdown (`[data-course-switcher]`)** | Button toggles `#sas-course-switcher-menu`; `ArrowDown`/`ArrowUp`/`Home`/`End` navigate; `Escape` closes and returns focus to trigger | `aria-expanded="true\|false"`, `aria-controls`, `aria-current="true"` on active course |
 | **Course Card (`.sas-card-interactive`)** | Accessible full-card stretched link (`.sas-card-stretched-link::after`) with inset `:focus-visible` outline | Access Mode conveyed via icon + text label (never color alone) |
 | **Catalog Filter (`[data-catalog-filter]`)** | Rendered automatically when `>= 4` listed Courses exist; accent-folded multi-token client filter | Live count region (`aria-live="polite" aria-atomic="true"`) updates full phrase |

@@ -49,6 +49,7 @@
         </a>
 
         {% if course_switcher and (course_switcher|length > 1 or course_title) %}
+        {% set active_course_item = course_switcher|selectattr('is_active')|first %}
         <span class="sas-topbar-divider" aria-hidden="true"></span>
         <div class="sas-switcher" data-course-switcher>
           <button
@@ -57,11 +58,12 @@
             data-switcher-trigger
             aria-expanded="false"
             aria-controls="sas-course-switcher-menu"
-            aria-label="{{ t(lang, 'nav.course_switcher_label') }}"
+            aria-label="{{ t(lang, 'nav.course_switcher_label') }}{% if active_course_item %}: {{ active_course_item.title }}{% endif %}"
+            {% if active_course_item %}title="{{ active_course_item.title }}"{% endif %}
           >
             <i data-lucide="book-open" aria-hidden="true"></i>
             <span class="sas-switcher-trigger-label">
-              {% if course_title %}{{ course_title }}{% else %}{{ t(lang, "nav.courses_menu_label") }}{% endif %}
+              {% if active_course_item %}{{ active_course_item.label }}{% elif course_title %}{{ course_title }}{% else %}{{ t(lang, "nav.courses_menu_label") }}{% endif %}
             </span>
             <i data-lucide="chevron-down" aria-hidden="true"></i>
           </button>
