@@ -54,7 +54,7 @@ src/polymd/
 ├── auth/                # Cookie signing, role resolution, anti-bruteforce, rate limiter
 ├── i18n/                # FR / EN translation catalogs and lookup helpers
 ├── web/                 # FastAPI app, routes, Jinja2 templates, vendored static assets
-└── templates_scaffold/  # Course skeleton + Forgejo/GitHub Actions Marp CI workflows (non-dot template names materialized on `polymd init`)
+└── templates_scaffold/  # Packaged Starter Templates (<template>/<lang>/, e.g. full/en, full/fr) + non-dot .gitignore and Marp CI workflows materialized on `polymd init`
 ```
 
 ---
