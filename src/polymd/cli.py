@@ -1,19 +1,31 @@
 """Command-line interface for PolyMD."""
 
 import json
-from collections.abc import Callable
+import re
+import shutil
+import subprocess
+import unicodedata
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from fastapi import FastAPI
 
 from polymd import __version__
 from polymd.config import (
     ConfigError,
+    CourseAccessConfig,
+    CourseEntry,
     CourseManifest,
+    LocalCourseSource,
     PathTraversalError,
+    PlatformConfig,
+    PolymdConfig,
     SlidesConfig,
     load_course_manifest,
+    load_platform_config,
+    load_settings,
     resolve_safe_path,
 )
 from polymd.markdown import (
@@ -66,12 +78,25 @@ def callback(
     """PolyMD CLI root callback."""
 
 
-def _not_implemented(command: str) -> None:
-    typer.echo(
-        f"'{command}' is not yet implemented — tracked in the Forgejo backlog (dranerv/PolyMD).",
-        err=True,
-    )
-    raise typer.Exit(code=1)
+def _slugify_course_name(raw_name: str) -> str:
+    """Derive a URL-safe ``SLUG_PATTERN``-compatible course slug from a directory name."""
+    normalized = unicodedata.normalize("NFKD", raw_name)
+    ascii_only = "".join(ch for ch in normalized if not unicodedata.combining(ch)).lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_only).strip("-")
+    return slug or "course"
+
+
+def _run_server(
+    fastapi_app: FastAPI,
+    *,
+    host: str,
+    port: int,
+    reload: bool,
+) -> None:
+    """Start the Uvicorn ASGI server for the given FastAPI application."""
+    import uvicorn
+
+    uvicorn.run(fastapi_app, host=host, port=port, reload=reload)
 
 
 def _copy_scaffold_file(
@@ -333,13 +358,130 @@ def serve(
     ] = None,
     course: Annotated[
         Path | None,
-        typer.Option("--course", help="Preview a single local course."),
+        typer.Option("--course", help="Preview a single local course without polymd.yaml."),
     ] = None,
-    host: Annotated[str, typer.Option("--host", help="Bind host.")] = "127.0.0.1",
-    port: Annotated[int, typer.Option("--port", help="Bind port.")] = 8000,
+    host: Annotated[
+        str | None,
+        typer.Option("--host", help="Bind host (defaults to HOST env var or 0.0.0.0)."),
+    ] = None,
+    port: Annotated[
+        int | None,
+        typer.Option(
+            "--port",
+            min=1,
+            max=65535,
+            help="Bind port (defaults to PORT env var or 8000).",
+        ),
+    ] = None,
+    reload: Annotated[
+        bool,
+        typer.Option("--reload", help="Enable Uvicorn auto-reload for development."),
+    ] = False,
 ) -> None:
     """Start the PolyMD web server."""
-    _not_implemented(f"serve (config={config}, course={course}, host={host}, port={port})")
+    if config is not None and course is not None:
+        typer.echo(
+            "[ERROR] Cannot pass both '--config' and '--course' simultaneously.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    try:
+        settings = load_settings()
+    except ConfigError as exc:
+        typer.echo(f"[ERROR] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    resolved_host = host if host is not None else settings.host
+    resolved_port = port if port is not None else settings.port
+
+    if course is not None:
+        if not course.exists() or not course.is_dir():
+            typer.echo(f"[ERROR] Course directory does not exist: {course}", err=True)
+            raise typer.Exit(code=1)
+        try:
+            manifest = load_course_manifest(course)
+        except ConfigError as exc:
+            typer.echo(f"[ERROR] invalid_course_manifest (course.yaml): {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+        resolved_dir = course.resolve()
+        slug = _slugify_course_name(resolved_dir.name)
+        polymd_config = PolymdConfig(
+            platform=PlatformConfig(
+                title=manifest.title,
+                subtitle=manifest.subtitle,
+                default_language=manifest.language,
+                data_dir=str(resolved_dir / ".polymd"),
+                sync_on_startup=False,
+            ),
+            courses=[
+                CourseEntry(
+                    slug=slug,
+                    source=LocalCourseSource(
+                        path=str(resolved_dir),
+                        resolved_path=resolved_dir,
+                    ),
+                    listed=True,
+                    access=CourseAccessConfig(mode="public"),
+                )
+            ],
+        )
+    else:
+        config_path = config if config is not None else settings.polymd_config
+        if not config_path.exists() or not config_path.is_file():
+            typer.echo(f"[ERROR] Platform config file not found: {config_path}", err=True)
+            raise typer.Exit(code=1)
+        try:
+            polymd_config = load_platform_config(config_path)
+        except ConfigError as exc:
+            typer.echo(f"[ERROR] {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+    from polymd.web import create_app
+
+    try:
+        fastapi_app = create_app(polymd_config, settings)
+    except (ConfigError, ValueError) as exc:
+        typer.echo(f"[ERROR] {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    try:
+        _run_server(
+            fastapi_app,
+            host=resolved_host,
+            port=resolved_port,
+            reload=reload,
+        )
+    finally:
+        fastapi_app.state.polymd.engine.dispose()
+
+
+def _resolve_marp_command() -> list[str] | None:
+    """Locate ``marp`` on PATH first, then fall back to ``npx --yes @marp-team/marp-cli``."""
+    marp_bin = shutil.which("marp")
+    if marp_bin is not None:
+        return [marp_bin]
+    npx_bin = shutil.which("npx")
+    if npx_bin is not None:
+        return [npx_bin, "--yes", "@marp-team/marp-cli"]
+    return None
+
+
+def _run_subprocess(
+    args: Sequence[str],
+    *,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Execute an external command safely without a shell."""
+    return subprocess.run(
+        list(args),
+        cwd=cwd,
+        shell=False,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 @app.command("build-slides")
@@ -348,9 +490,128 @@ def build_slides(
         Path,
         typer.Argument(help="Path to a course directory containing slides."),
     ],
+    output_format: Annotated[
+        str,
+        typer.Option("--format", help="Output format: 'all', 'html', or 'pdf'."),
+    ] = "all",
+    session: Annotated[
+        str,
+        typer.Option("--session", help="Session ID to compile, or 'all'."),
+    ] = "all",
 ) -> None:
     """Compile Marp slide decks in a course directory to HTML and PDF."""
-    _not_implemented(f"build-slides {course_dir}")
+    normalized_format = output_format.strip().lower()
+    if normalized_format not in {"all", "html", "pdf"}:
+        typer.echo(
+            f"[ERROR] Invalid format '{output_format}'. Expected one of: all, html, pdf.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    if not course_dir.exists() or not course_dir.is_dir():
+        typer.echo(f"[ERROR] Course directory does not exist: {course_dir}", err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        manifest = load_course_manifest(course_dir)
+    except ConfigError as exc:
+        typer.echo(f"[ERROR] invalid_course_manifest (course.yaml): {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    if session == "all":
+        selected_sessions = manifest.sessions
+    else:
+        found = manifest.get_session(session)
+        if found is None:
+            typer.echo(f"[ERROR] Unknown session ID '{session}'.", err=True)
+            raise typer.Exit(code=1)
+        selected_sessions = [found]
+
+    targets = [
+        s for s in selected_sessions if s.slides is not None and s.slides.source is not None
+    ]
+    if not targets:
+        typer.echo("No slide decks with a source file found to compile.")
+        return
+
+    marp_cmd = _resolve_marp_command()
+    if marp_cmd is None:
+        typer.echo(
+            "[ERROR] Neither 'marp' nor 'npx' was found on PATH.\n"
+            "Install Node.js and Marp CLI locally (e.g. `npm install -g @marp-team/marp-cli`),\n"
+            "or push your course to compile slides automatically via the bundled CI workflows:\n"
+            "  - .forgejo/workflows/build-slides.yml\n"
+            "  - .github/workflows/build-slides.yml\n"
+            "Run `polymd init <dir>` to scaffold these workflows if needed.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    root = course_dir.resolve()
+    formats = ("html", "pdf") if normalized_format == "all" else (normalized_format,)
+    compiled_count = 0
+
+    for sess in targets:
+        assert sess.slides is not None and sess.slides.source is not None
+        try:
+            source_path = resolve_safe_path(root, sess.slides.source, must_exist=True)
+            outputs: dict[str, Path] = {}
+            if "html" in formats:
+                outputs["html"] = (
+                    resolve_safe_path(root, sess.slides.html)
+                    if sess.slides.html is not None
+                    else source_path.with_suffix(".html")
+                )
+            if "pdf" in formats:
+                outputs["pdf"] = (
+                    resolve_safe_path(root, sess.slides.pdf)
+                    if sess.slides.pdf is not None
+                    else source_path.with_suffix(".pdf")
+                )
+        except PathTraversalError as exc:
+            typer.echo(f"[ERROR] path_traversal ({sess.id}): {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        except FileNotFoundError as exc:
+            typer.echo(
+                f"[ERROR] missing_file ({sess.id}): Slide source does not exist: {sess.slides.source}",
+                err=True,
+            )
+            raise typer.Exit(code=1) from exc
+
+        for fmt in formats:
+            out_path = outputs[fmt]
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            cmd = [
+                *marp_cmd,
+                "--allow-local-files",
+                f"--{fmt}",
+                str(source_path),
+                "-o",
+                str(out_path),
+            ]
+            typer.echo(f"Compiling {sess.id} ({fmt}): {sess.slides.source} -> {out_path.relative_to(root)}")
+            try:
+                proc = _run_subprocess(cmd, cwd=root)
+            except OSError as exc:
+                typer.echo(
+                    f"[ERROR] Failed to execute Marp for session '{sess.id}' ({fmt}): {exc}",
+                    err=True,
+                )
+                raise typer.Exit(code=1) from exc
+
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout or "").strip()
+                msg = (
+                    f"[ERROR] Marp exited with code {proc.returncode} for session "
+                    f"'{sess.id}' ({fmt})."
+                )
+                if detail:
+                    msg = f"{msg}\n{detail}"
+                typer.echo(msg, err=True)
+                raise typer.Exit(code=1)
+            compiled_count += 1
+
+    typer.echo(f"Compiled {compiled_count} slide artifact(s).")
 
 
 def main() -> None:

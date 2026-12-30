@@ -1,15 +1,17 @@
-"""CLI integration tests for ``polymd init`` and ``polymd validate``."""
+"""CLI integration tests for ``polymd`` commands (``init``, ``validate``, ``build-slides``, ``serve``)."""
 
 from __future__ import annotations
 
 import subprocess
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
+import polymd.cli as cli_module
 from polymd.cli import app
 from polymd.config import load_course_manifest
 
@@ -435,3 +437,458 @@ def test_wheel_packages_all_scaffold_template_assets(tmp_path: Path) -> None:
     }
     missing = required - names
     assert not missing, f"Missing scaffold assets in wheel: {sorted(missing)}"
+
+
+# ---------------------------------------------------------------------------
+# build-slides
+# ---------------------------------------------------------------------------
+
+
+def _build_slides_course(course_dir: Path) -> None:
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Slides Demo Course"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "Declared Outputs"
+    slides:
+      source: "slides/s1.md"
+      html: "dist/s1-deck.html"
+      pdf: "dist/s1-deck.pdf"
+  - id: "s2"
+    title: "Implicit Outputs"
+    slides:
+      source: "slides/s2.md"
+  - id: "s3"
+    title: "No Slides"
+    lesson: "lessons/s3.md"
+""",
+    )
+    _write(course_dir / "slides/s1.md", "---\nmarp: true\n---\n# S1\n")
+    _write(course_dir / "slides/s2.md", "---\nmarp: true\n---\n# S2\n")
+    _write(course_dir / "lessons/s3.md", "---\ntitle: L3\n---\n# L3\n")
+
+
+def test_build_slides_all_uses_marp_and_declared_or_default_outputs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "slides-course"
+    _build_slides_course(course_dir)
+    calls: list[tuple[list[str], Path | None]] = []
+
+    def fake_resolve() -> list[str]:
+        return ["marp"]
+
+    def fake_run(
+        args: list[str],
+        *,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((list(args), cwd))
+        return subprocess.CompletedProcess(args=args, returncode=0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(cli_module, "_resolve_marp_command", fake_resolve)
+    monkeypatch.setattr(cli_module, "_run_subprocess", fake_run)
+
+    result = runner.invoke(app, ["build-slides", str(course_dir)])
+
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 4
+    root = course_dir.resolve()
+    assert calls[0] == (
+        [
+            "marp",
+            "--allow-local-files",
+            "--html",
+            str(root / "slides/s1.md"),
+            "-o",
+            str(root / "dist/s1-deck.html"),
+        ],
+        root,
+    )
+    assert calls[1] == (
+        [
+            "marp",
+            "--allow-local-files",
+            "--pdf",
+            str(root / "slides/s1.md"),
+            "-o",
+            str(root / "dist/s1-deck.pdf"),
+        ],
+        root,
+    )
+    assert calls[2] == (
+        [
+            "marp",
+            "--allow-local-files",
+            "--html",
+            str(root / "slides/s2.md"),
+            "-o",
+            str(root / "slides/s2.html"),
+        ],
+        root,
+    )
+    assert calls[3] == (
+        [
+            "marp",
+            "--allow-local-files",
+            "--pdf",
+            str(root / "slides/s2.md"),
+            "-o",
+            str(root / "slides/s2.pdf"),
+        ],
+        root,
+    )
+    assert (root / "dist").is_dir()
+
+
+@pytest.mark.parametrize("fmt", ["html", "pdf"])
+def test_build_slides_filters_format_and_session(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fmt: str,
+) -> None:
+    course_dir = tmp_path / "slides-course"
+    _build_slides_course(course_dir)
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(cli_module, "_resolve_marp_command", lambda: ["marp"])
+    monkeypatch.setattr(
+        cli_module,
+        "_run_subprocess",
+        lambda args, *, cwd=None: (
+            calls.append(list(args))
+            or subprocess.CompletedProcess(args=args, returncode=0, stdout="", stderr="")
+        ),
+    )
+
+    result = runner.invoke(
+        app,
+        ["build-slides", str(course_dir), "--format", fmt, "--session", "s1"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1
+    assert "--allow-local-files" in calls[0]
+    assert f"--{fmt}" in calls[0]
+    assert str(course_dir.resolve() / f"dist/s1-deck.{fmt}") in calls[0]
+
+
+def test_build_slides_rejects_unknown_session_and_invalid_format(tmp_path: Path) -> None:
+    course_dir = tmp_path / "slides-course"
+    _build_slides_course(course_dir)
+
+    unknown = runner.invoke(app, ["build-slides", str(course_dir), "--session", "nope"])
+    assert unknown.exit_code == 1
+    assert "nope" in unknown.output
+
+    bad_fmt = runner.invoke(app, ["build-slides", str(course_dir), "--format", "pptx"])
+    assert bad_fmt.exit_code == 1
+    assert "pptx" in bad_fmt.output
+
+
+def test_build_slides_prefers_marp_then_falls_back_to_npx(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "slides-course"
+    _build_slides_course(course_dir)
+    calls: list[list[str]] = []
+
+    def fake_which_both(name: str) -> str | None:
+        return {"marp": "/usr/bin/marp", "npx": "/usr/bin/npx"}.get(name)
+
+    def fake_which_npx_only(name: str) -> str | None:
+        return "/usr/bin/npx" if name == "npx" else None
+
+    monkeypatch.setattr(
+        cli_module,
+        "_run_subprocess",
+        lambda args, *, cwd=None: (
+            calls.append(list(args))
+            or subprocess.CompletedProcess(args=args, returncode=0, stdout="", stderr="")
+        ),
+    )
+
+    monkeypatch.setattr(cli_module.shutil, "which", fake_which_both)
+    res_marp = runner.invoke(
+        app, ["build-slides", str(course_dir), "--format", "html", "--session", "s2"]
+    )
+    assert res_marp.exit_code == 0, res_marp.output
+    assert calls[-1][0] == "/usr/bin/marp"
+
+    monkeypatch.setattr(cli_module.shutil, "which", fake_which_npx_only)
+    res_npx = runner.invoke(
+        app, ["build-slides", str(course_dir), "--format", "html", "--session", "s2"]
+    )
+    assert res_npx.exit_code == 0, res_npx.output
+    assert calls[-1][:3] == ["/usr/bin/npx", "--yes", "@marp-team/marp-cli"]
+    assert "--allow-local-files" in calls[-1]
+
+
+def test_build_slides_exits_with_guidance_when_marp_and_npx_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "slides-course"
+    _build_slides_course(course_dir)
+    monkeypatch.setattr(cli_module.shutil, "which", lambda _name: None)
+
+    result = runner.invoke(app, ["build-slides", str(course_dir)])
+
+    assert result.exit_code == 1
+    assert "marp" in result.output.lower()
+    assert "npx" in result.output.lower()
+    assert ".forgejo/workflows/build-slides.yml" in result.output
+    assert ".github/workflows/build-slides.yml" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_build_slides_handles_nonzero_marp_exit_and_missing_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "slides-course"
+    _build_slides_course(course_dir)
+    monkeypatch.setattr(cli_module, "_resolve_marp_command", lambda: ["marp"])
+    monkeypatch.setattr(
+        cli_module,
+        "_run_subprocess",
+        lambda args, *, cwd=None: subprocess.CompletedProcess(
+            args=args, returncode=2, stdout="", stderr="Chromium failed to launch"
+        ),
+    )
+
+    fail_res = runner.invoke(app, ["build-slides", str(course_dir), "--session", "s1"])
+    assert fail_res.exit_code == 1
+    assert "Chromium failed to launch" in fail_res.output
+    assert "code 2" in fail_res.output
+
+    (course_dir / "slides/s1.md").unlink()
+    missing_res = runner.invoke(app, ["build-slides", str(course_dir), "--session", "s1"])
+    assert missing_res.exit_code == 1
+    assert "missing_file" in missing_res.output
+
+
+def test_build_slides_default_runner_uses_shell_false(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_popen_run(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return subprocess.CompletedProcess(args=args[0], returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cli_module.subprocess, "run", fake_popen_run)
+    proc = cli_module._run_subprocess(["marp", "--allow-local-files"], cwd=tmp_path)
+
+    assert proc.returncode == 0
+    assert captured["kwargs"]["shell"] is False
+    assert captured["kwargs"]["cwd"] == tmp_path
+
+
+# ---------------------------------------------------------------------------
+# serve
+# ---------------------------------------------------------------------------
+
+
+def test_serve_course_synthesizes_single_course_config_and_forwards_options(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "Cours Ingénierie 101!"
+    _build_full_valid_course(course_dir)
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+        captured["host"] = host
+        captured["port"] = port
+        captured["reload"] = reload
+
+    monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+    result = runner.invoke(
+        app,
+        [
+            "serve",
+            "--course",
+            str(course_dir),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "9001",
+            "--reload",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 9001
+    assert captured["reload"] is True
+    cfg = captured["app"].state.polymd.config
+    assert cfg.platform.sync_on_startup is False
+    assert len(cfg.courses) == 1
+    entry = cfg.courses[0]
+    assert entry.slug == "cours-ingenierie-101"
+    assert entry.listed is True
+    assert entry.access.mode == "public"
+    assert entry.source.type == "local"
+    assert entry.source.resolved_path == course_dir.resolve()
+
+
+def test_serve_config_uses_settings_defaults_and_env_overrides(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "demo"
+    _build_full_valid_course(course_dir)
+    config_file = tmp_path / "polymd.yaml"
+    _write(
+        config_file,
+        f"""platform:
+  title: "Multi Course Portal"
+  data_dir: "{(tmp_path / 'data').as_posix()}"
+  sync_on_startup: false
+courses:
+  - slug: "demo"
+    source:
+      type: "local"
+      path: "{course_dir.as_posix()}"
+""",
+    )
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+        captured["host"] = host
+        captured["port"] = port
+        captured["reload"] = reload
+
+    monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+    monkeypatch.delenv("HOST", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("POLYMD_CONFIG", raising=False)
+
+    res_default = runner.invoke(app, ["serve", "-c", str(config_file)])
+    assert res_default.exit_code == 0, res_default.output
+    assert captured["host"] == "0.0.0.0"
+    assert captured["port"] == 8000
+    assert captured["reload"] is False
+    assert captured["app"].state.polymd.config.platform.title == "Multi Course Portal"
+
+    monkeypatch.setenv("HOST", "127.0.0.1")
+    monkeypatch.setenv("PORT", "8123")
+    monkeypatch.setenv("POLYMD_CONFIG", str(config_file))
+    res_env = runner.invoke(app, ["serve"])
+    assert res_env.exit_code == 0, res_env.output
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 8123
+
+
+def test_serve_rejects_conflicting_and_missing_paths(tmp_path: Path) -> None:
+    course_dir = tmp_path / "demo"
+    _build_full_valid_course(course_dir)
+    config_file = tmp_path / "polymd.yaml"
+    _write(config_file, "platform:\n  title: Test\ncourses: []\n")
+
+    both = runner.invoke(
+        app, ["serve", "--config", str(config_file), "--course", str(course_dir)]
+    )
+    assert both.exit_code == 1
+    assert "--config" in both.output and "--course" in both.output
+
+    missing_cfg = runner.invoke(app, ["serve", "--config", str(tmp_path / "missing.yaml")])
+    assert missing_cfg.exit_code == 1
+
+    missing_course = runner.invoke(app, ["serve", "--course", str(tmp_path / "missing-dir")])
+    assert missing_course.exit_code == 1
+
+    empty_course = tmp_path / "empty-dir"
+    empty_course.mkdir()
+    no_manifest = runner.invoke(app, ["serve", "--course", str(empty_course)])
+    assert no_manifest.exit_code == 1
+    assert "course.yaml" in no_manifest.output
+
+
+def test_serve_handles_production_secret_guard_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "prod-demo"
+    _build_full_valid_course(course_dir)
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("POLYMD_ADMIN_KEY", raising=False)
+    monkeypatch.delenv("AUTH_SECRET_KEY", raising=False)
+
+    result = runner.invoke(app, ["serve", "--course", str(course_dir)])
+
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+
+
+def test_serve_course_handles_punctuation_only_dir_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "---"
+    _build_full_valid_course(course_dir)
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+
+    monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+    result = runner.invoke(app, ["serve", "--course", str(course_dir)])
+
+    assert result.exit_code == 0, result.output
+    assert captured["app"].state.polymd.config.courses[0].slug == "course"
+
+
+def test_serve_course_rejects_path_traversal_check_on_build_slides(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "escape"
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Escape"
+sessions:
+  - id: "s1"
+    title: "S1"
+    slides:
+      source: "slides/s1.md"
+      html: "../escape.html"
+""",
+    )
+    _write(course_dir / "slides/s1.md", "---\nmarp: true\n---\n# S1\n")
+    monkeypatch.setattr(cli_module, "_resolve_marp_command", lambda: ["marp"])
+
+    result = runner.invoke(app, ["build-slides", str(course_dir)])
+    assert result.exit_code == 1
+    assert "invalid_course_manifest" in result.output or "path_traversal" in result.output
