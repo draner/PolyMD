@@ -344,6 +344,172 @@
     });
   }
 
+  function renderCollectionItems(explorer, items) {
+    const grid = explorer.querySelector("[data-collection-results]");
+    const countEl = explorer.querySelector("[data-collection-count]");
+    if (countEl) {
+      if (items.length === 1) {
+        countEl.textContent = explorer.getAttribute("data-label-count-one") || "1 item found";
+      } else {
+        countEl.textContent = formatLabel(
+          explorer.getAttribute("data-label-count-many") || "{count} items found",
+          { count: items.length }
+        );
+      }
+    }
+    if (!grid) {
+      return;
+    }
+    grid.textContent = "";
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "polymd-collection-empty";
+      empty.textContent = explorer.getAttribute("data-label-no-results") || "No matching items found.";
+      grid.appendChild(empty);
+      return;
+    }
+
+    const downloadLabel = explorer.getAttribute("data-label-download") || "Download Markdown";
+    items.forEach(function (item) {
+      const card = document.createElement("article");
+      card.className = "polymd-collection-item";
+
+      const top = document.createElement("div");
+      top.className = "polymd-collection-item-top";
+      const idBadge = document.createElement("span");
+      idBadge.className = "polymd-badge polymd-badge-muted";
+      idBadge.textContent = item.id || "";
+      top.appendChild(idBadge);
+      if (item.category) {
+        const catBadge = document.createElement("span");
+        catBadge.className = "polymd-badge polymd-badge-accent";
+        catBadge.textContent = item.category;
+        top.appendChild(catBadge);
+      }
+      card.appendChild(top);
+
+      const title = document.createElement("h4");
+      title.className = "polymd-collection-item-title";
+      title.textContent = item.title || "";
+      card.appendChild(title);
+
+      if (item.summary) {
+        const summary = document.createElement("p");
+        summary.className = "polymd-collection-item-summary";
+        summary.textContent = item.summary;
+        card.appendChild(summary);
+      }
+
+      if (item.metadata && typeof item.metadata === "object") {
+        const entries = Object.entries(item.metadata);
+        if (entries.length) {
+          const dl = document.createElement("dl");
+          dl.className = "polymd-collection-meta";
+          entries.forEach(function (pair) {
+            const wrap = document.createElement("div");
+            wrap.className = "polymd-collection-meta-pair";
+            const dt = document.createElement("dt");
+            dt.textContent = String(pair[0]);
+            const dd = document.createElement("dd");
+            dd.textContent = String(pair[1]);
+            wrap.appendChild(dt);
+            wrap.appendChild(dd);
+            dl.appendChild(wrap);
+          });
+          card.appendChild(dl);
+        }
+      }
+
+      if (Array.isArray(item.tags) && item.tags.length) {
+        const ul = document.createElement("ul");
+        ul.className = "polymd-tag-list";
+        item.tags.forEach(function (tg) {
+          const li = document.createElement("li");
+          li.className = "polymd-tag";
+          li.textContent = String(tg);
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "polymd-collection-item-actions";
+      const link = document.createElement("a");
+      link.href = item.download_url || "#";
+      link.className = "polymd-btn polymd-btn-secondary";
+      link.textContent = downloadLabel;
+      actions.appendChild(link);
+      card.appendChild(actions);
+
+      grid.appendChild(card);
+    });
+  }
+
+  function initCollectionExplorers() {
+    document.querySelectorAll("[data-collection-explorer]").forEach(function (explorer) {
+      const form = explorer.querySelector("[data-collection-form]");
+      const searchUrl = explorer.getAttribute("data-search-url");
+      if (!form || !searchUrl) {
+        return;
+      }
+      const queryInput = form.querySelector("[data-collection-query]");
+      const categorySelect = form.querySelector("[data-collection-category]");
+      const tagSelect = form.querySelector("[data-collection-tag]");
+      let timerId = null;
+
+      const runSearch = async function () {
+        const params = new URLSearchParams();
+        if (queryInput && queryInput.value.trim()) {
+          params.set("q", queryInput.value.trim());
+        }
+        if (categorySelect && categorySelect.value) {
+          params.set("category", categorySelect.value);
+        }
+        if (tagSelect && tagSelect.value) {
+          params.set("tag", tagSelect.value);
+        }
+        const qs = params.toString();
+        const url = qs ? searchUrl + "?" + qs : searchUrl;
+        try {
+          const response = await fetch(url, { headers: { Accept: "application/json" } });
+          if (!response.ok) {
+            return;
+          }
+          const data = await response.json();
+          if (Array.isArray(data.items)) {
+            renderCollectionItems(explorer, data.items);
+          }
+        } catch (_err) {
+          // Keep current server-rendered list on transient network failure.
+        }
+      };
+
+      const scheduleSearch = function () {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+        }
+        timerId = window.setTimeout(runSearch, 180);
+      };
+
+      if (queryInput) {
+        queryInput.addEventListener("input", scheduleSearch);
+      }
+      if (categorySelect) {
+        categorySelect.addEventListener("change", runSearch);
+      }
+      if (tagSelect) {
+        tagSelect.addEventListener("change", runSearch);
+      }
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        runSearch();
+      });
+      form.addEventListener("reset", function () {
+        window.setTimeout(runSearch, 0);
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initIcons();
     initKatex();
@@ -352,5 +518,6 @@
     initAccessibleTabs();
     initReadingProgressAndToc();
     initQuizForms();
+    initCollectionExplorers();
   });
 })();
