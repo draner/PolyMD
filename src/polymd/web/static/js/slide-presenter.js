@@ -60,6 +60,69 @@
     const shortcutsEl = root.querySelector("[data-presenter-shortcuts]");
     const shortcutsToggleBtn = root.querySelector("[data-presenter-shortcuts-toggle]");
     const shortcutsCloseBtn = root.querySelector("[data-presenter-shortcuts-close]");
+    const openWindowLink = root.querySelector("[data-presenter-open-window]");
+    const courseSlug = root.getAttribute("data-course-slug") || "";
+    const sessionId = root.getAttribute("data-session-id") || "";
+    const senderId = (window.crypto && typeof window.crypto.randomUUID === "function")
+      ? `stage-${window.crypto.randomUUID()}`
+      : `stage-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const syncChannel = typeof window.BroadcastChannel === "function"
+      ? new window.BroadcastChannel(stateApi.buildPresenterChannelName(courseSlug, sessionId))
+      : null;
+    let presenterWindowRef = null;
+    let applyingRemoteSync = false;
+
+    function postSync(type, payload) {
+      if (!syncChannel || applyingRemoteSync) {
+        return;
+      }
+      const msg = stateApi.createSyncMessage(type, payload, senderId);
+      if (msg) {
+        try {
+          syncChannel.postMessage(msg);
+        } catch (_err) {
+          // Ignore closed channel errors during teardown.
+        }
+      }
+    }
+
+    function broadcastFullState() {
+      postSync("state", {
+        index: state.index,
+        total: state.total,
+        curtain: state.curtain,
+        timer: state.timer,
+      });
+    }
+
+    function openPresenterWindow() {
+      const targetUrl = openWindowLink
+        ? openWindowLink.getAttribute("href")
+        : `/c/${encodeURIComponent(courseSlug)}/slides/${encodeURIComponent(sessionId)}/presenter`;
+      if (!targetUrl) {
+        return;
+      }
+      const windowName = `polymd_presenter_${courseSlug}_${sessionId}`;
+      try {
+        if (presenterWindowRef && !presenterWindowRef.closed) {
+          presenterWindowRef.focus();
+          return;
+        }
+        const popup = window.open(
+          targetUrl,
+          windowName,
+          "popup=yes,width=1280,height=760,resizable=yes,scrollbars=no"
+        );
+        if (popup) {
+          presenterWindowRef = popup;
+          if (typeof popup.focus === "function") {
+            popup.focus();
+          }
+        }
+      } catch (_err) {
+        // Fallback to default anchor navigation if popup blocked or unavailable.
+      }
+    }
 
     const counterTemplate = root.getAttribute("data-label-counter") || "Slide {current} of {total}";
     const slidePrefix = root.getAttribute("data-label-slide-prefix") || "Slide";
@@ -391,6 +454,7 @@
       });
       syncTimerInterval();
       render();
+      postSync("timer", state.timer);
       notifySubscribers();
     }
 
@@ -399,6 +463,7 @@
       stopTimerInterval();
       updateTimerDisplay();
       render();
+      postSync("timer", state.timer);
       notifySubscribers();
     }
 
@@ -437,6 +502,7 @@
         } else {
           announce(labelCurtainOff);
         }
+        postSync("curtain", { curtain: state.curtain });
         notifySubscribers();
       }
     }
@@ -677,6 +743,7 @@
         renderAnnotations();
         render();
         announceSlide();
+        postSync("navigate", { index: state.index, total: state.total });
         notifySubscribers();
       }
     }
@@ -758,6 +825,12 @@
       if (action === "fullscreen") {
         event.preventDefault();
         toggleFullscreen();
+        revealHud();
+        return;
+      }
+      if (action === "presenter_window") {
+        event.preventDefault();
+        openPresenterWindow();
         revealHud();
         return;
       }
@@ -985,6 +1058,7 @@
       state = stateApi.goToSlide(state, deckAdapter.getIndex());
       syncCanvasSizes();
       render();
+      broadcastFullState();
       notifySubscribers();
 
       const onIframeKey = function (ev) {
@@ -1005,6 +1079,7 @@
           renderAnnotations();
           render();
           announceSlide();
+          postSync("navigate", { index: state.index, total: state.total });
           notifySubscribers();
         }
       };
@@ -1027,6 +1102,7 @@
             renderAnnotations();
             render();
             announceSlide();
+            postSync("navigate", { index: state.index, total: state.total });
             notifySubscribers();
           }
         });
@@ -1178,6 +1254,54 @@
         }
       });
     }
+    if (openWindowLink) {
+      openWindowLink.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        openPresenterWindow();
+        revealHud();
+      });
+    }
+
+    function handleSyncMessage(event) {
+      const msg = stateApi.normalizeSyncMessage(event && event.data);
+      if (!msg || stateApi.shouldIgnoreSyncMessage(msg, senderId)) {
+        return;
+      }
+      if (msg.type === "hello") {
+        broadcastFullState();
+        return;
+      }
+      applyingRemoteSync = true;
+      try {
+        if (msg.type === "navigate") {
+          goTo(msg.payload.index);
+        } else if (msg.type === "curtain") {
+          applyCurtain(msg.payload.curtain);
+        } else if (msg.type === "timer") {
+          state = Object.assign({}, state, {
+            timer: stateApi.createTimerState(msg.payload),
+          });
+          syncTimerInterval();
+          render();
+          notifySubscribers();
+        } else if (msg.type === "state") {
+          goTo(msg.payload.index);
+          applyCurtain(msg.payload.curtain);
+          state = Object.assign({}, state, {
+            timer: stateApi.createTimerState(msg.payload.timer),
+          });
+          syncTimerInterval();
+          render();
+          notifySubscribers();
+        }
+      } finally {
+        applyingRemoteSync = false;
+      }
+    }
+
+    if (syncChannel) {
+      syncChannel.addEventListener("message", handleSyncMessage);
+    }
 
     if (canvasSlot) {
       function getPointerNormalized(ev) {
@@ -1324,15 +1448,25 @@
       }
     });
 
-    window.addEventListener("keydown", handleKeydown);
-    window.addEventListener("resize", syncCanvasSizes, { passive: true });
-    window.addEventListener("beforeunload", function () {
+    function teardownPresenter() {
       stopTimerInterval();
       clearLaser();
       if (stageResizeObserver) {
         stageResizeObserver.disconnect();
       }
-    });
+      if (syncChannel) {
+        try {
+          syncChannel.close();
+        } catch (_err) {
+          // Ignore double-close errors.
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeydown);
+    window.addEventListener("resize", syncCanvasSizes, { passive: true });
+    window.addEventListener("beforeunload", teardownPresenter);
+    window.addEventListener("pagehide", teardownPresenter);
     document.addEventListener("pointermove", revealHud, { passive: true });
     document.addEventListener("mousemove", revealHud, { passive: true });
     document.addEventListener("focusin", revealHud);

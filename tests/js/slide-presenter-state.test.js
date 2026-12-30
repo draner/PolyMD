@@ -404,4 +404,139 @@ describe("PolyMDSlidePresenterState", () => {
     state = stateModule.setStrokeWidth(state, -4);
     assert.equal(state.strokeWidth, 8);
   });
+
+  it("builds deterministic course- and session-scoped BroadcastChannel names", () => {
+    assert.equal(
+      stateModule.buildPresenterChannelName("demo-course", "s1"),
+      "polymd:slides:demo-course:s1"
+    );
+    assert.notEqual(
+      stateModule.buildPresenterChannelName("course-a", "s1"),
+      stateModule.buildPresenterChannelName("course-b", "s1")
+    );
+    assert.notEqual(
+      stateModule.buildPresenterChannelName("demo-course", "s1"),
+      stateModule.buildPresenterChannelName("demo-course", "s2")
+    );
+    assert.equal(
+      stateModule.buildPresenterChannelName("my course/1", "s 2"),
+      "polymd:slides:my%20course%2F1:s%202"
+    );
+    assert.equal(
+      stateModule.buildPresenterChannelName("", "  "),
+      "polymd:slides:default:default"
+    );
+  });
+
+  it("creates, normalizes, and filters BroadcastChannel sync messages safely", () => {
+    assert.deepEqual(
+      stateModule.SYNC_MESSAGE_TYPES,
+      ["hello", "state", "navigate", "curtain", "timer"]
+    );
+
+    const stateMsg = stateModule.createSyncMessage(
+      "state",
+      {
+        index: 9,
+        total: 4,
+        curtain: "black",
+        timer: { running: true, elapsedMs: 5000, startedAtMs: 123456 },
+      },
+      "win-stage"
+    );
+    assert.equal(stateMsg.version, stateModule.SYNC_PROTOCOL_VERSION);
+    assert.equal(stateMsg.type, "state");
+    assert.equal(stateMsg.senderId, "win-stage");
+    assert.equal(stateMsg.payload.index, 3);
+    assert.equal(stateMsg.payload.total, 4);
+    assert.equal(stateMsg.payload.curtain, "black");
+    assert.deepEqual(stateMsg.payload.timer, {
+      running: true,
+      elapsedMs: 5000,
+      startedAtMs: 123456,
+    });
+
+    // Self-echo filtering
+    assert.equal(stateModule.shouldIgnoreSyncMessage(stateMsg, "win-stage"), true);
+    assert.equal(stateModule.shouldIgnoreSyncMessage(stateMsg, "win-presenter"), false);
+    assert.equal(stateModule.shouldIgnoreSyncMessage(null, "win-presenter"), true);
+
+    // Navigate clamping & normalization
+    const nav = stateModule.normalizeSyncMessage({
+      version: stateModule.SYNC_PROTOCOL_VERSION,
+      type: "navigate",
+      senderId: "win-presenter",
+      payload: { index: -2, total: 5 },
+    });
+    assert.deepEqual(nav.payload, { index: 0, total: 5 });
+
+    const navNoTotal = stateModule.normalizeSyncMessage({
+      version: stateModule.SYNC_PROTOCOL_VERSION,
+      type: "navigate",
+      senderId: "win-presenter",
+      payload: { index: 2.9 },
+    });
+    assert.deepEqual(navNoTotal.payload, { index: 2 });
+
+    // Curtain sanitization
+    const curtainBad = stateModule.normalizeSyncMessage({
+      version: stateModule.SYNC_PROTOCOL_VERSION,
+      type: "curtain",
+      senderId: "win-presenter",
+      payload: { curtain: "purple" },
+    });
+    assert.deepEqual(curtainBad.payload, { curtain: "none" });
+
+    // Timer sanitization (running without startedAtMs becomes paused)
+    const timerMsg = stateModule.normalizeSyncMessage({
+      version: stateModule.SYNC_PROTOCOL_VERSION,
+      type: "timer",
+      senderId: "win-presenter",
+      payload: { running: true, elapsedMs: -100, startedAtMs: null },
+    });
+    assert.deepEqual(timerMsg.payload, {
+      running: false,
+      elapsedMs: 0,
+      startedAtMs: null,
+    });
+
+    // Hello message carries empty payload
+    const hello = stateModule.createSyncMessage("hello", {}, "win-presenter");
+    assert.deepEqual(hello.payload, {});
+
+    // Malformed messages rejected safely
+    assert.equal(stateModule.normalizeSyncMessage(null), null);
+    assert.equal(stateModule.normalizeSyncMessage("state"), null);
+    assert.equal(stateModule.normalizeSyncMessage({ version: 99, type: "hello", senderId: "a" }), null);
+    assert.equal(stateModule.normalizeSyncMessage({ version: stateModule.SYNC_PROTOCOL_VERSION, type: "unknown", senderId: "a" }), null);
+    assert.equal(stateModule.normalizeSyncMessage({ version: stateModule.SYNC_PROTOCOL_VERSION, type: "hello", senderId: "" }), null);
+    assert.equal(stateModule.createSyncMessage("unknown", {}, "a"), null);
+    assert.equal(stateModule.createSyncMessage("hello", {}, "  "), null);
+  });
+
+  it("clamps speaker notes font-size scale steps, formats wall clock, and maps P shortcut", () => {
+    assert.equal(stateModule.DEFAULT_NOTES_SCALE, 100);
+    assert.equal(stateModule.MIN_NOTES_SCALE, 75);
+    assert.equal(stateModule.MAX_NOTES_SCALE, 200);
+    assert.equal(stateModule.NOTES_SCALE_STEP, 25);
+
+    assert.equal(stateModule.clampNotesFontScale(50), 75);
+    assert.equal(stateModule.clampNotesFontScale(240), 200);
+    assert.equal(stateModule.clampNotesFontScale(118), 125);
+    assert.equal(stateModule.clampNotesFontScale(Number.NaN), 100);
+
+    assert.equal(stateModule.stepNotesFontScale(100, 1), 125);
+    assert.equal(stateModule.stepNotesFontScale(100, -1), 75);
+    assert.equal(stateModule.stepNotesFontScale(75, -1), 75);
+    assert.equal(stateModule.stepNotesFontScale(200, 1), 200);
+
+    assert.equal(stateModule.formatWallClock(new Date(2026, 0, 1, 9, 5, 7)), "09:05:07");
+    assert.equal(stateModule.formatWallClock(new Date(2026, 0, 1, 23, 59, 0)), "23:59:00");
+    assert.equal(stateModule.formatWallClock(null), "--:--:--");
+
+    assert.equal(stateModule.parseSlideKeyAction({ key: "p" }), "presenter_window");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "P" }), "presenter_window");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "p", targetTagName: "INPUT" }), null);
+    assert.equal(stateModule.parseSlideKeyAction({ key: "p", ctrlKey: true }), null);
+  });
 });

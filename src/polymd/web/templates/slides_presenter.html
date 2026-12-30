@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t(lang, "slides.presenter_window_title", session_title=session.title) }} — {{ manifest.title }}</title>
+  <link rel="stylesheet" href="/static/css/slide-presenter.css">
+  <script src="/static/vendor/lucide/lucide.min.js" defer></script>
+  <script src="/static/js/slide-presenter-state.js" defer></script>
+  <script src="/static/js/slide-presenter-window.js" defer></script>
+</head>
+<body class="sp-pw-body">
+  <div
+    class="sp-pw-root"
+    data-presenter-window
+    data-course-slug="{{ course_slug }}"
+    data-session-id="{{ session.id }}"
+    data-slide-size="{{ slides_doc.size or '16:9' }}"
+    data-has-html="{{ 'true' if slides_doc.has_html else 'false' }}"
+    data-notes-scale="100"
+    data-curtain="none"
+    data-label-counter="{{ t(lang, 'slides.slide_counter_label', current='{current}', total='{total}') }}"
+    data-label-timer-start="{{ t(lang, 'slides.timer_start') }}"
+    data-label-timer-pause="{{ t(lang, 'slides.timer_pause') }}"
+    data-label-sync-waiting="{{ t(lang, 'slides.pw_sync_waiting') }}"
+    data-label-sync-connected="{{ t(lang, 'slides.pw_sync_connected') }}"
+    data-label-blackout-on="{{ t(lang, 'slides.curtain_blackout_active') }}"
+    data-label-whiteout-on="{{ t(lang, 'slides.curtain_whiteout_active') }}"
+    data-label-curtain-off="{{ t(lang, 'slides.curtain_restored') }}"
+  >
+    <div class="sp-live" role="status" aria-live="polite" aria-atomic="true" data-pw-live></div>
+
+    <header class="sp-pw-header">
+      <div class="sp-pw-header-left">
+        <a
+          href="/c/{{ course_slug }}/slides/{{ session.id }}"
+          class="sp-btn sp-btn-secondary sp-btn-compact"
+        >
+          <i data-lucide="presentation" class="sp-icon-sm" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.presenter_window_stage_link") }}</span>
+        </a>
+        <h1 class="sp-pw-title">{{ session_badge }} — {{ session.title }}</h1>
+        {% if is_drip_locked %}
+        <span class="sp-drip-badge" data-drip-locked-badge title="{{ role_banner }}" role="status">
+          <i data-lucide="eye-off" class="sp-icon-sm" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+        </span>
+        {% endif %}
+      </div>
+      <div class="sp-pw-header-right">
+        <span class="sp-pw-sync-status" data-pw-sync-status data-synced="false">
+          <span class="sp-pw-sync-dot" aria-hidden="true"></span>
+          <span data-pw-sync-text>{{ t(lang, "slides.pw_sync_waiting") }}</span>
+        </span>
+        <span class="sp-pw-counter" data-pw-counter>1 / 1</span>
+      </div>
+    </header>
+
+    <main id="main-content" class="sp-pw-main">
+      {% if slides_doc.has_html %}
+      <div class="sp-pw-grid">
+        <div class="sp-pw-col-primary">
+          <section
+            class="sp-pw-panel sp-pw-panel-current"
+            role="region"
+            aria-label="{{ t(lang, 'slides.pw_current_slide_label') }}"
+          >
+            <div class="sp-pw-panel-header">
+              <span class="sp-pw-panel-title">{{ t(lang, "slides.pw_current_slide_label") }}</span>
+              <span class="sp-pw-curtain-badge" data-pw-curtain-badge hidden>
+                <span data-pw-curtain-badge-black hidden>{{ t(lang, "slides.pw_curtain_black_badge") }}</span>
+                <span data-pw-curtain-badge-white hidden>{{ t(lang, "slides.pw_curtain_white_badge") }}</span>
+              </span>
+            </div>
+            <div class="sp-pw-preview-frame {% if slides_doc.size == '4:3' %}sp-pw-aspect-4x3{% elif slides_doc.size == '16:10' %}sp-pw-aspect-16x10{% else %}sp-pw-aspect-16x9{% endif %}">
+              <iframe
+                src="/c/{{ course_slug }}/slides/{{ session.id }}/raw?embed=presenter"
+                title="{{ t(lang, 'slides.pw_current_slide_label') }}"
+                class="sp-pw-iframe"
+                data-pw-current-iframe
+              ></iframe>
+              <div class="sp-pw-curtain-overlay" data-pw-curtain-overlay data-curtain="none" hidden aria-hidden="true"></div>
+            </div>
+          </section>
+
+          <section
+            class="sp-pw-panel sp-pw-controls"
+            role="region"
+            aria-label="{{ t(lang, 'slides.pw_controls_label') }}"
+          >
+            <div class="sp-pw-controls-group" role="group" aria-label="{{ t(lang, 'slides.shortcuts_group_nav') }}">
+              <button
+                type="button"
+                class="sp-btn sp-btn-secondary"
+                data-pw-prev
+                aria-label="{{ t(lang, 'slides.prev_slide') }}"
+                title="{{ t(lang, 'slides.prev_slide') }}"
+              >
+                <i data-lucide="chevron-left" class="sp-icon" aria-hidden="true"></i>
+                <span>{{ t(lang, "slides.prev_slide") }}</span>
+              </button>
+              <button
+                type="button"
+                class="sp-btn sp-btn-primary"
+                data-pw-next
+                aria-label="{{ t(lang, 'slides.next_slide') }}"
+                title="{{ t(lang, 'slides.next_slide') }}"
+              >
+                <span>{{ t(lang, "slides.next_slide") }}</span>
+                <i data-lucide="chevron-right" class="sp-icon" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="sp-pw-controls-group" role="group" aria-label="{{ t(lang, 'slides.shortcuts_group_tools') }}">
+              <button
+                type="button"
+                class="sp-icon-btn sp-pw-btn-bordered"
+                data-pw-blackout
+                aria-pressed="false"
+                aria-label="{{ t(lang, 'slides.curtain_blackout') }}"
+                title="{{ t(lang, 'slides.curtain_blackout') }} (B)"
+              >
+                <i data-lucide="moon" class="sp-icon" aria-hidden="true"></i>
+              </button>
+              <button
+                type="button"
+                class="sp-icon-btn sp-pw-btn-bordered"
+                data-pw-whiteout
+                aria-pressed="false"
+                aria-label="{{ t(lang, 'slides.curtain_whiteout') }}"
+                title="{{ t(lang, 'slides.curtain_whiteout') }} (W)"
+              >
+                <i data-lucide="sun" class="sp-icon" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="sp-pw-time-group">
+              <div class="sp-pw-timer-card" role="group" aria-label="{{ t(lang, 'slides.timer_label') }}">
+                <span class="sp-pw-time-label">{{ t(lang, "slides.timer_label") }}</span>
+                <div class="sp-pw-timer-row">
+                  <span class="sp-pw-timer-display" data-pw-timer-display>00:00</span>
+                  <button
+                    type="button"
+                    class="sp-icon-btn sp-icon-btn-sm"
+                    data-pw-timer-toggle
+                    aria-pressed="false"
+                    aria-label="{{ t(lang, 'slides.timer_start') }}"
+                    title="{{ t(lang, 'slides.timer_start') }}"
+                  >
+                    <i data-lucide="play" class="sp-icon-sm" data-pw-timer-icon-play aria-hidden="true"></i>
+                    <i data-lucide="pause" class="sp-icon-sm" data-pw-timer-icon-pause hidden aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="sp-icon-btn sp-icon-btn-sm"
+                    data-pw-timer-reset
+                    aria-label="{{ t(lang, 'slides.timer_reset') }}"
+                    title="{{ t(lang, 'slides.timer_reset') }}"
+                  >
+                    <i data-lucide="rotate-ccw" class="sp-icon-sm" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="sp-pw-clock-card" role="group" aria-label="{{ t(lang, 'slides.pw_clock_label') }}">
+                <span class="sp-pw-time-label">{{ t(lang, "slides.pw_clock_label") }}</span>
+                <span class="sp-pw-clock-display" data-pw-clock>--:--:--</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="sp-pw-col-secondary">
+          <section
+            class="sp-pw-panel sp-pw-panel-next"
+            role="region"
+            aria-label="{{ t(lang, 'slides.pw_next_slide_label') }}"
+          >
+            <div class="sp-pw-panel-header">
+              <span class="sp-pw-panel-title">{{ t(lang, "slides.pw_next_slide_label") }}</span>
+              <span class="sp-pw-next-counter" data-pw-next-counter></span>
+            </div>
+            <div class="sp-pw-preview-frame sp-pw-preview-frame-next {% if slides_doc.size == '4:3' %}sp-pw-aspect-4x3{% elif slides_doc.size == '16:10' %}sp-pw-aspect-16x10{% else %}sp-pw-aspect-16x9{% endif %}">
+              <iframe
+                src="/c/{{ course_slug }}/slides/{{ session.id }}/raw?embed=presenter"
+                title="{{ t(lang, 'slides.pw_next_slide_label') }}"
+                class="sp-pw-iframe"
+                data-pw-next-iframe
+                tabindex="-1"
+              ></iframe>
+              <div class="sp-pw-end-overlay" data-pw-end-overlay hidden>
+                <i data-lucide="check-circle-2" class="sp-pw-end-icon" aria-hidden="true"></i>
+                <span>{{ t(lang, "slides.pw_end_of_deck") }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section
+            class="sp-pw-panel sp-pw-panel-notes"
+            role="region"
+            aria-label="{{ t(lang, 'slides.pw_notes_label') }}"
+          >
+            <div class="sp-pw-panel-header">
+              <span class="sp-pw-panel-title">{{ t(lang, "slides.pw_notes_label") }}</span>
+              <div class="sp-pw-notes-controls">
+                <button
+                  type="button"
+                  class="sp-btn sp-btn-secondary sp-btn-compact"
+                  data-pw-notes-dec
+                  aria-label="{{ t(lang, 'slides.pw_notes_decrease') }}"
+                  title="{{ t(lang, 'slides.pw_notes_decrease') }}"
+                >A-</button>
+                <span class="sp-pw-notes-scale" data-pw-notes-scale-label>100%</span>
+                <button
+                  type="button"
+                  class="sp-btn sp-btn-secondary sp-btn-compact"
+                  data-pw-notes-inc
+                  aria-label="{{ t(lang, 'slides.pw_notes_increase') }}"
+                  title="{{ t(lang, 'slides.pw_notes_increase') }}"
+                >A+</button>
+              </div>
+            </div>
+            <div class="sp-pw-notes-body" data-pw-notes>
+              <div class="sp-pw-notes-content" data-pw-notes-content hidden></div>
+              <p class="sp-pw-notes-empty" data-pw-notes-empty>{{ t(lang, "slides.pw_notes_empty") }}</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      {% elif slides_doc.has_source %}
+      <div class="sp-pw-fallback-wrap">
+        <section class="sp-fallback-card" role="status" aria-labelledby="sp-pw-fallback-title">
+          {% if is_drip_locked %}
+          <span class="sp-drip-badge" data-drip-locked-badge>
+            <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+          </span>
+          {% endif %}
+          <h2 id="sp-pw-fallback-title" class="sp-fallback-title">{{ t(lang, "slides.uncompiled_title") }}</h2>
+          <p class="sp-fallback-text">{{ t(lang, "slides.uncompiled_body") }}</p>
+          {% if is_drip_locked %}
+          <p class="sp-fallback-note">{{ role_banner }}</p>
+          {% endif %}
+          <div class="sp-fallback-actions">
+            <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="sp-btn sp-btn-secondary">
+              <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+              <span>{{ t(lang, "slides.exit_fullscreen") }}</span>
+            </a>
+            {% if slides_doc.has_pdf %}
+            <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="sp-btn sp-btn-primary">
+              <i data-lucide="download" class="sp-icon" aria-hidden="true"></i>
+              <span>{{ t(lang, "slides.download_pdf") }}</span>
+            </a>
+            {% endif %}
+          </div>
+        </section>
+      </div>
+      {% elif slides_doc.has_pdf %}
+      <div class="sp-pw-fallback-wrap">
+        <section class="sp-fallback-card" role="status" aria-labelledby="sp-pw-fallback-title">
+          {% if is_drip_locked %}
+          <span class="sp-drip-badge" data-drip-locked-badge>
+            <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+          </span>
+          {% endif %}
+          <h2 id="sp-pw-fallback-title" class="sp-fallback-title">{{ t(lang, "session.tab_slides") }}</h2>
+          <p class="sp-fallback-text">{{ t(lang, "slides.missing_artifact") }}</p>
+          <div class="sp-fallback-actions">
+            <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="sp-btn sp-btn-secondary">
+              <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+              <span>{{ t(lang, "slides.exit_fullscreen") }}</span>
+            </a>
+            <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="sp-btn sp-btn-primary">
+              <i data-lucide="download" class="sp-icon" aria-hidden="true"></i>
+              <span>{{ t(lang, "slides.download_pdf") }}</span>
+            </a>
+          </div>
+        </section>
+      </div>
+      {% else %}
+      <div class="sp-pw-fallback-wrap">
+        <section class="sp-fallback-card" role="status" aria-labelledby="sp-pw-fallback-title">
+          {% if is_drip_locked %}
+          <span class="sp-drip-badge" data-drip-locked-badge>
+            <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+          </span>
+          {% endif %}
+          <h2 id="sp-pw-fallback-title" class="sp-fallback-title">{{ t(lang, "slides.missing_artifact") }}</h2>
+          <div class="sp-fallback-actions">
+            <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="sp-btn sp-btn-secondary">
+              <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+              <span>{{ t(lang, "slides.exit_fullscreen") }}</span>
+            </a>
+          </div>
+        </section>
+      </div>
+      {% endif %}
+    </main>
+  </div>
+</body>
+</html>

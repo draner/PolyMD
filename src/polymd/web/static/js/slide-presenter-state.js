@@ -15,6 +15,13 @@
   const DEFAULT_COLORS = Object.freeze(["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#ffffff", "#18181b"]);
   const DEFAULT_STROKE_WIDTHS = Object.freeze([2, 4, 8]);
   const CURTAIN_MODES = Object.freeze(["none", "black", "white"]);
+  const SYNC_PROTOCOL_VERSION = 1;
+  const SYNC_MESSAGE_TYPES = Object.freeze(["hello", "state", "navigate", "curtain", "timer"]);
+  const SYNC_MESSAGE_TYPE_SET = new Set(SYNC_MESSAGE_TYPES);
+  const DEFAULT_NOTES_SCALE = 100;
+  const MIN_NOTES_SCALE = 75;
+  const MAX_NOTES_SCALE = 200;
+  const NOTES_SCALE_STEP = 25;
 
   function toggleCurtain(current, target) {
     if (target !== "black" && target !== "white") {
@@ -394,6 +401,9 @@
       case "f":
       case "F":
         return "fullscreen";
+      case "p":
+      case "P":
+        return "presenter_window";
       case "l":
       case "L":
         return "laser";
@@ -590,6 +600,115 @@
     return setCurtain(state, "none");
   }
 
+  function buildPresenterChannelName(courseSlug, sessionId) {
+    const slug = typeof courseSlug === "string" && courseSlug.trim() ? courseSlug.trim() : "default";
+    const session = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim() : "default";
+    return `polymd:slides:${encodeURIComponent(slug)}:${encodeURIComponent(session)}`;
+  }
+
+  function sanitizeCurtainMode(mode) {
+    return mode === "black" || mode === "white" ? mode : "none";
+  }
+
+  function normalizeSyncPayload(type, rawPayload) {
+    const p = rawPayload && typeof rawPayload === "object" ? rawPayload : {};
+    if (type === "hello") {
+      return {};
+    }
+    if (type === "curtain") {
+      return { curtain: sanitizeCurtainMode(p.curtain) };
+    }
+    if (type === "timer") {
+      return createTimerState(p);
+    }
+    if (type === "navigate") {
+      const hasTotal = Number.isFinite(p.total) && p.total >= 0;
+      if (hasTotal) {
+        const total = Math.floor(p.total);
+        return {
+          index: clampSlideIndex(p.index, total),
+          total: total,
+        };
+      }
+      const rawIndex = Number.isFinite(p.index) && p.index > 0 ? Math.floor(p.index) : 0;
+      return { index: rawIndex };
+    }
+    if (type === "state") {
+      const total = Number.isFinite(p.total) && p.total > 0 ? Math.floor(p.total) : 0;
+      return {
+        index: clampSlideIndex(p.index, total),
+        total: total,
+        curtain: sanitizeCurtainMode(p.curtain),
+        timer: createTimerState(p.timer),
+      };
+    }
+    return null;
+  }
+
+  function createSyncMessage(type, payload, senderId) {
+    if (typeof type !== "string" || !SYNC_MESSAGE_TYPE_SET.has(type)) {
+      return null;
+    }
+    const cleanSender = typeof senderId === "string" ? senderId.trim() : "";
+    if (!cleanSender) {
+      return null;
+    }
+    const normalizedPayload = normalizeSyncPayload(type, payload);
+    if (normalizedPayload === null) {
+      return null;
+    }
+    return {
+      version: SYNC_PROTOCOL_VERSION,
+      type: type,
+      senderId: cleanSender,
+      payload: normalizedPayload,
+    };
+  }
+
+  function normalizeSyncMessage(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    if (raw.version !== SYNC_PROTOCOL_VERSION) {
+      return null;
+    }
+    return createSyncMessage(raw.type, raw.payload, raw.senderId);
+  }
+
+  function shouldIgnoreSyncMessage(message, localSenderId) {
+    if (!message || typeof message !== "object" || !message.senderId) {
+      return true;
+    }
+    return message.senderId === localSenderId;
+  }
+
+  function clampNotesFontScale(scale) {
+    if (!Number.isFinite(scale)) {
+      return DEFAULT_NOTES_SCALE;
+    }
+    const snapped = Math.round(scale / NOTES_SCALE_STEP) * NOTES_SCALE_STEP;
+    if (snapped < MIN_NOTES_SCALE) {
+      return MIN_NOTES_SCALE;
+    }
+    if (snapped > MAX_NOTES_SCALE) {
+      return MAX_NOTES_SCALE;
+    }
+    return snapped;
+  }
+
+  function stepNotesFontScale(scale, delta) {
+    const base = clampNotesFontScale(scale);
+    const steps = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+    return clampNotesFontScale(base + steps * NOTES_SCALE_STEP);
+  }
+
+  function formatWallClock(date) {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+      return "--:--:--";
+    }
+    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+  }
+
   return {
     clampSlideIndex: clampSlideIndex,
     nextSlideIndex: nextSlideIndex,
@@ -636,5 +755,18 @@
     toggleTimer: toggleTimer,
     resetTimer: resetTimer,
     formatElapsed: formatElapsed,
+    buildPresenterChannelName: buildPresenterChannelName,
+    SYNC_PROTOCOL_VERSION: SYNC_PROTOCOL_VERSION,
+    SYNC_MESSAGE_TYPES: SYNC_MESSAGE_TYPES,
+    createSyncMessage: createSyncMessage,
+    normalizeSyncMessage: normalizeSyncMessage,
+    shouldIgnoreSyncMessage: shouldIgnoreSyncMessage,
+    DEFAULT_NOTES_SCALE: DEFAULT_NOTES_SCALE,
+    MIN_NOTES_SCALE: MIN_NOTES_SCALE,
+    MAX_NOTES_SCALE: MAX_NOTES_SCALE,
+    NOTES_SCALE_STEP: NOTES_SCALE_STEP,
+    clampNotesFontScale: clampNotesFontScale,
+    stepNotesFontScale: stepNotesFontScale,
+    formatWallClock: formatWallClock,
   };
 });
