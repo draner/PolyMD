@@ -38,14 +38,26 @@ FORBIDDEN_CDNS = (
 )
 
 
+_LICENSE_COMMENT_RE = re.compile(
+    r"/\*!!\s*License:\s*https://unpkg\.com/@marp-team/marp-cli@[^*\s]+/lib/bespoke\.js\.LICENSE\.txt\s*\*/"
+)
+
+
 def _assert_no_external_cdns(html: str, *, route: str) -> None:
+    sanitized = _LICENSE_COMMENT_RE.sub("", html)
     for cdn in FORBIDDEN_CDNS:
-        assert cdn not in html, f"Forbidden CDN '{cdn}' found on {route}"
-    assert not re.search(r'<script[^>]+src=["\']https?://', html, re.IGNORECASE), (
+        assert cdn not in sanitized, f"Forbidden CDN '{cdn}' found on {route}"
+    assert not re.search(r'<script[^>]+src=["\']https?://', sanitized, re.IGNORECASE), (
         f"External script URL found on {route}"
     )
-    assert not re.search(r'<link[^>]+href=["\']https?://', html, re.IGNORECASE), (
+    assert not re.search(r'<link[^>]+href=["\']https?://', sanitized, re.IGNORECASE), (
         f"External stylesheet/link URL found on {route}"
+    )
+    assert not re.search(r'<img[^>]+src=["\']https?://', sanitized, re.IGNORECASE), (
+        f"External image URL found on {route}"
+    )
+    assert not re.search(r'url\(["\']?https?://', sanitized, re.IGNORECASE), (
+        f"External CSS url() found on {route}"
     )
 
 
@@ -165,14 +177,20 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         assert asset_resp.status_code == 200
         assert "POLY-101" in asset_resp.text
 
-        # Raw slide HTML injects <base> so relative slide assets resolve inside the iframe.
-        raw_s1 = client.get("/c/demo-course/slides/s1/raw")
-        assert raw_s1.status_code == 200
-        base_href = "/c/demo-course/slides/s1/assets/"
-        assert f'<base href="{base_href}">' in raw_s1.text
+        # Raw slide HTML injects <base> so relative slide assets resolve inside the iframe,
+        # and contains real precompiled Marp Bespoke slides with speaker notes.
+        for sid in ("s1", "s2"):
+            raw_resp = client.get(f"/c/demo-course/slides/{sid}/raw")
+            assert raw_resp.status_code == 200
+            _assert_no_external_cdns(raw_resp.text, route=f"/c/demo-course/slides/{sid}/raw")
+            assert "bespoke-marp-note" in raw_resp.text
+            assert len(re.findall(r"<section\b", raw_resp.text)) >= 5
+            base_href = f"/c/demo-course/slides/{sid}/assets/"
+            assert f'<base href="{base_href}">' in raw_resp.text
+
         from urllib.parse import urljoin
 
-        resolved_badge = urljoin(base_href, "images/badge.svg")
+        resolved_badge = urljoin("/c/demo-course/slides/s1/assets/", "images/badge.svg")
         assert client.get(resolved_badge).status_code == 200
 
         # Rendered Markdown HTML views rewrite local relative images to /c/{slug}/assets/...
@@ -229,7 +247,9 @@ def test_demo_course_downloads_collection_search_and_quiz_grading(tmp_path: Path
             pdf_resp = client.get(f"/c/demo-course/download/session/{sid}/slides.pdf")
             assert pdf_resp.status_code == 200
             assert pdf_resp.headers["content-type"].startswith("application/pdf")
-            assert pdf_resp.content.startswith(b"%PDF-1.4")
+            assert pdf_resp.content.startswith(b"%PDF-")
+            assert b"%%EOF" in pdf_resp.content
+            assert len(pdf_resp.content) > 5000
 
         # Lab direct file and ZIP archive downloads.
         json_resp = client.get(
