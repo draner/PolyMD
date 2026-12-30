@@ -23,9 +23,13 @@
   const MAX_NOTES_SCALE = 200;
   const NOTES_SCALE_STEP = 25;
 
+  function sanitizeCurtainMode(mode) {
+    return mode === "black" || mode === "white" ? mode : "none";
+  }
+
   function toggleCurtain(current, target) {
     if (target !== "black" && target !== "white") {
-      return current === "black" || current === "white" ? current : "none";
+      return sanitizeCurtainMode(current);
     }
     return current === target ? "none" : target;
   }
@@ -139,6 +143,7 @@
     return {
       nextId: 1,
       strokesBySlide: {},
+      undoBySlide: {},
       redoBySlide: {},
     };
   }
@@ -150,6 +155,26 @@
     const key = normalizeSlideKey(slideIndex);
     const list = annotations.strokesBySlide[key];
     return Array.isArray(list) ? list.slice() : [];
+  }
+
+  function pushSlideSnapshot(store, key, previousStrokes, nextStrokes) {
+    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
+    if (nextStrokes.length > 0) {
+      nextStrokesBySlide[key] = nextStrokes;
+    } else {
+      delete nextStrokesBySlide[key];
+    }
+    const nextUndoBySlide = Object.assign({}, store.undoBySlide);
+    const undoStack = Array.isArray(nextUndoBySlide[key]) ? nextUndoBySlide[key].slice() : [];
+    undoStack.push(previousStrokes.slice());
+    nextUndoBySlide[key] = undoStack;
+    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
+    nextRedoBySlide[key] = [];
+    return {
+      strokesBySlide: nextStrokesBySlide,
+      undoBySlide: nextUndoBySlide,
+      redoBySlide: nextRedoBySlide,
+    };
   }
 
   function addStroke(annotations, slideIndex, stroke) {
@@ -178,23 +203,25 @@
       width: width,
       points: normalizedPoints,
     };
-    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
-    const existing = Array.isArray(nextStrokesBySlide[key]) ? nextStrokesBySlide[key].slice() : [];
-    existing.push(entry);
-    nextStrokesBySlide[key] = existing;
-
-    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
-    nextRedoBySlide[key] = [];
-
+    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key] : [];
+    const nextExisting = existing.slice();
+    nextExisting.push(entry);
+    const updated = pushSlideSnapshot(store, key, existing, nextExisting);
     return {
       nextId: currentId + 1,
-      strokesBySlide: nextStrokesBySlide,
-      redoBySlide: nextRedoBySlide,
+      strokesBySlide: updated.strokesBySlide,
+      undoBySlide: updated.undoBySlide,
+      redoBySlide: updated.redoBySlide,
     };
   }
 
   function canUndo(annotations, slideIndex) {
-    return getSlideStrokes(annotations, slideIndex).length > 0;
+    if (!annotations) {
+      return false;
+    }
+    const key = normalizeSlideKey(slideIndex);
+    const undoStack = annotations.undoBySlide && annotations.undoBySlide[key];
+    return Array.isArray(undoStack) && undoStack.length > 0;
   }
 
   function canRedo(annotations, slideIndex) {
@@ -209,21 +236,33 @@
   function undoStroke(annotations, slideIndex) {
     const store = annotations || createAnnotationState();
     const key = normalizeSlideKey(slideIndex);
-    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key] : [];
-    if (existing.length === 0) {
+    const undoStack = store.undoBySlide && Array.isArray(store.undoBySlide[key])
+      ? store.undoBySlide[key]
+      : [];
+    if (undoStack.length === 0) {
       return store;
     }
-    const nextExisting = existing.slice(0, existing.length - 1);
-    const popped = existing[existing.length - 1];
+    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key].slice() : [];
+    const prevSnapshot = undoStack[undoStack.length - 1];
+    const nextUndoBySlide = Object.assign({}, store.undoBySlide);
+    nextUndoBySlide[key] = undoStack.slice(0, undoStack.length - 1);
+
     const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
-    nextStrokesBySlide[key] = nextExisting;
+    if (prevSnapshot.length > 0) {
+      nextStrokesBySlide[key] = prevSnapshot.slice();
+    } else {
+      delete nextStrokesBySlide[key];
+    }
+
     const nextRedoBySlide = Object.assign({}, store.redoBySlide);
     const redo = Array.isArray(nextRedoBySlide[key]) ? nextRedoBySlide[key].slice() : [];
-    redo.push(popped);
+    redo.push(existing);
     nextRedoBySlide[key] = redo;
+
     return {
       nextId: store.nextId,
       strokesBySlide: nextStrokesBySlide,
+      undoBySlide: nextUndoBySlide,
       redoBySlide: nextRedoBySlide,
     };
   }
@@ -235,17 +274,27 @@
     if (redo.length === 0) {
       return store;
     }
-    const nextRedo = redo.slice(0, redo.length - 1);
-    const restored = redo[redo.length - 1];
+    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key].slice() : [];
+    const restoredSnapshot = redo[redo.length - 1];
     const nextRedoBySlide = Object.assign({}, store.redoBySlide);
-    nextRedoBySlide[key] = nextRedo;
+    nextRedoBySlide[key] = redo.slice(0, redo.length - 1);
+
+    const nextUndoBySlide = Object.assign({}, store.undoBySlide);
+    const undoStack = Array.isArray(nextUndoBySlide[key]) ? nextUndoBySlide[key].slice() : [];
+    undoStack.push(existing);
+    nextUndoBySlide[key] = undoStack;
+
     const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
-    const existing = Array.isArray(nextStrokesBySlide[key]) ? nextStrokesBySlide[key].slice() : [];
-    existing.push(restored);
-    nextStrokesBySlide[key] = existing;
+    if (restoredSnapshot.length > 0) {
+      nextStrokesBySlide[key] = restoredSnapshot.slice();
+    } else {
+      delete nextStrokesBySlide[key];
+    }
+
     return {
       nextId: store.nextId,
       strokesBySlide: nextStrokesBySlide,
+      undoBySlide: nextUndoBySlide,
       redoBySlide: nextRedoBySlide,
     };
   }
@@ -253,14 +302,16 @@
   function clearSlide(annotations, slideIndex) {
     const store = annotations || createAnnotationState();
     const key = normalizeSlideKey(slideIndex);
-    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
-    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
-    delete nextStrokesBySlide[key];
-    delete nextRedoBySlide[key];
+    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key] : [];
+    if (existing.length === 0) {
+      return store;
+    }
+    const updated = pushSlideSnapshot(store, key, existing, []);
     return {
       nextId: store.nextId,
-      strokesBySlide: nextStrokesBySlide,
-      redoBySlide: nextRedoBySlide,
+      strokesBySlide: updated.strokesBySlide,
+      undoBySlide: updated.undoBySlide,
+      redoBySlide: updated.redoBySlide,
     };
   }
 
@@ -269,6 +320,7 @@
     return {
       nextId: store.nextId,
       strokesBySlide: {},
+      undoBySlide: {},
       redoBySlide: {},
     };
   }
@@ -320,13 +372,13 @@
     if (removedCount === 0) {
       return { annotations: store, removedCount: 0 };
     }
-    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
-    nextStrokesBySlide[key] = remaining;
+    const updated = pushSlideSnapshot(store, key, existing, remaining);
     return {
       annotations: {
         nextId: store.nextId,
-        strokesBySlide: nextStrokesBySlide,
-        redoBySlide: Object.assign({}, store.redoBySlide),
+        strokesBySlide: updated.strokesBySlide,
+        undoBySlide: updated.undoBySlide,
+        redoBySlide: updated.redoBySlide,
       },
       removedCount: removedCount,
     };
@@ -389,7 +441,7 @@
       case "PageDown":
       case " ":
       case "Spacebar":
-        return "next";
+        return eventLike.shiftKey ? "prev" : "next";
       case "ArrowLeft":
       case "ArrowUp":
       case "PageUp":
@@ -494,7 +546,7 @@
       strokeColor: strokeColor,
       strokeWidth: strokeWidth,
       isFullscreen: Boolean(opts.isFullscreen),
-      curtain: opts.curtain === "black" || opts.curtain === "white" ? opts.curtain : "none",
+      curtain: sanitizeCurtainMode(opts.curtain),
       timer: createTimerState(opts.timer),
     };
   }
@@ -584,9 +636,8 @@
   }
 
   function setCurtain(state, mode) {
-    const next = mode === "black" || mode === "white" ? mode : "none";
     return Object.assign({}, state, {
-      curtain: next,
+      curtain: sanitizeCurtainMode(mode),
     });
   }
 
@@ -604,10 +655,6 @@
     const slug = typeof courseSlug === "string" && courseSlug.trim() ? courseSlug.trim() : "default";
     const session = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim() : "default";
     return `polymd:slides:${encodeURIComponent(slug)}:${encodeURIComponent(session)}`;
-  }
-
-  function sanitizeCurtainMode(mode) {
-    return mode === "black" || mode === "white" ? mode : "none";
   }
 
   function normalizeSyncPayload(type, rawPayload) {
@@ -746,6 +793,7 @@
     hitTestStroke: hitTestStroke,
     eraseStrokesAt: eraseStrokesAt,
     CURTAIN_MODES: CURTAIN_MODES,
+    sanitizeCurtainMode: sanitizeCurtainMode,
     toggleCurtain: toggleCurtain,
     setCurtain: setCurtain,
     toggleStateCurtain: toggleStateCurtain,

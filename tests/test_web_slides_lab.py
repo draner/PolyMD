@@ -214,7 +214,9 @@ def test_slides_viewer_serves_precompiled_html_and_pdf_link(
         assert "cdn.tailwindcss.com" not in viewer.text
         assert "cdn.jsdelivr.net" not in viewer.text
         assert "/static/js/slide-presenter-state.js" in viewer.text
+        assert "/static/js/slide-presenter-bridge.js" in viewer.text
         assert "/static/js/slide-presenter.js" in viewer.text
+        assert "<h1" in viewer.text
 
 
 def test_slide_presenter_mounts_classroom_tools_localized_offline(
@@ -291,6 +293,13 @@ def test_slide_presenter_mounts_classroom_tools_localized_offline(
         assert "Écran blanc" in fr_html
         assert "Chronomètre de cours" in fr_html
         assert "Raccourcis clavier du présentateur" in fr_html
+        assert "<kbd>Espace</kbd>" in fr_html
+        assert "<kbd>Début</kbd>" in fr_html
+        assert "<kbd>Fin</kbd>" in fr_html
+        assert "<kbd>Échap</kbd>" in fr_html
+        assert "<kbd>Page suiv.</kbd>" in fr_html
+        assert "<kbd>Page préc.</kbd>" in fr_html
+        assert "<kbd>Ctrl+Y</kbd>" in fr_html
 
 
 def test_dual_screen_presenter_window_contract_localization_and_launch_button(
@@ -342,6 +351,7 @@ def test_dual_screen_presenter_window_contract_localization_and_launch_button(
             "data-pw-whiteout",
             'src="/c/pw-en/slides/s1/raw?embed=presenter"',
             "/static/js/slide-presenter-state.js",
+            "/static/js/slide-presenter-bridge.js",
             "/static/js/slide-presenter-window.js",
             "/static/css/slide-presenter.css",
             'role="region"',
@@ -920,5 +930,86 @@ def test_lab_downloads_enforce_access_mode_and_drip_locks(
             follow_redirects=False,
         )
         assert client.get("/c/locked-lab/download/session/s2/lab/0").status_code == 200
+
+
+def test_slides_raw_protects_speaker_notes_and_blocks_native_presenter_for_students(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    monkeypatch.setenv("TEST_SLIDES_STUDENT_PW", "student-pw")
+    monkeypatch.setenv("TEST_SLIDES_DEMO_PW", "demo-pw")
+    monkeypatch.setenv("TEST_SLIDES_TEACHER_PW", "teacher-pw")
+    course_dir, entry = _create_slides_course(tmp_path, slug="notes-sec", mode="password")
+    deck_html = course_dir / "sessions" / "s1" / "slides" / "deck.html"
+    deck_html.write_text(
+        "<!DOCTYPE html><html><head><title>Deck</title></head><body>"
+        "<section><h1>Slide 1</h1></section>"
+        '<div class="bespoke-marp-note" data-index="0">'
+        "<p>PRIVATE EXAM HINT</p>"
+        '<div class="nested-note">NESTED SECRET</div>'
+        "</div>"
+        '<div class="extra bespoke-marp-note other" data-index="1">SECOND SECRET</div>'
+        '<div class="bespoke-marp-note-keep">PUBLIC SIBLING</div>'
+        '<div class="bespoke-marp-osc"><button data-bespoke-marp-osc="presenter">P</button></div>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        # Student: ?view=presenter -> 403, /raw strips notes, ?embed=preview injects guard script.
+        assert (
+            client.post("/c/notes-sec/login", data={"password": "student-pw"}, follow_redirects=False).status_code
+            == 303
+        )
+        assert client.get("/c/notes-sec/slides/s1/raw?view=presenter").status_code == 403
+        assert client.get("/c/notes-sec/slides/s1/raw?embed=preview&view=PRESENTER&sync=1").status_code == 403
+
+        raw_student = client.get("/c/notes-sec/slides/s1/raw")
+        assert raw_student.status_code == 200
+        assert "PRIVATE EXAM HINT" not in raw_student.text
+        assert "NESTED SECRET" not in raw_student.text
+        assert "SECOND SECRET" not in raw_student.text
+        assert "PUBLIC SIBLING" in raw_student.text
+        assert "bespoke-marp-osc" in raw_student.text
+        assert '<base href="/c/notes-sec/slides/s1/assets/">' in raw_student.text
+        assert "slide-embed-guard.js" not in raw_student.text
+
+        preview_student = client.get("/c/notes-sec/slides/s1/raw?embed=preview")
+        assert preview_student.status_code == 200
+        assert "PRIVATE EXAM HINT" not in preview_student.text
+        assert "NESTED SECRET" not in preview_student.text
+        assert "SECOND SECRET" not in preview_student.text
+        assert "PUBLIC SIBLING" in preview_student.text
+        assert '<script src="/static/js/slide-embed-guard.js"></script>' in preview_student.text
+        for match in re.finditer(r"<script\b([^>]*)>(.*?)</script>", preview_student.text, re.IGNORECASE | re.DOTALL):
+            assert "src=" in match.group(1).lower()
+
+        # Demo role is also non-manager: blocked from ?view=presenter and notes stripped.
+        assert (
+            client.post("/c/notes-sec/login", data={"password": "demo-pw"}, follow_redirects=False).status_code
+            == 303
+        )
+        assert client.get("/c/notes-sec/slides/s1/raw?view=presenter").status_code == 403
+        assert "PRIVATE EXAM HINT" not in client.get("/c/notes-sec/slides/s1/raw?embed=preview").text
+
+        # Teacher keeps speaker notes and can access ?view=presenter.
+        assert (
+            client.post("/c/notes-sec/login", data={"password": "teacher-pw"}, follow_redirects=False).status_code
+            == 303
+        )
+        raw_teacher = client.get("/c/notes-sec/slides/s1/raw")
+        assert raw_teacher.status_code == 200
+        assert "PRIVATE EXAM HINT" in raw_teacher.text
+        assert "NESTED SECRET" in raw_teacher.text
+        assert "SECOND SECRET" in raw_teacher.text
+        assert client.get("/c/notes-sec/slides/s1/raw?view=presenter").status_code == 200
+        presenter_teacher = client.get("/c/notes-sec/slides/s1/raw?embed=presenter")
+        assert presenter_teacher.status_code == 200
+        assert "PRIVATE EXAM HINT" in presenter_teacher.text
+        assert "slide-embed-guard.js" not in presenter_teacher.text
 
 

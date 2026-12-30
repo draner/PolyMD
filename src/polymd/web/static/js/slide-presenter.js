@@ -16,7 +16,8 @@
     }
 
     const stateApi = window.PolyMDSlidePresenterState;
-    if (!stateApi) {
+    const bridgeApi = window.PolyMDSlidePresenterBridge;
+    if (!stateApi || !bridgeApi) {
       return;
     }
 
@@ -63,14 +64,21 @@
     const openWindowLink = root.querySelector("[data-presenter-open-window]");
     const courseSlug = root.getAttribute("data-course-slug") || "";
     const sessionId = root.getAttribute("data-session-id") || "";
-    const senderId = (window.crypto && typeof window.crypto.randomUUID === "function")
-      ? `stage-${window.crypto.randomUUID()}`
-      : `stage-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const slideSize = root.getAttribute("data-slide-size") || "16:9";
+    const senderId = bridgeApi.generateSenderId("stage");
     const syncChannel = typeof window.BroadcastChannel === "function"
       ? new window.BroadcastChannel(stateApi.buildPresenterChannelName(courseSlug, sessionId))
       : null;
     let presenterWindowRef = null;
     let applyingRemoteSync = false;
+    let hasSyncedFromRemote = false;
+
+    if (stageEl) {
+      bridgeApi.applyDynamicAspectRatio(stageEl, slideSize, stateApi, {
+        mode: "stage",
+        fallbackClasses: ["sp-aspect-16x9", "sp-aspect-4x3", "sp-aspect-16x10"],
+      });
+    }
 
     function postSync(type, payload) {
       if (!syncChannel || applyingRemoteSync) {
@@ -766,7 +774,40 @@
       }
     }
 
+    function trapShortcutsFocus(event) {
+      if (!shortcutsEl || event.key !== "Tab") {
+        return false;
+      }
+      const focusable = Array.from(
+        shortcutsEl.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(function (el) {
+        return !el.hidden && el.offsetParent !== null;
+      });
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return true;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !shortcutsEl.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !shortcutsEl.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+      return true;
+    }
+
     function handleKeydown(event) {
+      if (state.shortcutsOpen && event.key === "Tab") {
+        return trapShortcutsFocus(event);
+      }
       const target = event.target;
       const action = stateApi.parseSlideKeyAction({
         key: event.key,
@@ -778,85 +819,86 @@
         isContentEditable: Boolean(target && target.isContentEditable),
       });
       if (!action) {
-        return;
+        return false;
       }
       if (action === "escape") {
         if (state.curtain !== "none") {
           event.preventDefault();
           applyCurtain("none");
-          return;
+          return true;
         }
         if (state.shortcutsOpen) {
           event.preventDefault();
           setShortcutsOpen(false);
-          return;
+          return true;
         }
         if (state.overviewOpen) {
           event.preventDefault();
           setOverviewOpen(false);
-          return;
+          return true;
         }
         if (state.activeTool !== "cursor") {
           event.preventDefault();
           setActiveTool("cursor");
+          return true;
         }
-        return;
+        return false;
       }
       if (action === "blackout") {
         event.preventDefault();
         toggleCurtain("black");
-        return;
+        return true;
       }
       if (action === "whiteout") {
         event.preventDefault();
         toggleCurtain("white");
-        return;
+        return true;
       }
       if (action === "shortcuts") {
         event.preventDefault();
         if (state.curtain === "none") {
           setShortcutsOpen(!state.shortcutsOpen, document.activeElement);
         }
-        return;
+        return true;
       }
       if (state.curtain !== "none" || state.shortcutsOpen) {
-        return;
+        return true;
       }
       if (action === "fullscreen") {
         event.preventDefault();
         toggleFullscreen();
         revealHud();
-        return;
+        return true;
       }
       if (action === "presenter_window") {
         event.preventDefault();
         openPresenterWindow();
         revealHud();
-        return;
+        return true;
       }
       if (action === "laser") {
         event.preventDefault();
         setActiveTool(state.activeTool === "laser" ? "cursor" : "laser");
         revealHud();
-        return;
+        return true;
       }
       if (action === "clear_slide") {
         event.preventDefault();
         clearCurrentSlide();
         revealHud();
-        return;
+        return true;
       }
       if (action === "undo") {
         event.preventDefault();
         undoStroke();
         revealHud();
-        return;
+        return true;
       }
       if (action === "redo") {
         event.preventDefault();
         redoStroke();
         revealHud();
-        return;
+        return true;
       }
       event.preventDefault();
       if (action === "next") {
@@ -869,162 +911,7 @@
         goTo(state.total - 1);
       }
       revealHud();
-    }
-
-    function extractTitleFromElement(el) {
-      if (!el) {
-        return "";
-      }
-      const heading = el.querySelector("h1, h2, h3");
-      if (heading && heading.textContent) {
-        return heading.textContent.trim().replace(/\s+/g, " ");
-      }
-      return "";
-    }
-
-    function injectStyleIfMissing(doc, attrName, attrValue, cssText) {
-      if (!doc || !doc.head) {
-        return;
-      }
-      const selector = `style[${attrName}="${attrValue}"]`;
-      if (doc.querySelector(selector)) {
-        return;
-      }
-      const style = doc.createElement("style");
-      style.setAttribute(attrName, attrValue);
-      style.textContent = cssText;
-      doc.head.appendChild(style);
-    }
-
-    function extractMarpNotes(doc, slideCount) {
-      const notes = new Array(slideCount).fill("");
-      const noteNodes = doc.querySelectorAll(".bespoke-marp-note");
-      noteNodes.forEach(function (node, idx) {
-        const rawIndex = node.getAttribute("data-index");
-        const parsedIndex = rawIndex !== null ? Number.parseInt(rawIndex, 10) : idx;
-        if (Number.isFinite(parsedIndex) && parsedIndex >= 0 && parsedIndex < slideCount) {
-          const text = (node.textContent || "").trim();
-          if (text) {
-            notes[parsedIndex] = notes[parsedIndex] ? `${notes[parsedIndex]}\n\n${text}` : text;
-          }
-        }
-      });
-      return notes;
-    }
-
-    function buildMarpAdapter(doc, win) {
-      injectStyleIfMissing(
-        doc,
-        "data-polymd-slide-embed",
-        "presenter",
-        ".bespoke-marp-osc { display: none !important; }"
-      );
-
-      let slideSections = Array.from(doc.querySelectorAll("svg[data-marpit-svg] > foreignObject > section"));
-      let slideContainers = Array.from(doc.querySelectorAll("svg[data-marpit-svg]"));
-
-      if (slideSections.length === 0) {
-        slideSections = Array.from(doc.querySelectorAll(".bespoke-marp-slide > section, section.bespoke-marp-slide"));
-        slideContainers = slideSections;
-      }
-      if (slideSections.length === 0) {
-        slideSections = Array.from(doc.querySelectorAll("section"));
-        slideContainers = slideSections;
-      }
-
-      const notes = extractMarpNotes(doc, slideSections.length);
-      const rawMeta = slideSections.map(function (sec, idx) {
-        return {
-          index: idx,
-          title: extractTitleFromElement(sec),
-          note: notes[idx] || "",
-        };
-      });
-
-      function readCurrentIndex() {
-        for (let i = 0; i < slideContainers.length; i += 1) {
-          const node = slideContainers[i];
-          if (node.classList.contains("bespoke-marp-active") || (node.parentElement && node.parentElement.classList.contains("bespoke-marp-active"))) {
-            return i;
-          }
-        }
-        for (let i = 0; i < slideSections.length; i += 1) {
-          if (slideSections[i].classList.contains("bespoke-marp-active")) {
-            return i;
-          }
-        }
-        if (win && win.location && win.location.hash) {
-          const hashMatch = /^#(\d+)$/.exec(win.location.hash.trim());
-          if (hashMatch) {
-            return stateApi.clampSlideIndex(Number.parseInt(hashMatch[1], 10) - 1, slideSections.length);
-          }
-        }
-        return 0;
-      }
-
-      function goToMarp(targetIdx) {
-        const clamped = stateApi.clampSlideIndex(targetIdx, slideSections.length);
-        if (win && win.location) {
-          win.location.hash = `#${clamped + 1}`;
-        }
-      }
-
-      return {
-        kind: "marp",
-        count: slideSections.length,
-        meta: stateApi.buildSlideOverviewItems(rawMeta, slidePrefix),
-        getIndex: readCurrentIndex,
-        goTo: goToMarp,
-      };
-    }
-
-    function buildStaticAdapter(doc) {
-      let sections = Array.from(doc.querySelectorAll("section.slide"));
-      if (sections.length === 0) {
-        sections = Array.from(doc.querySelectorAll("section"));
-      }
-
-      injectStyleIfMissing(
-        doc,
-        "data-polymd-static-deck",
-        "true",
-        [
-          "html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; background: #000 !important; }",
-          ".deck { display: block !important; max-width: none !important; padding: 0 !important; margin: 0 !important; width: 100% !important; height: 100% !important; position: relative !important; }",
-          "section.slide, section { display: none !important; }",
-          "section.polymd-slide-active { display: flex !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; box-shadow: none !important; margin: 0 !important; aspect-ratio: auto !important; }",
-        ].join("\n")
-      );
-
-      let currentIndex = 0;
-      const rawMeta = sections.map(function (sec, idx) {
-        return {
-          index: idx,
-          title: extractTitleFromElement(sec),
-          note: "",
-        };
-      });
-
-      function showStatic(targetIdx) {
-        currentIndex = stateApi.clampSlideIndex(targetIdx, sections.length);
-        sections.forEach(function (sec, idx) {
-          sec.classList.toggle("polymd-slide-active", idx === currentIndex);
-        });
-      }
-
-      if (sections.length > 0) {
-        showStatic(0);
-      }
-
-      return {
-        kind: "static",
-        count: sections.length,
-        meta: stateApi.buildSlideOverviewItems(rawMeta, slidePrefix),
-        getIndex: function () {
-          return currentIndex;
-        },
-        goTo: showStatic,
-      };
+      return true;
     }
 
     function connectIframe() {
@@ -1037,33 +924,30 @@
         activeObserver = null;
       }
 
-      let doc;
-      let win;
-      try {
-        doc = iframe.contentDocument;
-        win = iframe.contentWindow;
-      } catch (_err) {
-        return;
-      }
-      if (!doc || !win) {
+      const adapter = bridgeApi.createDeckAdapter(iframe, stateApi, {
+        collectNotes: true,
+        slidePrefix: slidePrefix,
+        initStaticSlide: true,
+      });
+      if (!adapter) {
         return;
       }
 
-      const isMarp = Boolean(
-        doc.querySelector(".bespoke-marp-parent, .bespoke-marp-osc, .bespoke-marp-active, svg[data-marpit-svg]")
-      );
-      deckAdapter = isMarp ? buildMarpAdapter(doc, win) : buildStaticAdapter(doc);
+      deckAdapter = adapter;
       slidesMeta = deckAdapter.meta;
       state = stateApi.setTotalSlides(state, deckAdapter.count);
-      state = stateApi.goToSlide(state, deckAdapter.getIndex());
+      if (hasSyncedFromRemote) {
+        deckAdapter.goTo(state.index);
+      } else {
+        state = stateApi.goToSlide(state, deckAdapter.getIndex());
+      }
       syncCanvasSizes();
       render();
-      broadcastFullState();
+      // Request live state instead of broadcasting our initial 00:00 / slide 0 state
+      // so reloading the main stage never clobbers an already-open Presenter Window.
+      postSync("hello", {});
       notifySubscribers();
 
-      const onIframeKey = function (ev) {
-        handleKeydown(ev);
-      };
       const onIframePointer = function () {
         revealHud();
       };
@@ -1084,12 +968,12 @@
         }
       };
 
-      win.addEventListener("keydown", onIframeKey);
-      doc.addEventListener("pointermove", onIframePointer, { passive: true });
-      doc.addEventListener("mousemove", onIframePointer, { passive: true });
-      win.addEventListener("hashchange", onHashChange);
+      const removeKeyListener = bridgeApi.bindCaptureKeydown(adapter.win, handleKeydown);
+      adapter.doc.addEventListener("pointermove", onIframePointer, { passive: true });
+      adapter.doc.addEventListener("mousemove", onIframePointer, { passive: true });
+      adapter.win.addEventListener("hashchange", onHashChange);
 
-      if (isMarp && typeof MutationObserver === "function" && doc.body) {
+      if (adapter.isMarp && typeof MutationObserver === "function" && adapter.doc.body) {
         activeObserver = new MutationObserver(function () {
           if (!deckAdapter) {
             return;
@@ -1106,7 +990,7 @@
             notifySubscribers();
           }
         });
-        activeObserver.observe(doc.body, {
+        activeObserver.observe(adapter.doc.body, {
           attributes: true,
           subtree: true,
           attributeFilter: ["class"],
@@ -1114,11 +998,11 @@
       }
 
       iframeKeyListenerCleanup = function () {
+        removeKeyListener();
         try {
-          win.removeEventListener("keydown", onIframeKey);
-          doc.removeEventListener("pointermove", onIframePointer);
-          doc.removeEventListener("mousemove", onIframePointer);
-          win.removeEventListener("hashchange", onHashChange);
+          adapter.doc.removeEventListener("pointermove", onIframePointer);
+          adapter.doc.removeEventListener("mousemove", onIframePointer);
+          adapter.win.removeEventListener("hashchange", onHashChange);
         } catch (_err) {
           // Frame may already be unloaded.
         }
@@ -1285,6 +1169,7 @@
           render();
           notifySubscribers();
         } else if (msg.type === "state") {
+          hasSyncedFromRemote = true;
           goTo(msg.payload.index);
           applyCurtain(msg.payload.curtain);
           state = Object.assign({}, state, {
@@ -1451,8 +1336,21 @@
     function teardownPresenter() {
       stopTimerInterval();
       clearLaser();
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      if (iframeKeyListenerCleanup) {
+        iframeKeyListenerCleanup();
+        iframeKeyListenerCleanup = null;
+      }
+      if (activeObserver) {
+        activeObserver.disconnect();
+        activeObserver = null;
+      }
       if (stageResizeObserver) {
         stageResizeObserver.disconnect();
+        stageResizeObserver = null;
       }
       if (syncChannel) {
         try {

@@ -45,7 +45,8 @@ body {
   background-color: var(--sp-bg);
 }
 
-.sp-live {
+.sp-live,
+.sp-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;

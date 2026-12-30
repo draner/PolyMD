@@ -29,6 +29,9 @@ describe("PolyMDSlidePresenterState", () => {
     assert.equal(stateModule.parseSlideKeyAction({ key: "ArrowDown" }), "next");
     assert.equal(stateModule.parseSlideKeyAction({ key: "PageDown" }), "next");
     assert.equal(stateModule.parseSlideKeyAction({ key: " " }), "next");
+    assert.equal(stateModule.parseSlideKeyAction({ key: " ", shiftKey: true }), "prev");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "Spacebar" }), "next");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "Spacebar", shiftKey: true }), "prev");
     assert.equal(stateModule.parseSlideKeyAction({ key: "ArrowLeft" }), "prev");
     assert.equal(stateModule.parseSlideKeyAction({ key: "ArrowUp" }), "prev");
     assert.equal(stateModule.parseSlideKeyAction({ key: "PageUp" }), "prev");
@@ -244,16 +247,29 @@ describe("PolyMDSlidePresenterState", () => {
     });
     assert.equal(stateModule.canRedo(store, 0), false);
 
-    // Clear slide removes only target slide strokes and redo stack.
+    // Clear slide removes only target slide strokes, and is undoable / redoable.
     store = stateModule.clearSlide(store, 0);
     assert.equal(stateModule.getSlideStrokes(store, 0).length, 0);
     assert.equal(stateModule.getSlideStrokes(store, 1).length, 1);
+    assert.equal(stateModule.canUndo(store, 0), true);
+
+    store = stateModule.undoStroke(store, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 0).length, 2);
+    assert.equal(stateModule.canRedo(store, 0), true);
+
+    store = stateModule.redoStroke(store, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 0).length, 0);
+
+    // Clearing an already-empty slide is a no-op and does not pollute undo history.
+    const emptyCleared = stateModule.clearSlide(stateModule.createAnnotationState(), 0);
+    assert.equal(stateModule.canUndo(emptyCleared, 0), false);
 
     // Clear all removes strokes across every slide.
     store = stateModule.clearAll(store);
     assert.equal(stateModule.getSlideStrokes(store, 0).length, 0);
     assert.equal(stateModule.getSlideStrokes(store, 1).length, 0);
     assert.equal(stateModule.canUndo(store, 1), false);
+    assert.equal(stateModule.canRedo(store, 0), false);
   });
 
   it("hit-tests and erases only intersected vector strokes on the active slide", () => {
@@ -284,6 +300,23 @@ describe("PolyMDSlidePresenterState", () => {
     const remaining = stateModule.getSlideStrokes(hit.annotations, 0);
     assert.equal(remaining.length, 1);
     assert.equal(remaining[0].tool, "arrow");
+
+    // Erasing strokes is undoable and redoable via slide snapshots.
+    const undone = stateModule.undoStroke(hit.annotations, 0);
+    assert.equal(stateModule.getSlideStrokes(undone, 0).length, 2);
+    assert.equal(stateModule.canRedo(undone, 0), true);
+    const redone = stateModule.redoStroke(undone, 0);
+    assert.equal(stateModule.getSlideStrokes(redone, 0).length, 1);
+    assert.equal(stateModule.getSlideStrokes(redone, 0)[0].tool, "arrow");
+  });
+
+  it("exposes sanitizeCurtainMode consistently for curtain normalization", () => {
+    assert.equal(stateModule.sanitizeCurtainMode("black"), "black");
+    assert.equal(stateModule.sanitizeCurtainMode("white"), "white");
+    assert.equal(stateModule.sanitizeCurtainMode("none"), "none");
+    assert.equal(stateModule.sanitizeCurtainMode("purple"), "none");
+    assert.equal(stateModule.sanitizeCurtainMode(null), "none");
+    assert.equal(stateModule.sanitizeCurtainMode(undefined), "none");
   });
 
   it("toggles and restores blackout/whiteout curtains cleanly", () => {

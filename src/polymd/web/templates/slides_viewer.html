@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/css/slide-presenter.css">
   <script src="/static/vendor/lucide/lucide.min.js" defer></script>
   <script src="/static/js/slide-presenter-state.js" defer></script>
+  <script src="/static/js/slide-presenter-bridge.js" defer></script>
   <script src="/static/js/slide-presenter.js" defer></script>
 </head>
 <body class="sp-body">
@@ -47,6 +48,7 @@
 
     <main id="main-content" class="sp-stage">
       {% if slides_doc.has_html %}
+      <h1 class="sp-sr-only">{{ session_badge }} — {{ session.title }}</h1>
       <div
         class="sp-deck-viewport {% if slides_doc.size == '4:3' %}sp-aspect-4x3{% elif slides_doc.size == '16:10' %}sp-aspect-16x10{% else %}sp-aspect-16x9{% endif %}"
         data-presenter-stage
@@ -213,9 +215,9 @@
           <section class="sp-shortcuts-section">
             <h3 class="sp-shortcuts-heading">{{ t(lang, "slides.shortcuts_group_nav") }}</h3>
             <dl class="sp-shortcuts-list">
-              <div class="sp-shortcut-row"><dt><kbd>→</kbd> <kbd>↓</kbd> <kbd>Space</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_next") }}</dd></div>
-              <div class="sp-shortcut-row"><dt><kbd>←</kbd> <kbd>↑</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_prev") }}</dd></div>
-              <div class="sp-shortcut-row"><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_bounds") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>→</kbd> <kbd>↓</kbd> <kbd>{{ t(lang, "slides.key_page_down") }}</kbd> <kbd>{{ t(lang, "slides.key_space") }}</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_next") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>←</kbd> <kbd>↑</kbd> <kbd>{{ t(lang, "slides.key_page_up") }}</kbd> <kbd>{{ t(lang, "slides.key_shift") }}+{{ t(lang, "slides.key_space") }}</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_prev") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>{{ t(lang, "slides.key_home") }}</kbd> / <kbd>{{ t(lang, "slides.key_end") }}</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_bounds") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>F</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_fullscreen") }}</dd></div>
             </dl>
           </section>
@@ -227,9 +229,9 @@
               <div class="sp-shortcut-row"><dt><kbd>W</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_whiteout") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>P</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_presenter_window") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>C</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_clear") }}</dd></div>
-              <div class="sp-shortcut-row"><dt><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_undo") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>{{ t(lang, "slides.key_ctrl") }}+Z</kbd> / <kbd>{{ t(lang, "slides.key_ctrl") }}+{{ t(lang, "slides.key_shift") }}+Z</kbd> / <kbd>{{ t(lang, "slides.key_ctrl") }}+Y</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_undo") }}</dd></div>
               <div class="sp-shortcut-row"><dt><kbd>?</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_help") }}</dd></div>
-              <div class="sp-shortcut-row"><dt><kbd>Esc</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_escape") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>{{ t(lang, "slides.key_escape") }}</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_escape") }}</dd></div>
             </dl>
           </section>
         </div>

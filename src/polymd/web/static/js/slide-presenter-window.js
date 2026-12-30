@@ -1,126 +1,6 @@
 (function () {
   "use strict";
 
-  function generateSenderId() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") {
-      return `pw-${window.crypto.randomUUID()}`;
-    }
-    return `pw-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  }
-
-  function injectStyleIfMissing(doc, attrName, attrValue, cssText) {
-    if (!doc || !doc.head) {
-      return;
-    }
-    if (doc.querySelector(`style[${attrName}="${attrValue}"]`)) {
-      return;
-    }
-    const style = doc.createElement("style");
-    style.setAttribute(attrName, attrValue);
-    style.textContent = cssText;
-    doc.head.appendChild(style);
-  }
-
-  function extractMarpNotes(doc, slideCount) {
-    const notes = new Array(slideCount).fill("");
-    const noteNodes = doc.querySelectorAll(".bespoke-marp-note");
-    noteNodes.forEach(function (node, idx) {
-      const rawIndex = node.getAttribute("data-index");
-      const parsedIndex = rawIndex !== null ? Number.parseInt(rawIndex, 10) : idx;
-      if (Number.isFinite(parsedIndex) && parsedIndex >= 0 && parsedIndex < slideCount) {
-        const text = (node.textContent || "").trim();
-        if (text) {
-          notes[parsedIndex] = notes[parsedIndex] ? `${notes[parsedIndex]}\n\n${text}` : text;
-        }
-      }
-    });
-    return notes;
-  }
-
-  function buildAdapter(iframe, stateApi, collectNotes) {
-    let doc;
-    let win;
-    try {
-      doc = iframe.contentDocument;
-      win = iframe.contentWindow;
-    } catch (_err) {
-      return null;
-    }
-    if (!doc || !win) {
-      return null;
-    }
-
-    const isMarp = Boolean(
-      doc.querySelector(".bespoke-marp-parent, .bespoke-marp-osc, .bespoke-marp-active, svg[data-marpit-svg]")
-    );
-
-    if (isMarp) {
-      injectStyleIfMissing(
-        doc,
-        "data-polymd-slide-embed",
-        "presenter",
-        ".bespoke-marp-osc { display: none !important; }"
-      );
-
-      let slideSections = Array.from(doc.querySelectorAll("svg[data-marpit-svg] > foreignObject > section"));
-      if (slideSections.length === 0) {
-        slideSections = Array.from(doc.querySelectorAll(".bespoke-marp-slide > section, section.bespoke-marp-slide"));
-      }
-      if (slideSections.length === 0) {
-        slideSections = Array.from(doc.querySelectorAll("section"));
-      }
-
-      const count = slideSections.length;
-      const notes = collectNotes ? extractMarpNotes(doc, count) : [];
-
-      return {
-        kind: "marp",
-        count: count,
-        notes: notes,
-        doc: doc,
-        win: win,
-        goTo: function (targetIdx) {
-          const clamped = stateApi.clampSlideIndex(targetIdx, count);
-          if (win.location) {
-            win.location.hash = `#${clamped + 1}`;
-          }
-        },
-      };
-    }
-
-    let sections = Array.from(doc.querySelectorAll("section.slide"));
-    if (sections.length === 0) {
-      sections = Array.from(doc.querySelectorAll("section"));
-    }
-
-    injectStyleIfMissing(
-      doc,
-      "data-polymd-static-deck",
-      "true",
-      [
-        "html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; background: #000 !important; }",
-        ".deck { display: block !important; max-width: none !important; padding: 0 !important; margin: 0 !important; width: 100% !important; height: 100% !important; position: relative !important; }",
-        "section.slide, section { display: none !important; }",
-        "section.polymd-slide-active { display: flex !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; box-shadow: none !important; margin: 0 !important; aspect-ratio: auto !important; }",
-      ].join("\n")
-    );
-
-    const count = sections.length;
-    return {
-      kind: "static",
-      count: count,
-      notes: collectNotes ? new Array(count).fill("") : [],
-      doc: doc,
-      win: win,
-      goTo: function (targetIdx) {
-        const clamped = stateApi.clampSlideIndex(targetIdx, count);
-        sections.forEach(function (sec, idx) {
-          sec.classList.toggle("polymd-slide-active", idx === clamped);
-        });
-      },
-    };
-  }
-
   function initPresenterWindow() {
     const root = document.querySelector("[data-presenter-window]");
     if (!root) {
@@ -132,7 +12,8 @@
     }
 
     const stateApi = window.PolyMDSlidePresenterState;
-    if (!stateApi) {
+    const bridgeApi = window.PolyMDSlidePresenterBridge;
+    if (!stateApi || !bridgeApi) {
       return;
     }
 
@@ -178,7 +59,15 @@
 
     const courseSlug = root.getAttribute("data-course-slug") || "";
     const sessionId = root.getAttribute("data-session-id") || "";
-    const senderId = generateSenderId();
+    const slideSize = root.getAttribute("data-slide-size") || "16:9";
+    const senderId = bridgeApi.generateSenderId("pw");
+
+    root.querySelectorAll(".sp-pw-preview-frame").forEach(function (frame) {
+      bridgeApi.applyDynamicAspectRatio(frame, slideSize, stateApi, {
+        mode: "preview",
+        fallbackClasses: ["sp-pw-aspect-16x9", "sp-pw-aspect-4x3", "sp-pw-aspect-16x10"],
+      });
+    });
 
     let state = {
       index: 0,
@@ -375,7 +264,7 @@
     }
 
     function applyCurtain(mode, broadcast) {
-      const next = mode === "black" || mode === "white" ? mode : "none";
+      const next = stateApi.sanitizeCurtainMode(mode);
       if (next === state.curtain) {
         return;
       }
@@ -420,59 +309,66 @@
         isContentEditable: Boolean(target && target.isContentEditable),
       });
       if (!action) {
-        return;
+        return false;
       }
       if (action === "escape") {
         if (state.curtain !== "none") {
           event.preventDefault();
           applyCurtain("none", true);
+          return true;
         }
-        return;
+        return false;
       }
       if (action === "blackout") {
         event.preventDefault();
         applyCurtain(stateApi.toggleCurtain(state.curtain, "black"), true);
-        return;
+        return true;
       }
       if (action === "whiteout") {
         event.preventDefault();
         applyCurtain(stateApi.toggleCurtain(state.curtain, "white"), true);
-        return;
+        return true;
+      }
+      if (action === "fullscreen" || action === "presenter_window") {
+        // Prevent Marp Bespoke native fullscreen/presenter shortcuts inside preview iframes.
+        event.preventDefault();
+        return true;
       }
       if (action === "next") {
         event.preventDefault();
         applyIndex(stateApi.nextSlideIndex(state.index, state.total), true);
-      } else if (action === "prev") {
+        return true;
+      }
+      if (action === "prev") {
         event.preventDefault();
         applyIndex(stateApi.prevSlideIndex(state.index, state.total), true);
-      } else if (action === "first") {
+        return true;
+      }
+      if (action === "first") {
         event.preventDefault();
         applyIndex(0, true);
-      } else if (action === "last") {
+        return true;
+      }
+      if (action === "last") {
         event.preventDefault();
         applyIndex(state.total - 1, true);
+        return true;
       }
+      return false;
     }
 
     function bindIframeKeys(win) {
-      const onKey = function (ev) {
-        handleKeydown(ev);
-      };
-      win.addEventListener("keydown", onKey);
-      iframeKeyCleanups.push(function () {
-        try {
-          win.removeEventListener("keydown", onKey);
-        } catch (_err) {
-          // Frame may already be unloaded.
-        }
-      });
+      iframeKeyCleanups.push(bridgeApi.bindCaptureKeydown(win, handleKeydown));
     }
 
     function connectCurrentIframe() {
       if (!currentIframe) {
         return;
       }
-      const adapter = buildAdapter(currentIframe, stateApi, true);
+      const adapter = bridgeApi.createDeckAdapter(currentIframe, stateApi, {
+        collectNotes: true,
+        initStaticSlide: true,
+      });
       if (!adapter) {
         return;
       }
@@ -489,7 +385,10 @@
       if (!nextIframe) {
         return;
       }
-      const adapter = buildAdapter(nextIframe, stateApi, false);
+      const adapter = bridgeApi.createDeckAdapter(nextIframe, stateApi, {
+        collectNotes: false,
+        initStaticSlide: true,
+      });
       if (!adapter) {
         return;
       }
@@ -497,6 +396,7 @@
       if (state.total === 0) {
         state.total = adapter.count;
       }
+      bindIframeKeys(adapter.win);
       render();
     }
 
