@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed visual layout defects and dark-mode inconsistencies across shared stylesheets (`polymd.css`):
+  - Enforced `display: inline-flex`, vertical centering, `white-space: nowrap`, and icon `flex-shrink: 0` on `.pill-tab`, `.seg-tab`, `.btn`, `.badge`, `.polymd-btn`, `.polymd-badge`, `.polymd-tab`, `.polymd-chip-link`, and header/status controls so Lucide SVG icons stay aligned on a single line beside their labels (preventing Tailwind preflight's `svg { display: block }` wrapping).
+  - Unified `.polymd-code-block`, `.polymd-code-header`, `.polymd-copy-btn`, nested Pygments `.highlight`, and `.polymd-prose .polymd-code-block pre` inside a single rounded border using semantic `--code-*` custom properties (`--code-header-bg`, `--code-btn-*`) with zero corner notches, gaps, or double borders in both light and dark modes.
+  - Replaced hardcoded light-mode surface, border, divider, and badge colors on Mermaid containers (`.polymd-mermaid`), prose `h2` dividers, reading/score progress tracks, status chips, legacy tabs/toolbars/session pager, lab command and download cards, quiz cards/options/review badges, and collection/report surfaces with theme-aware semantic tokens preserving WCAG AA contrast in both light and dark modes (including contrast-safe ink on `.polymd-badge-accent`).
+  - Added minor overflow/truncation safeguards (`min-width: 0`, `overflow-wrap`, `flex-wrap`, and `.studio-course-pill.truncate` max-width) for long paths, titles, and narrow viewports.
 - Fixed Session reading progress and sticky Table of Contents scrollspy (`reading-progress.js`, `polymd.js`, `base.html`): extracted pure dual-mode calculation helpers (`calculateReadingProgress`, `selectActiveTocHeading`, tested with `node --test`) so reading progress anchors to article bounds, displays `100%` immediately when a short document fits in the viewport, snaps cleanly to `100%` at the bottom of the page, and activates the final TOC heading when scrolled to the bottom; replaced the top-band `IntersectionObserver` with passive `scroll` and `resize` listeners so viewport resizes recalculate both indicators cleanly.
 
 ## [0.2.0] - 2026-12-30
