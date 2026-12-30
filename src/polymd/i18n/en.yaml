@@ -46,6 +46,7 @@ a11y:
   locked_content: "Locked content"
   diagram: "Diagram"
   status_region: "Status messages"
+  reading_progress: "Reading progress"
 
 catalog:
   page_title: "{title} — Course Catalog"

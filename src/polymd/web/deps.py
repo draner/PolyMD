@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
-from fastapi import Request
-from fastapi.responses import HTMLResponse
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from polymd import __version__
@@ -17,6 +18,7 @@ from polymd.auth import (
     check_course_permissions,
     course_cookie_name,
     decode_session_cookie,
+    extract_client_ip,
 )
 from polymd.config import (
     ConfigError,
@@ -126,6 +128,59 @@ def ensure_course_drip_defaults(
         first_session_open=manifest.defaults.first_session_open,
         unlock_all=manifest.defaults.unlock_all,
     )
+
+
+def get_client_ip(request: Request) -> str:
+    """Return the proxy-aware client IP for ``request``."""
+    direct_host = request.client.host if request.client else None
+    return extract_client_ip(request.headers, direct_host)
+
+
+def build_course_login_redirect(request: Request, slug: str) -> RedirectResponse:
+    """Redirect unauthenticated visitors to ``/c/{slug}/login`` preserving ``next``."""
+    target = request.url.path
+    if request.url.query:
+        target = f"{target}?{request.url.query}"
+    return RedirectResponse(
+        url=f"/c/{slug}/login?next={quote(target, safe='/')}",
+        status_code=303,
+    )
+
+
+def require_course_and_manifest(
+    state: AppState,
+    slug: str,
+) -> tuple[CourseEntry, CourseManifest]:
+    """Return ``(course, manifest)`` or raise ``404`` / ``503``."""
+    course = state.config.get_course(slug)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    manifest = load_cached_manifest(state, course)
+    if manifest is None:
+        lang = state.config.platform.default_language
+        raise HTTPException(status_code=503, detail=t(lang, "catalog.manifest_error"))
+    return course, manifest
+
+
+def build_course_context(
+    request: Request,
+    course: CourseEntry,
+    manifest: CourseManifest,
+    perms: CoursePermissions,
+) -> dict[str, Any]:
+    """Return standard base-layout context values for course-scoped HTML pages."""
+    return {
+        "lang": manifest.language,
+        "course": course,
+        "manifest": manifest,
+        "course_slug": course.slug,
+        "course_title": manifest.title,
+        "course_accent": manifest.theme.accent,
+        "course_perms": perms,
+        "course_session": get_course_session(request, course.slug),
+        "has_resources": manifest.has_resources(),
+        "has_assessments": manifest.has_assessments(),
+    }
 
 
 def render_template(

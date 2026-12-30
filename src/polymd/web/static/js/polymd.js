@@ -101,11 +101,70 @@
     });
   }
 
+  function initReadingProgressAndToc() {
+    const bar = document.getElementById("polymd-reading-progress-fill");
+    const progressEl = bar ? bar.closest('[role="progressbar"]') : null;
+    const article = document.querySelector("[data-reading-article]");
+    const tocLinks = Array.from(document.querySelectorAll("[data-toc-link]"));
+
+    if (bar && article) {
+      const updateProgress = function () {
+        const rect = article.getBoundingClientRect();
+        const total = Math.max(1, article.offsetHeight - window.innerHeight * 0.5);
+        const scrolled = Math.min(total, Math.max(0, -rect.top));
+        const pct = Math.round((scrolled / total) * 100);
+        bar.style.width = pct + "%";
+        if (progressEl) {
+          progressEl.setAttribute("aria-valuenow", String(pct));
+        }
+      };
+      window.addEventListener("scroll", updateProgress, { passive: true });
+      updateProgress();
+    }
+
+    if (tocLinks.length && "IntersectionObserver" in window) {
+      const linkById = new Map();
+      const headings = [];
+      tocLinks.forEach(function (link) {
+        const id = link.getAttribute("data-toc-link");
+        const heading = id ? document.getElementById(id) : null;
+        if (id && heading) {
+          linkById.set(id, link);
+          headings.push(heading);
+        }
+      });
+
+      const observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) {
+              return;
+            }
+            tocLinks.forEach(function (l) {
+              l.classList.remove("polymd-toc-active");
+              l.removeAttribute("aria-current");
+            });
+            const active = linkById.get(entry.target.id);
+            if (active) {
+              active.classList.add("polymd-toc-active");
+              active.setAttribute("aria-current", "true");
+            }
+          });
+        },
+        { rootMargin: "-80px 0px -70% 0px", threshold: 0 }
+      );
+      headings.forEach(function (h) {
+        observer.observe(h);
+      });
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initIcons();
     initKatex();
     initMermaid();
     initCopyButtons();
     initAccessibleTabs();
+    initReadingProgressAndToc();
   });
 })();

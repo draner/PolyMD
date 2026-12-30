@@ -247,6 +247,570 @@
   overflow-x: auto;
 }
 
+/* Shared semantic UI primitives (works independently of Tailwind safelist). */
+.polymd-card {
+  background-color: var(--polymd-card);
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+
+.polymd-page-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--polymd-ink);
+  margin: 0 0 0.5rem 0;
+}
+
+.polymd-muted {
+  color: var(--polymd-ink-muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.polymd-text-link {
+  color: var(--polymd-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.polymd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1.1rem;
+  font-size: 0.925rem;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.polymd-btn:hover {
+  opacity: 0.92;
+}
+
+.polymd-btn-primary {
+  background-color: var(--polymd-accent);
+  color: #ffffff;
+}
+
+.polymd-btn-secondary {
+  background-color: #ffffff;
+  color: var(--polymd-ink);
+  border-color: var(--polymd-border);
+}
+
+.polymd-btn-secondary:hover {
+  background-color: #f1f5f9;
+  opacity: 1;
+}
+
+.polymd-btn-block {
+  width: 100%;
+}
+
+/* Login form layout. */
+.polymd-login-shell {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0;
+}
+
+.polymd-login-card {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.polymd-login-body {
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.polymd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.polymd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.polymd-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--polymd-ink);
+}
+
+.polymd-input {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.95rem;
+  color: var(--polymd-ink);
+  background-color: #ffffff;
+  border: 1px solid var(--polymd-border);
+  border-radius: 0.5rem;
+  box-sizing: border-box;
+}
+
+.polymd-input:focus {
+  border-color: var(--polymd-accent);
+}
+
+.polymd-login-footer {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.9rem;
+  text-align: center;
+}
+
+/* Breadcrumb bar. */
+.polymd-breadcrumb-bar {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.polymd-breadcrumb-list {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0.6rem 1.5rem;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--polymd-ink-muted);
+}
+
+.polymd-breadcrumb-list li + li::before {
+  content: "/";
+  margin-right: 0.5rem;
+  color: #94a3b8;
+}
+
+.polymd-breadcrumb-list a {
+  color: var(--polymd-accent);
+  text-decoration: none;
+}
+
+.polymd-breadcrumb-list a:hover {
+  text-decoration: underline;
+}
+
+/* Badges and chips. */
+.polymd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.polymd-badge-accent {
+  background-color: var(--polymd-accent);
+  color: #ffffff;
+}
+
+.polymd-badge-muted {
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+/* Course home hero, progress bar, and session timeline. */
+.polymd-course-hero-body {
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.polymd-course-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.polymd-course-title {
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.2;
+  margin: 0;
+  color: var(--polymd-ink);
+}
+
+.polymd-course-subtitle {
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--polymd-ink-muted);
+  margin: 0;
+}
+
+.polymd-course-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+}
+
+.polymd-role-banner {
+  margin-top: 1.25rem;
+}
+
+.polymd-progress-card {
+  margin-top: 1.25rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.polymd-progress-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.polymd-section-heading {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--polymd-ink);
+  margin: 0;
+}
+
+.polymd-progress-summary {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--polymd-ink-muted);
+}
+
+.polymd-progress-track {
+  width: 100%;
+  height: 0.65rem;
+  background-color: #e2e8f0;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.polymd-progress-fill {
+  height: 100%;
+  background-color: var(--polymd-accent);
+  border-radius: 9999px;
+  transition: width 250ms ease;
+}
+
+.polymd-sessions-section {
+  margin-top: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.polymd-session-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.polymd-session-card {
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.polymd-session-card-main {
+  flex: 1 1 20rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.polymd-session-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.polymd-session-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.polymd-session-title a {
+  color: var(--polymd-ink);
+  text-decoration: none;
+}
+
+.polymd-session-title a:hover {
+  color: var(--polymd-accent);
+  text-decoration: underline;
+}
+
+.polymd-chip-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.polymd-chip {
+  border-radius: 0.45rem;
+  border: 1px solid #cbd5e1;
+  font-size: 0.8rem;
+}
+
+.polymd-chip-open {
+  background-color: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.polymd-chip-locked {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.polymd-chip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.55rem;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.polymd-chip-state {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.polymd-empty-card {
+  padding: 2rem;
+  text-align: center;
+}
+
+/* Reading progress bar. */
+.polymd-reading-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 50;
+  background-color: transparent;
+  pointer-events: none;
+}
+
+.polymd-reading-progress-fill {
+  height: 100%;
+  width: 0;
+  background-color: var(--polymd-accent);
+  transition: width 100ms linear;
+}
+
+/* Session header, ARIA tabs, locked panel, TOC sidebar, and pager. */
+.polymd-session-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.polymd-session-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.polymd-tabs-shell {
+  margin-top: 1.25rem;
+}
+
+.polymd-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-bottom: 2px solid #e2e8f0;
+  margin-bottom: 1.25rem;
+}
+
+.polymd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.65rem 1rem;
+  font-size: 0.925rem;
+  font-weight: 600;
+  color: var(--polymd-ink-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  border-radius: 0.45rem 0.45rem 0 0;
+}
+
+.polymd-tab:hover {
+  color: var(--polymd-ink);
+  background-color: #f1f5f9;
+}
+
+.polymd-tab-active {
+  color: var(--polymd-accent);
+  border-bottom-color: var(--polymd-accent);
+  background-color: #ffffff;
+}
+
+.polymd-tab-locked {
+  opacity: 0.85;
+}
+
+.polymd-tab-lock-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
+  border-radius: 9999px;
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.polymd-tabpanel[hidden] {
+  display: none;
+}
+
+.polymd-locked-panel {
+  padding: 2rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.polymd-doc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .polymd-doc-layout {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+  }
+}
+
+.polymd-doc-article {
+  padding: 1.5rem 1.75rem;
+}
+
+.polymd-doc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.polymd-doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.polymd-toc-sidebar {
+  position: sticky;
+  top: 5rem;
+}
+
+.polymd-toc-card {
+  padding: 1rem 1.15rem;
+}
+
+.polymd-toc-heading {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--polymd-ink-muted);
+  margin: 0 0 0.65rem 0;
+}
+
+.polymd-toc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.polymd-toc-level-3 {
+  padding-left: 0.85rem;
+}
+
+.polymd-toc-link {
+  display: block;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--polymd-ink-muted);
+  text-decoration: none;
+  padding: 0.15rem 0.35rem;
+  border-left: 2px solid transparent;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.polymd-toc-link:hover,
+.polymd-toc-active {
+  color: var(--polymd-accent);
+  border-left-color: var(--polymd-accent);
+  background-color: #eff6ff;
+  font-weight: 600;
+}
+
+.polymd-session-pager {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 /* Respect user motion preferences. */
 @media (prefers-reduced-motion: reduce) {
   *,
