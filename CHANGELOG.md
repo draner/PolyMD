@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Configuration layer (`polymd.config`) for Platform Config (`polymd.yaml`), runtime environment settings (`POLYMD_CONFIG`, `POLYMD_ADMIN_KEY`, `AUTH_SECRET_KEY`, `DATABASE_URL`, `COOKIE_SECURE`, `ENV`, `HOST`, `PORT`), non-logging env-var secret lookup (`resolve_env_secret`), portable default SQLite URL builder (`build_default_database_url`), custom config/path exception hierarchy, and symlink-safe path confinement helpers (`validate_relative_path`, `resolve_safe_path`).
 - Initial open-source bootstrap for **PolyMD** under the MIT License.
 - Architecture Decision Records (`docs/adr/`):
   - `0001`: Multi-course hosting backed by Git repositories and local paths.
