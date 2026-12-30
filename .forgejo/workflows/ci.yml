@@ -19,22 +19,27 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install uv
+      - name: Install uv and Python 3.12
         shell: bash
         run: |
           set -euo pipefail
           if ! command -v uv >/dev/null 2>&1; then
-            python -m pip install --upgrade uv
+            if command -v curl >/dev/null 2>&1; then
+              curl -LsSf https://astral.sh/uv/install.sh | sh
+            elif command -v wget >/dev/null 2>&1; then
+              wget -qO- https://astral.sh/uv/install.sh | sh
+            else
+              echo "::error::Neither curl nor wget is available to install uv."
+              exit 1
+            fi
+            export PATH="$HOME/.local/bin:$PATH"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           fi
           uv --version
+          uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --frozen --python 3.12
 
       - name: Ruff lint check
         run: uv run ruff check src tests

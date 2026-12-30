@@ -61,6 +61,13 @@ def test_ci_workflows_are_valid_and_run_all_quality_gates() -> None:
         for cmd in REQUIRED_CI_COMMANDS:
             assert cmd in combined_runs, f"Workflow {rel_path} missing command: {cmd}"
 
+        if rel_path == ".forgejo/workflows/ci.yml":
+            workflow_text = workflow_path.read_text(encoding="utf-8")
+            assert "actions/setup-python" not in workflow_text, (
+                "Forgejo CI must not rely on actions/setup-python (distro manifests can lack 3.12)"
+            )
+            assert "uv python install 3.12" in combined_runs
+
 
 def test_adr0006_mirror_and_release_workflows_remain_intact() -> None:
     mirror_path = REPO_ROOT / ".forgejo" / "workflows" / "mirror-github.yml"
