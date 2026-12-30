@@ -99,11 +99,13 @@ src/polymd/
 
 ## 5. Persistence Schema (`DATABASE_URL`)
 
-All tables are managed by Alembic migrations and scoped by `course_slug`:
+All tables are managed by Alembic migrations under `src/polymd/db/migrations/` (also referenced by the root `alembic.ini`) and scoped by `course_slug`. Programmatic execution via `polymd.db.run_migrations(database_url)` and `polymd.db.downgrade_migrations(database_url)` resolves `script_location` relative to the `polymd.db` package so migrations work from any working directory and inside installed wheels.
 
-- `quiz_submissions`: `id`, `course_slug`, `student_name`, `student_key`, `quiz_id`, `score`, `total`, `percentage`, `answers_json`, `ip_address`, `submitted_at`. Enforces uniqueness on `(course_slug, student_key, quiz_id)` when submitted with `single_attempt=true` (via dedicated flag/table or scoped unique constraint compatible with SQLite and PostgreSQL).
-- `drip_states`: `id`, `course_slug`, `session_id`, `content_type`, `is_visible`, `updated_at` (unique on `(course_slug, session_id, content_type)`).
-- `course_sync_states`: `course_slug` (PK), `source_type`, `commit_sha`, `status` (`ok` | `error` | `local`), `last_synced_at`, `last_error`.
+- `quiz_submissions`: `id`, `course_slug`, `student_name`, `student_key`, `quiz_id`, `is_single_attempt`, `score`, `total`, `percentage`, `answers_json`, `ip_address`, `submitted_at`. Enforces uniqueness on `(course_slug, student_key, quiz_id)` when `is_single_attempt` is true via the portable partial unique index `uq_quiz_submissions_single_attempt` (`WHERE is_single_attempt = 1` on SQLite, `WHERE is_single_attempt = true` on PostgreSQL).
+- `drip_states`: `id`, `course_slug`, `session_id`, `content_type`, `is_visible`, `updated_at` (unique constraint `uq_drip_states_course_session_type` on `(course_slug, session_id, content_type)`).
+- `course_sync_states`: `course_slug` (PK), `source_type` (`git` | `local`), `commit_sha`, `status` (`ok` | `error` | `local`), `last_synced_at` (UTC), `last_error`. Accessed via `SyncStateRepository`.
+
+File-backed SQLite URLs automatically create missing parent directories and enable `PRAGMA foreign_keys=ON` and `PRAGMA journal_mode=WAL` on connect. Non-SQLite engines (e.g., `postgresql+psycopg://...`) enable `pool_pre_ping=True`.
 
 ---
 
