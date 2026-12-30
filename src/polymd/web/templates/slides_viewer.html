@@ -1,16 +1,18 @@
 <!DOCTYPE html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" data-theme="dark" data-font="{{ theme.font }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ t(lang, "slides.page_title", session_title=session.title) }} — {{ manifest.title }}</title>
+  <link rel="stylesheet" href="/static/css/fonts.css">
+  <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/slide-presenter.css">
   <script src="/static/vendor/lucide/lucide.min.js" defer></script>
   <script src="/static/js/slide-presenter-state.js" defer></script>
   <script src="/static/js/slide-presenter-bridge.js" defer></script>
   <script src="/static/js/slide-presenter.js" defer></script>
 </head>
-<body class="sp-body">
+<body class="sp-body" style="--polymd-accent: {{ course_accent }}; --accent: {{ theme.accent }}; --accent-dark: {{ theme.accent_dark }}; --accent-ink: {{ theme.accent_ink }}; --accent-dark-ink: {{ theme.accent_dark_ink }};">
   <div
     class="sp-root"
     data-slide-presenter
