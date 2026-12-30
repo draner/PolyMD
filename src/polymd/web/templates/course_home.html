@@ -72,7 +72,7 @@
       {% for card in session_cards %}
       {% set open_items = card.items | selectattr('is_visible') | list %}
       {% set any_open = open_items | length > 0 %}
-      {% set slides_open = (card.items | selectattr('content_type', 'equalto', 'slides') | selectattr('is_visible') | list | length) > 0 %}
+      {% set slides_configured = (card.items | selectattr('content_type', 'equalto', 'slides') | list | length) > 0 %}
       <li class="studio-session-card{% if not any_open %} is-locked{% endif %}">
         <div class="studio-session-card-main">
           <div class="studio-session-card-meta">
@@ -138,7 +138,7 @@
             <span>{{ t(lang, "course.open_session") }}</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
           </a>
-          {% if slides_open %}
+          {% if slides_configured and course_perms.can_manage_course %}
           <a href="/c/{{ course_slug }}/slides/{{ card.id }}" class="btn btn-xs btn-ghost">
             <i data-lucide="presentation" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span>{{ t(lang, "course.open_slides_mode") }}</span>

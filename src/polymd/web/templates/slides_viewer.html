@@ -1,85 +1,241 @@
-{% extends "base.html" %}
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t(lang, "slides.page_title", session_title=session.title) }} — {{ manifest.title }}</title>
+  <link rel="stylesheet" href="/static/css/slide-presenter.css">
+  <script src="/static/vendor/lucide/lucide.min.js" defer></script>
+  <script src="/static/js/slide-presenter-state.js" defer></script>
+  <script src="/static/js/slide-presenter.js" defer></script>
+</head>
+<body class="sp-body">
+  <div
+    class="sp-root"
+    data-slide-presenter
+    data-course-slug="{{ course_slug }}"
+    data-session-id="{{ session.id }}"
+    data-slide-size="{{ slides_doc.size or '16:9' }}"
+    data-has-html="{{ 'true' if slides_doc.has_html else 'false' }}"
+    data-hud-visible="true"
+    data-hud-pinned="false"
+    data-label-counter="{{ t(lang, 'slides.slide_counter_label', current='{current}', total='{total}') }}"
+    data-label-slide-prefix="{{ t(lang, 'slides.slide_fallback_label') }}"
+    data-label-enter-fs="{{ t(lang, 'slides.fullscreen_enter') }}"
+    data-label-exit-fs="{{ t(lang, 'slides.fullscreen_exit') }}"
+    data-label-pin-hud="{{ t(lang, 'slides.pin_hud') }}"
+    data-label-unpin-hud="{{ t(lang, 'slides.unpin_hud') }}"
+    data-label-overview-empty="{{ t(lang, 'slides.overview_empty') }}"
+  >
+    <div class="sp-live" role="status" aria-live="polite" aria-atomic="true" data-presenter-live></div>
 
-{% block title %}{{ t(lang, "slides.page_title", session_title=session.title) }} — {{ manifest.title }}{% endblock %}
-
-{% block header_nav %}{% include "partials/course_nav.html" %}{% endblock %}
-
-{% block breadcrumb %}
-<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
-  <ol class="polymd-breadcrumb-list">
-    <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
-    <li><a href="/c/{{ course_slug }}">{{ manifest.title }}</a></li>
-    <li><a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides">{{ session_badge }} — {{ session.title }}</a></li>
-    <li aria-current="page">{{ t(lang, "session.tab_slides") }}</li>
-  </ol>
-</nav>
-{% endblock %}
-
-{% block content %}
-<section class="polymd-slides-viewer">
-  <div class="polymd-slides-toolbar">
-    <div class="polymd-slides-toolbar-info">
-      <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="polymd-btn polymd-btn-secondary">
-        &larr; {{ t(lang, "slides.exit_fullscreen") }}
-      </a>
-      <h1 class="polymd-slides-title">{{ session.title }}</h1>
-      {% if slides_doc.size %}
-      <span class="polymd-badge polymd-badge-muted">{{ slides_doc.size }}</span>
+    <main id="main-content" class="sp-stage">
+      {% if slides_doc.has_html %}
+      <div
+        class="sp-deck-viewport {% if slides_doc.size == '4:3' %}sp-aspect-4x3{% elif slides_doc.size == '16:10' %}sp-aspect-16x10{% else %}sp-aspect-16x9{% endif %}"
+        data-presenter-stage
+      >
+        <iframe
+          src="/c/{{ course_slug }}/slides/{{ session.id }}/raw?embed=presenter"
+          title="{{ t(lang, 'slides.iframe_title', session_title=session.title) }}"
+          class="sp-iframe"
+          data-presenter-iframe
+          allowfullscreen
+        ></iframe>
+        <div class="sp-canvas-slot" data-presenter-canvas aria-hidden="true"></div>
+      </div>
+      {% elif slides_doc.has_source %}
+      <section class="sp-fallback-card" role="status" aria-labelledby="sp-fallback-title">
+        {% if is_drip_locked %}
+        <span class="sp-drip-badge" data-drip-locked-badge>
+          <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+        </span>
+        {% endif %}
+        <h1 id="sp-fallback-title" class="sp-fallback-title">{{ t(lang, "slides.uncompiled_title") }}</h1>
+        <p class="sp-fallback-text">{{ t(lang, "slides.uncompiled_body") }}</p>
+        {% if is_drip_locked %}
+        <p class="sp-fallback-note">{{ role_banner }}</p>
+        {% endif %}
+        <div class="sp-fallback-actions">
+          <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="sp-btn sp-btn-secondary">
+            <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.exit_fullscreen") }}</span>
+          </a>
+          {% if slides_doc.has_pdf %}
+          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="sp-btn sp-btn-primary">
+            <i data-lucide="download" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.download_pdf") }}</span>
+          </a>
+          {% endif %}
+        </div>
+      </section>
+      {% elif slides_doc.has_pdf %}
+      <section class="sp-fallback-card" role="status" aria-labelledby="sp-fallback-title">
+        {% if is_drip_locked %}
+        <span class="sp-drip-badge" data-drip-locked-badge>
+          <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+        </span>
+        {% endif %}
+        <h1 id="sp-fallback-title" class="sp-fallback-title">{{ t(lang, "session.tab_slides") }}</h1>
+        <p class="sp-fallback-text">{{ t(lang, "slides.missing_artifact") }}</p>
+        <div class="sp-fallback-actions">
+          <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="sp-btn sp-btn-secondary">
+            <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.exit_fullscreen") }}</span>
+          </a>
+          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="sp-btn sp-btn-primary">
+            <i data-lucide="download" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.download_pdf") }}</span>
+          </a>
+        </div>
+      </section>
+      {% else %}
+      <section class="sp-fallback-card" role="status" aria-labelledby="sp-fallback-title">
+        {% if is_drip_locked %}
+        <span class="sp-drip-badge" data-drip-locked-badge>
+          <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+        </span>
+        {% endif %}
+        <h1 id="sp-fallback-title" class="sp-fallback-title">{{ t(lang, "slides.missing_artifact") }}</h1>
+        <div class="sp-fallback-actions">
+          <a href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides" class="sp-btn sp-btn-secondary">
+            <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.exit_fullscreen") }}</span>
+          </a>
+        </div>
+      </section>
       {% endif %}
-      {% if slides_doc.theme %}
-      <span class="polymd-badge polymd-badge-muted">{{ slides_doc.theme }}</span>
-      {% endif %}
+    </main>
+
+    {% if slides_doc.has_html %}
+    <div
+      id="sp-overview-popover"
+      class="sp-overview"
+      role="dialog"
+      aria-modal="false"
+      aria-label="{{ t(lang, 'slides.overview_title') }}"
+      hidden
+      data-presenter-overview
+    >
+      <div class="sp-overview-header">
+        <span class="sp-overview-title">{{ t(lang, "slides.overview_title") }}</span>
+        <button
+          type="button"
+          class="sp-icon-btn"
+          data-presenter-overview-close
+          aria-label="{{ t(lang, 'slides.overview_close') }}"
+          title="{{ t(lang, 'slides.overview_close') }}"
+        >
+          <i data-lucide="x" class="sp-icon" aria-hidden="true"></i>
+        </button>
+      </div>
+      <ol class="sp-overview-list" data-presenter-overview-list></ol>
     </div>
-    {% if slides_doc.has_pdf %}
-    <div class="polymd-slides-toolbar-actions">
-      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
-        {{ t(lang, "slides.download_pdf") }}
-      </a>
+
+    <div
+      class="sp-hud"
+      role="toolbar"
+      aria-label="{{ t(lang, 'slides.hud_label') }}"
+      data-presenter-hud
+    >
+      <div class="sp-hud-group sp-hud-left">
+        <a
+          href="/c/{{ course_slug }}/session/{{ session.id }}?tab=slides"
+          class="sp-btn sp-btn-ghost"
+          aria-label="{{ t(lang, 'slides.exit_fullscreen') }}"
+          title="{{ t(lang, 'slides.exit_fullscreen') }}"
+        >
+          <i data-lucide="arrow-left" class="sp-icon" aria-hidden="true"></i>
+          <span class="sp-btn-label">{{ t(lang, "slides.exit_fullscreen") }}</span>
+        </a>
+        <span class="sp-hud-title" title="{{ session_badge }} — {{ session.title }}">
+          {{ session_badge }} — {{ session.title }}
+        </span>
+        {% if is_drip_locked %}
+        <span
+          class="sp-drip-badge"
+          data-drip-locked-badge
+          title="{{ role_banner }}"
+          role="status"
+        >
+          <i data-lucide="eye-off" class="sp-icon" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.drip_locked_badge") }}</span>
+        </span>
+        {% endif %}
+      </div>
+
+      <div class="sp-hud-group sp-hud-center">
+        <button
+          type="button"
+          class="sp-icon-btn"
+          data-presenter-prev
+          aria-label="{{ t(lang, 'slides.prev_slide') }}"
+          title="{{ t(lang, 'slides.prev_slide') }}"
+        >
+          <i data-lucide="chevron-left" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button
+          type="button"
+          class="sp-counter-btn"
+          data-presenter-overview-toggle
+          aria-expanded="false"
+          aria-controls="sp-overview-popover"
+          aria-label="{{ t(lang, 'slides.overview_toggle') }}"
+          title="{{ t(lang, 'slides.overview_toggle') }}"
+        >
+          <i data-lucide="layout-grid" class="sp-icon" aria-hidden="true"></i>
+          <span class="sp-counter-text" data-presenter-counter>1 / 1</span>
+        </button>
+        <button
+          type="button"
+          class="sp-icon-btn"
+          data-presenter-next
+          aria-label="{{ t(lang, 'slides.next_slide') }}"
+          title="{{ t(lang, 'slides.next_slide') }}"
+        >
+          <i data-lucide="chevron-right" class="sp-icon" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="sp-hud-tools" data-presenter-tools></div>
+
+      <div class="sp-hud-group sp-hud-right">
+        <button
+          type="button"
+          class="sp-icon-btn"
+          data-presenter-pin
+          aria-pressed="false"
+          aria-label="{{ t(lang, 'slides.pin_hud') }}"
+          title="{{ t(lang, 'slides.pin_hud') }}"
+        >
+          <i data-lucide="pin" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button
+          type="button"
+          class="sp-icon-btn"
+          data-presenter-fullscreen
+          aria-pressed="false"
+          aria-label="{{ t(lang, 'slides.fullscreen_enter') }}"
+          title="{{ t(lang, 'slides.fullscreen_enter') }} (F)"
+        >
+          <i data-lucide="maximize" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        {% if slides_doc.has_pdf %}
+        <a
+          href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf"
+          class="sp-icon-btn"
+          aria-label="{{ t(lang, 'slides.download_pdf') }}"
+          title="{{ t(lang, 'slides.download_pdf') }}"
+        >
+          <i data-lucide="download" class="sp-icon" aria-hidden="true"></i>
+        </a>
+        {% endif %}
+      </div>
     </div>
     {% endif %}
   </div>
-
-  {% if role_banner %}
-  <div class="polymd-alert polymd-alert-note polymd-role-banner" role="status" aria-live="polite">
-    {{ role_banner }}
-  </div>
-  {% endif %}
-
-  {% if slides_doc.has_html %}
-  <div class="polymd-slides-frame-wrap polymd-card">
-    <iframe
-      src="/c/{{ course_slug }}/slides/{{ session.id }}/raw"
-      title="{{ t(lang, 'slides.iframe_title', session_title=session.title) }}"
-      class="polymd-slides-iframe polymd-slides-iframe-full"
-      allowfullscreen
-    ></iframe>
-  </div>
-  {% elif slides_doc.has_source %}
-  <div class="polymd-card polymd-slides-fallback" role="status">
-    <h2 class="polymd-section-heading">{{ t(lang, "slides.uncompiled_title") }}</h2>
-    <p class="polymd-muted">{{ t(lang, "slides.uncompiled_body") }}</p>
-    {% if slides_doc.has_pdf %}
-    <div class="polymd-slides-fallback-actions">
-      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
-        {{ t(lang, "slides.download_pdf") }}
-      </a>
-    </div>
-    {% endif %}
-  </div>
-  {% elif slides_doc.has_pdf %}
-  <div class="polymd-card polymd-slides-fallback" role="status">
-    <h2 class="polymd-section-heading">{{ t(lang, "session.tab_slides") }}</h2>
-    <p class="polymd-muted">{{ t(lang, "slides.missing_artifact") }}</p>
-    <div class="polymd-slides-fallback-actions">
-      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
-        {{ t(lang, "slides.download_pdf") }}
-      </a>
-    </div>
-  </div>
-  {% else %}
-  <div class="polymd-card polymd-slides-fallback" role="status">
-    <h2 class="polymd-section-heading">{{ t(lang, "slides.missing_artifact") }}</h2>
-  </div>
-  {% endif %}
-</section>
-{% endblock %}
+</body>
+</html>

@@ -124,26 +124,62 @@ def _create_slides_course(
     return course_dir, entry
 
 
-def test_slides_viewer_serves_precompiled_html_and_pdf_link(tmp_path: Path) -> None:
+def _login_teacher(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    slug: str = "slides-course",
+    password: str = "teacher-pw",
+) -> None:
+    monkeypatch.setenv("TEST_SLIDES_TEACHER_PW", password)
+    resp = client.post(
+        f"/c/{slug}/login",
+        data={"password": password},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+
+
+def test_slides_viewer_serves_precompiled_html_and_pdf_link(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _course_dir, entry = _create_slides_course(tmp_path)
     config = _build_config(tmp_path, [entry])
     settings = _dev_settings(tmp_path)
 
     with TestClient(create_app(config, settings)) as client:
-        viewer = client.get("/c/slides-course/slides/s1")
-        assert viewer.status_code == 200
-        assert viewer.headers["x-frame-options"] == "SAMEORIGIN"
-        assert '<main id="main-content"' in viewer.text
-        assert 'src="/c/slides-course/slides/s1/raw"' in viewer.text
-        assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in viewer.text
-        assert "cdn.tailwindcss.com" not in viewer.text
-        assert "cdn.jsdelivr.net" not in viewer.text
+        # Anonymous visitors on public courses get clean inline preview without Slide Presenter.
+        assert client.get("/c/slides-course/slides/s1").status_code == 403
+        home = client.get("/c/slides-course")
+        assert home.status_code == 200
+        assert 'href="/c/slides-course/slides/s1"' not in home.text
 
+        tab = client.get("/c/slides-course/session/s1?tab=slides")
+        assert tab.status_code == 200
+        assert 'src="/c/slides-course/slides/s1/raw?embed=preview"' in tab.text
+        assert 'href="/c/slides-course/slides/s1"' not in tab.text
+        assert "allowfullscreen" not in tab.text.lower()
+        assert "polymd-slides-preview-16x9" in tab.text
+        assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in tab.text
+
+        # Raw bare route preserves precompiled HTML cleanly; embed modes inject targeted CSS.
         raw = client.get("/c/slides-course/slides/s1/raw")
         assert raw.status_code == 200
         assert "text/html" in raw.headers["content-type"]
         assert "Precompiled Marp Slide 1" in raw.text
         assert raw.headers["x-frame-options"] == "SAMEORIGIN"
+        assert "data-polymd-slide-embed" not in raw.text
+
+        raw_preview = client.get("/c/slides-course/slides/s1/raw?embed=preview")
+        assert raw_preview.status_code == 200
+        assert 'data-polymd-slide-embed="preview"' in raw_preview.text
+        assert 'data-bespoke-marp-osc="fullscreen"' in raw_preview.text
+        assert 'data-bespoke-marp-osc="presenter"' in raw_preview.text
+
+        raw_presenter = client.get("/c/slides-course/slides/s1/raw?embed=presenter")
+        assert raw_presenter.status_code == 200
+        assert 'data-polymd-slide-embed="presenter"' in raw_presenter.text
+        assert ".bespoke-marp-osc" in raw_presenter.text
 
         pdf = client.get("/c/slides-course/download/session/s1/slides.pdf")
         assert pdf.status_code == 200
@@ -151,15 +187,40 @@ def test_slides_viewer_serves_precompiled_html_and_pdf_link(tmp_path: Path) -> N
         assert pdf.content.startswith(b"%PDF-1.4")
         assert "attachment;" in pdf.headers["content-disposition"]
 
-        # Session slides tab embeds the deck preview, fullscreen link, and PDF download.
-        tab = client.get("/c/slides-course/session/s1?tab=slides")
-        assert tab.status_code == 200
-        assert 'src="/c/slides-course/slides/s1/raw"' in tab.text
-        assert 'href="/c/slides-course/slides/s1"' in tab.text
-        assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in tab.text
+        # Teacher receives standalone full-viewport Slide Presenter stage without site chrome.
+        _login_teacher(client, monkeypatch)
+        home_teacher = client.get("/c/slides-course")
+        assert home_teacher.status_code == 200
+        assert 'href="/c/slides-course/slides/s1"' in home_teacher.text
+
+        tab_teacher = client.get("/c/slides-course/session/s1?tab=slides")
+        assert tab_teacher.status_code == 200
+        assert 'href="/c/slides-course/slides/s1"' in tab_teacher.text
+        assert "allowfullscreen" in tab_teacher.text.lower()
+
+        viewer = client.get("/c/slides-course/slides/s1")
+        assert viewer.status_code == 200
+        assert viewer.headers["x-frame-options"] == "SAMEORIGIN"
+        assert '<main id="main-content"' in viewer.text
+        assert 'src="/c/slides-course/slides/s1/raw?embed=presenter"' in viewer.text
+        assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in viewer.text
+        assert "data-slide-presenter" in viewer.text
+        assert "data-presenter-tools" in viewer.text
+        assert "data-presenter-canvas" in viewer.text
+        assert "studio-top" not in viewer.text
+        assert "studio-subbar" not in viewer.text
+        assert "polymd-breadcrumb-bar" not in viewer.text
+        assert "<footer" not in viewer.text.lower()
+        assert "cdn.tailwindcss.com" not in viewer.text
+        assert "cdn.jsdelivr.net" not in viewer.text
+        assert "/static/js/slide-presenter-state.js" in viewer.text
+        assert "/static/js/slide-presenter.js" in viewer.text
 
 
-def test_slides_uncompiled_source_renders_localized_fallback_never_500(tmp_path: Path) -> None:
+def test_slides_uncompiled_source_renders_localized_fallback_never_500(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _course_dir_en, entry_en = _create_slides_course(
         tmp_path,
         slug="slides-en-raw",
@@ -178,22 +239,27 @@ def test_slides_uncompiled_source_renders_localized_fallback_never_500(tmp_path:
     settings = _dev_settings(tmp_path)
 
     with TestClient(create_app(config, settings)) as client:
-        en_viewer = client.get("/c/slides-en-raw/slides/s1")
-        assert en_viewer.status_code == 200
-        assert "have not been compiled yet" in en_viewer.text
-        assert "<iframe" not in en_viewer.text
-
-        fr_viewer = client.get("/c/slides-fr-raw/slides/s1")
-        assert fr_viewer.status_code == 200
-        assert "n&#39;ont pas encore été compilées" in fr_viewer.text or "pas encore été compilées" in fr_viewer.text
-        assert "<iframe" not in fr_viewer.text
-
         en_tab = client.get("/c/slides-en-raw/session/s1?tab=slides")
         assert en_tab.status_code == 200
         assert "have not been compiled yet" in en_tab.text
 
         assert client.get("/c/slides-en-raw/slides/s1/raw").status_code == 404
         assert client.get("/c/slides-en-raw/download/session/s1/slides.pdf").status_code == 404
+
+        _login_teacher(client, monkeypatch, slug="slides-en-raw")
+        en_viewer = client.get("/c/slides-en-raw/slides/s1")
+        assert en_viewer.status_code == 200
+        assert "have not been compiled yet" in en_viewer.text
+        assert "<iframe" not in en_viewer.text
+
+        _login_teacher(client, monkeypatch, slug="slides-fr-raw")
+        fr_viewer = client.get("/c/slides-fr-raw/slides/s1")
+        assert fr_viewer.status_code == 200
+        assert (
+            "n&#39;ont pas encore été compilées" in fr_viewer.text
+            or "pas encore été compilées" in fr_viewer.text
+        )
+        assert "<iframe" not in fr_viewer.text
 
 
 def test_slides_assets_serve_safe_files_and_block_traversal(tmp_path: Path) -> None:
@@ -258,14 +324,16 @@ def test_slides_routes_enforce_access_mode_and_drip_locks(
             assert resp.status_code == 303
             assert resp.headers["location"].startswith("/c/locked-slides/login")
 
-        # Student sees s1 slides, is blocked from locked s2 slides.
+        # Student sees s1 inline preview (/raw & PDF), is blocked from Slide Presenter (403),
+        # and is blocked from locked s2 slides everywhere.
         login = client.post(
             "/c/locked-slides/login",
             data={"password": "student-pw"},
             follow_redirects=False,
         )
         assert login.status_code == 303
-        assert client.get("/c/locked-slides/slides/s1").status_code == 200
+        assert client.get("/c/locked-slides/slides/s1").status_code == 403
+        assert client.get("/c/locked-slides/slides/s1/raw").status_code == 200
         assert client.get("/c/locked-slides/slides/s2").status_code == 403
         assert client.get("/c/locked-slides/slides/s2/raw").status_code == 403
         assert (
@@ -273,18 +341,47 @@ def test_slides_routes_enforce_access_mode_and_drip_locks(
         )
         assert client.get("/c/locked-slides/download/session/s2/slides.pdf").status_code == 403
 
-        # Demo role bypasses drip locks.
+        # Demo role bypasses drip locks on /raw & PDF, but gets 403 on Slide Presenter
+        # and sees no launch links or allowfullscreen.
         demo_login = client.post(
             "/c/locked-slides/login",
             data={"password": "demo-pw"},
             follow_redirects=False,
         )
         assert demo_login.status_code == 303
-        viewer_s2 = client.get("/c/locked-slides/slides/s2")
-        assert viewer_s2.status_code == 200
-        assert "Demo mode" in viewer_s2.text
+        assert client.get("/c/locked-slides/slides/s1").status_code == 403
+        assert client.get("/c/locked-slides/slides/s2").status_code == 403
         assert client.get("/c/locked-slides/slides/s2/raw").status_code == 200
         assert client.get("/c/locked-slides/download/session/s2/slides.pdf").status_code == 200
+        demo_tab = client.get("/c/locked-slides/session/s2?tab=slides")
+        assert demo_tab.status_code == 200
+        assert "Demo mode" in demo_tab.text
+        assert 'href="/c/locked-slides/slides/s2"' not in demo_tab.text
+        assert "allowfullscreen" not in demo_tab.text.lower()
+
+        # Teacher accesses Slide Presenter for both unlocked and drip-locked slides.
+        teacher_login = client.post(
+            "/c/locked-slides/login",
+            data={"password": "teacher-pw"},
+            follow_redirects=False,
+        )
+        assert teacher_login.status_code == 303
+        assert client.get("/c/locked-slides/slides/s1").status_code == 200
+        viewer_s2 = client.get("/c/locked-slides/slides/s2")
+        assert viewer_s2.status_code == 200
+        assert "data-drip-locked-badge" in viewer_s2.text
+        assert client.get("/c/locked-slides/slides/s2/raw").status_code == 200
+        assert client.get("/c/locked-slides/download/session/s2/slides.pdf").status_code == 200
+
+        # Super-admin also accesses Slide Presenter even on a separate password course.
+        client.cookies.clear()
+        admin_login = client.post(
+            "/login",
+            data={"password": "admin-secret-key"},
+            follow_redirects=False,
+        )
+        assert admin_login.status_code == 303
+        assert client.get("/c/locked-slides/slides/s2").status_code == 200
 
 
 def _create_lab_course(

@@ -34,6 +34,8 @@ Canonical vocabulary for **PolyMD**. Use these terms consistently across code, t
   - _Avoid_: syllabus bank, item database.
 - **Cohort Report**: A folder containing a cohort summary (`README.md`) and individual team/student report files (`report_*.md`) driven by YAML frontmatter scores and criteria, displayed under Assessments.
   - _Avoid_: evaluation dump, gradebook sheet.
+- **Slide Presenter**: The standalone, full-viewport (`100dvh × 100vw`) teacher-only presentation stage at `/c/{slug}/slides/{session_id}` wrapping precompiled Marp Bespoke or static `<section class="slide">` decks behind a same-origin bridge and unified auto-hiding HUD. Restricted to `teacher` and `super-admin` **Roles** (`can_manage_course`); students receive a clean inline `16:9` preview on the **Session** `Slides` tab without presenter launch controls or `allowfullscreen`.
+  - _Avoid_: projector view, fullscreen viewer.
 
 ## Progressive Release & Evaluation
 

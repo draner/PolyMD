@@ -156,9 +156,7 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         "/c/demo-course/session/s2?tab=lesson",
         "/c/demo-course/session/s2?tab=slides",
         "/c/demo-course/session/s2?tab=solution",
-        "/c/demo-course/slides/s1",
         "/c/demo-course/slides/s1/raw",
-        "/c/demo-course/slides/s2",
         "/c/demo-course/slides/s2/raw",
         "/c/demo-course/resources",
         "/c/demo-course/assessments",
@@ -167,6 +165,12 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
     with TestClient(app_instance) as client:
         health = client.get("/healthz")
         assert health.status_code == 200
+
+        # Anonymous visitors cannot open the teacher-only Slide Presenter stage.
+        for presenter_route in ("/c/demo-course/slides/s1", "/c/demo-course/slides/s2"):
+            blocked = client.get(presenter_route)
+            assert blocked.status_code == 403
+            _assert_no_external_cdns(blocked.text, route=presenter_route)
 
         for route in html_routes:
             resp = client.get(route)

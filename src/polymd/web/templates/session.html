@@ -157,7 +157,7 @@
         <span>{{ t(lang, "session.markdown_short") }}</span>
       </a>
       {% endif %}
-      {% if session.slides and (tabs | selectattr('content_type', 'equalto', 'slides') | selectattr('is_locked', 'equalto', false) | list | length > 0) %}
+      {% if session.slides and course_perms.can_manage_course %}
       <a href="/c/{{ course_slug }}/slides/{{ session.id }}" class="btn btn-xs btn-dark">
         <i data-lucide="presentation" class="w-3.5 h-3.5" aria-hidden="true"></i>
         <span>{{ t(lang, "session.projector_short") }}</span>
@@ -241,7 +241,7 @@
           {% endif %}
         </div>
         <div class="studio-meta-row">
-          {% if slides_doc.has_html or slides_doc.has_pdf or slides_doc.has_source %}
+          {% if course_perms.can_manage_course and (slides_doc.has_html or slides_doc.has_pdf or slides_doc.has_source) %}
           <a href="/c/{{ course_slug }}/slides/{{ session.id }}" class="btn btn-xs btn-dark">
             <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span>{{ t(lang, "slides.open_fullscreen") }}</span>
@@ -256,12 +256,12 @@
         </div>
       </div>
       {% if slides_doc.has_html %}
-      <div class="polymd-slides-frame-wrap">
+      <div class="polymd-slides-frame-wrap polymd-slides-preview-16x9">
         <iframe
-          src="/c/{{ course_slug }}/slides/{{ session.id }}/raw"
+          src="/c/{{ course_slug }}/slides/{{ session.id }}/raw?embed=preview"
           title="{{ t(lang, 'slides.iframe_title', session_title=session.title) }}"
           class="polymd-slides-iframe"
-          allowfullscreen
+          {% if course_perms.can_manage_course %}allowfullscreen{% endif %}
         ></iframe>
       </div>
       {% elif slides_doc.has_source %}
