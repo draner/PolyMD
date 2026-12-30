@@ -2,13 +2,9 @@
 
 {% block title %}{{ t(lang, "admin.course_title", course_title=manifest.title) }}{% endblock %}
 
-{% block header_nav %}
-{% include "partials/course_nav.html" %}
-{% endblock %}
-
 {% block breadcrumb %}
-<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
-  <ol class="polymd-breadcrumb-list">
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="sas-breadcrumb">
+  <ol class="sas-breadcrumb-list">
     <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
     <li><a href="/c/{{ course_slug }}">{{ manifest.title }}</a></li>
     <li aria-current="page">{{ t(lang, "nav.admin") }}</li>
@@ -18,86 +14,795 @@
 
 {% block content %}
 <div
-  class="polymd-admin-shell admin-studio"
+  class="sas-admin-shell"
   data-course-admin="{{ course_slug }}"
   data-analytics-url="/api/c/{{ course_slug }}/admin/analytics"
   data-export-gradebook-url="/api/c/{{ course_slug }}/admin/export/gradebook.csv"
   data-export-quiz-url="/api/c/{{ course_slug }}/admin/export/quiz.csv"
   data-export-json-url="/api/c/{{ course_slug }}/admin/export/analytics.json"
   data-delete-url-template="/api/c/{{ course_slug }}/admin/submissions/{id}"
+  data-toggle-session-url="/api/c/{{ course_slug }}/admin/toggle-session"
   data-aggregation="{{ aggregation_policy }}"
+  data-active-section="{{ active_section }}"
+  data-active-tab="{{ active_tab }}"
   data-selected-quiz="{{ selected_quiz.quiz_id if selected_quiz else '' }}"
   data-has-cohort="{{ 'true' if has_cohort_reports else 'false' }}"
   data-drip-pill-template="{{ t(lang, 'nav.drip_progress_pill') }}"
   data-i18n='{{ admin_js_labels | tojson }}'
 >
-  <header class="polymd-admin-header admin-studio-header">
-    <div>
-      <p class="eyebrow">{{ manifest.code or course_slug }}</p>
-      <h1 class="polymd-page-title font-serif">{{ t(lang, "admin.course_heading") }} — {{ manifest.title }}</h1>
-      <p class="polymd-muted text-xs" data-drip-summary-text data-summary-template="{{ t(lang, 'course.progress_summary') }}">
+  <header class="sas-admin-header">
+    <div class="sas-admin-header-copy">
+      <p class="sas-admin-eyebrow">{{ manifest.code or course_slug }}</p>
+      <h1 class="sas-admin-title">{{ t(lang, "admin.course_heading") }} — {{ manifest.title }}</h1>
+      <p class="sas-admin-subtitle" data-drip-summary-text data-summary-template="{{ t(lang, 'course.progress_summary') }}">
         {{ t(lang, "course.progress_summary", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}
       </p>
     </div>
-    <div class="admin-header-actions">
-      <a href="/c/{{ course_slug }}" class="btn btn-xs">{{ t(lang, "session.back_to_course") }}</a>
+    <div class="sas-admin-header-actions">
+      <a href="/c/{{ course_slug }}" class="sas-btn">
+        <i data-lucide="arrow-left" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.back_to_course") }}</span>
+      </a>
     </div>
   </header>
 
   <div
     id="course-admin-feedback"
-    class="polymd-admin-feedback"
+    class="sas-admin-feedback"
     role="status"
     aria-live="polite"
     hidden
   ></div>
 
-  <section aria-label="{{ t(lang, 'admin.course_heading') }}" class="kpi-grid-4">
-    <article class="studio-card kpi-card">
-      <span class="eyebrow">{{ t(lang, "admin.kpi_sessions") }}</span>
-      <strong class="kpi-value font-serif" data-kpi-sessions>{{ drip_rows | length }}</strong>
-      <span class="kpi-sub">{{ t(lang, "admin.kpi_sessions_sub", count=drip_rows | length) }}</span>
-    </article>
-    <article class="studio-card kpi-card">
-      <span class="eyebrow">{{ t(lang, "admin.kpi_students") }}</span>
-      <strong class="kpi-value font-serif" data-kpi-students>{{ analytics.distinct_students }}</strong>
-      <span class="kpi-sub">{{ t(lang, "admin.kpi_students_sub") }}</span>
-    </article>
-    <article class="studio-card kpi-card">
-      <span class="eyebrow">{{ t(lang, "admin.kpi_submissions") }}</span>
-      <strong class="kpi-value font-serif" data-kpi-submissions>{{ analytics.total_submissions }}</strong>
-      <span class="kpi-sub" data-kpi-submissions-sub>{{ t(lang, "admin.kpi_submissions_sub", active=analytics.total_active_quizzes) }}</span>
-    </article>
-    <article class="studio-card kpi-card">
-      <span class="eyebrow">{{ t(lang, "admin.kpi_drip") }}</span>
-      <strong class="kpi-value font-serif" data-kpi-drip-pct>{{ drip_summary.percentage }}%</strong>
-      <span class="kpi-sub" data-kpi-drip-sub>{{ t(lang, "admin.kpi_drip_sub", unlocked=drip_summary.unlocked, total=drip_summary.total) }}</span>
-    </article>
+  <div
+    class="sas-admin-section-tabs"
+    role="tablist"
+    data-custom-tablist
+    data-section-tablist
+    aria-label="{{ t(lang, 'admin.sections_aria_label') }}"
+  >
+    <button
+      type="button"
+      id="admin-section-tab-drip"
+      class="sas-admin-section-tab"
+      role="tab"
+      aria-selected="{{ 'true' if active_section == 'drip' else 'false' }}"
+      aria-controls="admin-section-panel-drip"
+      tabindex="{{ '0' if active_section == 'drip' else '-1' }}"
+      data-admin-section-tab="drip"
+    >
+      <i data-lucide="layers" aria-hidden="true"></i>
+      <span>{{ t(lang, "admin.section_drip") }}</span>
+    </button>
+    <button
+      type="button"
+      id="admin-section-tab-analytics"
+      class="sas-admin-section-tab"
+      role="tab"
+      aria-selected="{{ 'true' if active_section == 'analytics' else 'false' }}"
+      aria-controls="admin-section-panel-analytics"
+      tabindex="{{ '0' if active_section == 'analytics' else '-1' }}"
+      data-admin-section-tab="analytics"
+    >
+      <i data-lucide="bar-chart-3" aria-hidden="true"></i>
+      <span>{{ t(lang, "admin.section_analytics") }}</span>
+    </button>
+    <button
+      type="button"
+      id="admin-section-tab-sync"
+      class="sas-admin-section-tab"
+      role="tab"
+      aria-selected="{{ 'true' if active_section == 'sync' else 'false' }}"
+      aria-controls="admin-section-panel-sync"
+      tabindex="{{ '0' if active_section == 'sync' else '-1' }}"
+      data-admin-section-tab="sync"
+    >
+      <i data-lucide="refresh-cw" aria-hidden="true"></i>
+      <span>{{ t(lang, "admin.section_sync") }}</span>
+    </button>
+  </div>
+
+  <!-- Section 1: Drip Content -->
+  <section
+    id="admin-section-panel-drip"
+    class="sas-admin-section-panel"
+    role="tabpanel"
+    aria-labelledby="admin-section-tab-drip"
+    data-admin-section-panel="drip"
+    {% if active_section != 'drip' %}hidden{% endif %}
+  >
+    <div aria-label="{{ t(lang, 'admin.course_heading') }}" class="sas-kpi-grid">
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.kpi_sessions") }}</span>
+        <strong class="sas-kpi-value" data-kpi-sessions>{{ drip_rows | length }}</strong>
+        <span class="sas-kpi-sub">{{ t(lang, "admin.kpi_sessions_sub", count=drip_rows | length) }}</span>
+      </article>
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.kpi_students") }}</span>
+        <strong class="sas-kpi-value" data-kpi-students>{{ analytics.distinct_students }}</strong>
+        <span class="sas-kpi-sub">{{ t(lang, "admin.kpi_students_sub") }}</span>
+      </article>
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.kpi_submissions") }}</span>
+        <strong class="sas-kpi-value" data-kpi-submissions>{{ analytics.total_submissions }}</strong>
+        <span class="sas-kpi-sub" data-kpi-submissions-sub>{{ t(lang, "admin.kpi_submissions_sub", active=analytics.total_active_quizzes) }}</span>
+      </article>
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.kpi_drip") }}</span>
+        <strong class="sas-kpi-value" data-kpi-drip-pct>{{ drip_summary.percentage }}%</strong>
+        <span class="sas-kpi-sub" data-kpi-drip-sub>{{ t(lang, "admin.kpi_drip_sub", unlocked=drip_summary.unlocked, total=drip_summary.total) }}</span>
+      </article>
+    </div>
+
+    <div class="sas-admin-card">
+      <div class="sas-admin-card-header">
+        <div>
+          <h2 id="drip-matrix-heading" class="sas-admin-section-title">{{ t(lang, "admin.drip_heading") }}</h2>
+          <p class="sas-admin-muted">{{ t(lang, "admin.drip_subtitle") }}</p>
+        </div>
+        <div class="sas-admin-actions" role="group" aria-label="{{ t(lang, 'admin.bulk_actions_heading') }}">
+          <button
+            type="button"
+            class="sas-btn sas-btn-sm sas-btn-success"
+            data-admin-drip-bulk="/api/c/{{ course_slug }}/admin/unlock-all"
+            data-feedback-target="course-admin-feedback"
+          >
+            <i data-lucide="unlock" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.unlock_all") }}</span>
+          </button>
+          <button
+            type="button"
+            class="sas-btn sas-btn-sm sas-btn-warning"
+            data-admin-drip-bulk="/api/c/{{ course_slug }}/admin/exam-mode"
+            data-feedback-target="course-admin-feedback"
+          >
+            <i data-lucide="clipboard-check" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.exam_mode") }}</span>
+          </button>
+          <button
+            type="button"
+            class="sas-btn sas-btn-sm"
+            data-admin-drip-bulk="/api/c/{{ course_slug }}/admin/lock-all"
+            data-feedback-target="course-admin-feedback"
+          >
+            <i data-lucide="lock" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.lock_all") }}</span>
+          </button>
+          <a href="/api/c/{{ course_slug }}/admin/drip/export" class="sas-btn sas-btn-sm sas-btn-ghost">
+            <i data-lucide="download" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.export_drip") }}</span>
+          </a>
+        </div>
+      </div>
+
+      {% if drip_rows %}
+      <div class="sas-table-wrap">
+        <table class="sas-table">
+          <caption class="sr-only">{{ t(lang, "admin.drip_heading") }}</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="sas-sticky-col">{{ t(lang, "admin.session_column") }}</th>
+              {% for ct in content_types %}
+              <th scope="col" class="sas-cell-center">{{ t(lang, "session.tab_" ~ ct) }}</th>
+              {% endfor %}
+              <th scope="col" class="sas-cell-center">{{ t(lang, "admin.row_actions_col") }}</th>
+              <th scope="col" class="sas-cell-num">{{ t(lang, "admin.drip_projection_column") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in drip_rows %}
+            <tr data-drip-session-row="{{ row.session_id }}">
+              <th scope="row" class="sas-sticky-col">
+                <div class="sas-session-cell">
+                  <span class="sas-badge sas-mono">{{ row.badge }}</span>
+                  <div>
+                    <a href="/c/{{ course_slug }}/session/{{ row.session_id }}" class="sas-table-link">{{ row.title }}</a>
+                    {% if row.duration %}
+                    <div class="sas-table-sub">{{ row.duration }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              </th>
+              {% for cell in row.cells %}
+              <td class="sas-cell-center">
+                {% if cell.configured %}
+                <button
+                  type="button"
+                  class="sas-drip-pill {{ 'is-on-' ~ cell.content_type if cell.is_visible else 'is-off' }}"
+                  data-drip-toggle
+                  data-toggle-url="/api/c/{{ course_slug }}/admin/toggle"
+                  data-session-id="{{ row.session_id }}"
+                  data-content-type="{{ cell.content_type }}"
+                  data-feedback-target="course-admin-feedback"
+                  aria-pressed="{{ 'true' if cell.is_visible else 'false' }}"
+                  aria-label="{{ t(lang, 'admin.toggle_aria', type=t(lang, 'session.tab_' ~ cell.content_type), session=row.title) }}"
+                >
+                  <i data-lucide="{{ 'eye' if cell.is_visible else 'eye-off' }}" data-drip-pill-icon aria-hidden="true"></i>
+                  <span data-drip-pill-label>{{ t(lang, "admin.drip_published") if cell.is_visible else t(lang, "admin.drip_hidden") }}</span>
+                </button>
+                {% else %}
+                <span class="sas-admin-meta" aria-label="{{ t(lang, 'admin.not_configured') }}">—</span>
+                {% endif %}
+              </td>
+              {% endfor %}
+              <td class="sas-cell-center">
+                <div class="sas-row-actions">
+                  <button
+                    type="button"
+                    class="sas-btn sas-btn-sm sas-btn-success"
+                    data-drip-row-toggle
+                    data-toggle-session-url="/api/c/{{ course_slug }}/admin/toggle-session"
+                    data-session-id="{{ row.session_id }}"
+                    data-session-title="{{ row.title }}"
+                    data-is-visible="true"
+                    aria-label="{{ t(lang, 'admin.row_publish_aria', session=row.title) }}"
+                  >
+                    <i data-lucide="eye" aria-hidden="true"></i>
+                    <span>{{ t(lang, "admin.row_publish") }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="sas-btn sas-btn-sm"
+                    data-drip-row-toggle
+                    data-toggle-session-url="/api/c/{{ course_slug }}/admin/toggle-session"
+                    data-session-id="{{ row.session_id }}"
+                    data-session-title="{{ row.title }}"
+                    data-is-visible="false"
+                    aria-label="{{ t(lang, 'admin.row_hide_aria', session=row.title) }}"
+                  >
+                    <i data-lucide="eye-off" aria-hidden="true"></i>
+                    <span>{{ t(lang, "admin.row_hide") }}</span>
+                  </button>
+                </div>
+              </td>
+              <td class="sas-cell-num">
+                {% if row.has_slides %}
+                <a href="/c/{{ course_slug }}/slides/{{ row.session_id }}" class="sas-btn sas-btn-sm">
+                  <i data-lucide="presentation" aria-hidden="true"></i>
+                  <span>{{ t(lang, "admin.drip_project_action") }}</span>
+                </a>
+                {% else %}
+                <span class="sas-admin-meta">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="sas-card sas-empty-state">
+        <p class="sas-admin-muted">{{ t(lang, "course.no_sessions") }}</p>
+      </div>
+      {% endif %}
+
+      <details class="sas-import-details">
+        <summary class="sas-import-summary">{{ t(lang, "admin.drip_import_summary") }}</summary>
+        <form
+          class="sas-import-form"
+          data-admin-drip-import-form
+          action="/api/c/{{ course_slug }}/admin/drip/import"
+          data-feedback-target="course-admin-feedback"
+        >
+          <label for="drip-import-json" class="sas-label">{{ t(lang, "admin.import_label") }}</label>
+          <textarea
+            id="drip-import-json"
+            name="matrix_json"
+            rows="3"
+            class="sas-textarea"
+            placeholder='{"matrix": {}}'
+          ></textarea>
+          <div>
+            <button type="submit" class="sas-btn sas-btn-primary sas-btn-sm">
+              <i data-lucide="upload" aria-hidden="true"></i>
+              <span>{{ t(lang, "admin.import_drip") }}</span>
+            </button>
+          </div>
+        </form>
+      </details>
+    </div>
   </section>
 
-  <section aria-labelledby="sync-section-heading" class="studio-card admin-card">
-    <div class="admin-card-header">
-      <div>
-        <h2 id="sync-section-heading" class="admin-section-title font-serif">{{ t(lang, "admin.sync_heading") }}</h2>
+  <!-- Section 2: Analytics / Gradebook / Submissions -->
+  <section
+    id="admin-section-panel-analytics"
+    class="sas-admin-section-panel"
+    role="tabpanel"
+    aria-labelledby="admin-section-tab-analytics"
+    data-admin-section-panel="analytics"
+    {% if active_section != 'analytics' %}hidden{% endif %}
+  >
+    <div class="sas-admin-card">
+      <div class="sas-admin-card-header">
+        <div>
+          <h2 id="analytics-heading" class="sas-admin-section-title">{{ t(lang, "admin.analytics_heading") }}</h2>
+          <p class="sas-admin-muted" data-analytics-avg-summary>
+            {% if global_avg_pct is not none %}
+            {{ t(lang, "admin.analytics_avg_summary", policy=aggregation_policy, avg=global_avg_pct) }}
+            {% else %}
+            {{ t(lang, "admin.analytics_no_avg") }}
+            {% endif %}
+          </p>
+        </div>
+        <label class="sas-select-field" for="admin-aggregation-select">
+          <span class="sas-admin-eyebrow">{{ t(lang, "admin.policy_label") }}</span>
+          <select id="admin-aggregation-select" class="sas-select" data-aggregation-select>
+            {% for p in aggregation_policies %}
+            <option value="{{ p }}"{% if p == aggregation_policy %} selected{% endif %}>{{ t(lang, "admin.policy_" ~ p) }}</option>
+            {% endfor %}
+          </select>
+        </label>
       </div>
-      <div class="admin-sync-inline">
-        {% set status_val = sync_state.status if sync_state else "never" %}
-        <span
-          class="polymd-badge polymd-status-{{ status_val }}"
-          data-sync-status="{{ course_slug }}"
-          data-status-labels='{{ {"ok": t(lang, "admin.status_ok"), "local": t(lang, "admin.status_local"), "error": t(lang, "admin.status_error"), "never": t(lang, "admin.status_never")} | tojson }}'
-        >
-          {{ t(lang, "admin.status_" ~ status_val) }}
-        </span>
-        <span class="polymd-mono admin-sync-chip" data-sync-commit="{{ course_slug }}">
-          {{ sync_state.commit_sha[:7] if sync_state and sync_state.commit_sha else "—" }}
-        </span>
-        <span class="polymd-mono admin-sync-chip" data-sync-time="{{ course_slug }}">
-          {{ sync_state.last_synced_at.isoformat()[:19].replace("T", " ") if sync_state else "—" }}
-        </span>
+
+      <!-- Unified export control bar -->
+      <div class="sas-export-bar" role="group" aria-label="{{ t(lang, 'admin.export_group_label') }}" data-export-group>
+        <div class="sas-export-controls">
+          <span class="sas-admin-eyebrow">{{ t(lang, "admin.export_group_label") }}</span>
+          <label class="sas-checkbox-label">
+            <input type="checkbox" data-excel-fr-toggle>
+            <span>{{ t(lang, "admin.gb_excel_fr") }}</span>
+          </label>
+        </div>
+        <div class="sas-export-controls">
+          <a
+            href="/api/c/{{ course_slug }}/admin/export/gradebook.csv?aggregation={{ aggregation_policy }}"
+            class="sas-btn sas-btn-sm sas-btn-primary"
+            data-export-gradebook
+          >
+            <i data-lucide="file-spreadsheet" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.gb_export_csv") }}</span>
+          </a>
+          <a
+            {% if selected_quiz %}
+            href="/api/c/{{ course_slug }}/admin/export/quiz.csv?quiz_id={{ selected_quiz.quiz_id }}&amp;aggregation={{ aggregation_policy }}"
+            {% else %}
+            aria-disabled="true"
+            tabindex="-1"
+            {% endif %}
+            class="sas-btn sas-btn-sm"
+            data-export-quiz
+          >
+            <i data-lucide="download" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.gb_export_quiz_csv") }}</span>
+          </a>
+          <a
+            href="/api/c/{{ course_slug }}/admin/export/analytics.json?aggregation={{ aggregation_policy }}"
+            class="sas-btn sas-btn-sm"
+            data-export-json
+          >
+            <i data-lucide="braces" aria-hidden="true"></i>
+            <span>{{ t(lang, "admin.gb_export_json") }}</span>
+          </a>
+          <a href="/api/c/{{ course_slug }}/admin/quiz/export.csv" class="sas-btn sas-btn-sm sas-btn-ghost">
+            <span>{{ t(lang, "admin.export_csv") }}</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="sas-pill-tabs" role="tablist" data-custom-tablist data-analytics-tablist aria-label="{{ t(lang, 'admin.tabs_aria_label') }}">
         <button
           type="button"
-          class="btn btn-xs"
+          id="admin-tab-quiz"
+          class="sas-pill-tab"
+          role="tab"
+          aria-selected="{{ 'true' if active_tab == 'quiz' else 'false' }}"
+          aria-controls="admin-panel-quiz"
+          tabindex="{{ '0' if active_tab == 'quiz' else '-1' }}"
+          data-admin-tab="quiz"
+        >
+          {{ t(lang, "admin.tab_by_quiz") }} ({{ analytics.quizzes | length }})
+        </button>
+        <button
+          type="button"
+          id="admin-tab-gradebook"
+          class="sas-pill-tab"
+          role="tab"
+          aria-selected="{{ 'true' if active_tab == 'gradebook' else 'false' }}"
+          aria-controls="admin-panel-gradebook"
+          tabindex="{{ '0' if active_tab == 'gradebook' else '-1' }}"
+          data-admin-tab="gradebook"
+        >
+          {{ t(lang, "admin.tab_gradebook") }} ({{ analytics.gradebook_rows | length }})
+        </button>
+        <button
+          type="button"
+          id="admin-tab-submissions"
+          class="sas-pill-tab"
+          role="tab"
+          aria-selected="{{ 'true' if active_tab == 'submissions' else 'false' }}"
+          aria-controls="admin-panel-submissions"
+          tabindex="{{ '0' if active_tab == 'submissions' else '-1' }}"
+          data-admin-tab="submissions"
+        >
+          {{ t(lang, "admin.tab_submissions") }} (<span data-sub-tab-count>{{ analytics.submissions | length }}</span>)
+        </button>
+      </div>
+
+      <div
+        id="admin-panel-quiz"
+        class="sas-admin-tabpanel"
+        role="tabpanel"
+        aria-labelledby="admin-tab-quiz"
+        data-admin-panel="quiz"
+        {% if active_tab != 'quiz' %}hidden{% endif %}
+      >
+        {% if analytics.quizzes %}
+        <div class="sas-split-5-7">
+          <div class="sas-table-wrap">
+            <table class="sas-table">
+              <caption class="sr-only">{{ t(lang, "admin.quiz_table_caption") }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="sas-sticky-col">{{ t(lang, "admin.quiz_column") }}</th>
+                  <th scope="col" class="sas-cell-center">{{ t(lang, "admin.quiz_attempts_col") }}</th>
+                  <th scope="col" class="sas-cell-center">{{ t(lang, "admin.quiz_students_col") }}</th>
+                  <th scope="col" class="sas-cell-center">{{ t(lang, "admin.quiz_avg_col") }}</th>
+                  <th scope="col" class="sas-cell-center">{{ t(lang, "admin.quiz_pass_col") }}</th>
+                </tr>
+              </thead>
+              <tbody data-quiz-pick-body>
+                {% for qz in analytics.quizzes %}
+                {% set is_selected = selected_quiz and qz.quiz_id == selected_quiz.quiz_id %}
+                <tr class="{% if is_selected %}is-selected-row{% endif %}" data-quiz-row="{{ qz.quiz_id }}">
+                  <th scope="row" class="sas-sticky-col">
+                    <button
+                      type="button"
+                      class="sas-quiz-pick-btn"
+                      data-quiz-pick="{{ qz.quiz_id }}"
+                      aria-pressed="{{ 'true' if is_selected else 'false' }}"
+                      aria-label="{{ t(lang, 'admin.select_quiz_aria', title=qz.title) }}"
+                    >
+                      <strong>{{ qz.title }}</strong>
+                      <span class="sas-quiz-pick-meta">
+                        <span class="sas-mono sas-table-sub">{{ qz.quiz_id }}</span>
+                        {% if qz.archived %}
+                        <span class="sas-badge sas-badge-warning">{{ t(lang, "admin.quiz_archived_badge") }}</span>
+                        {% endif %}
+                      </span>
+                    </button>
+                  </th>
+                  <td class="sas-cell-center sas-mono">{{ qz.attempt_count }}</td>
+                  <td class="sas-cell-center sas-mono">{{ qz.distinct_students }}</td>
+                  <td class="sas-cell-center">
+                    <span class="sas-badge sas-mono {% if qz.avg_percentage >= 70 %}sas-badge-success{% elif qz.avg_percentage >= 50 %}sas-badge-info{% else %}sas-badge-danger{% endif %}">
+                      {{ qz.avg_percentage }}%
+                    </span>
+                  </td>
+                  <td class="sas-cell-center sas-mono">{{ qz.pass_rate }}%</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sas-drilldown" data-quiz-drilldown>
+            {% if selected_quiz %}
+            <div class="sas-drilldown-head">
+              <div class="sas-inline-row">
+                <strong>{{ selected_quiz.title }}</strong>
+                <span class="sas-mono sas-admin-meta">{{ selected_quiz.quiz_id }}</span>
+                {% if selected_quiz.archived %}
+                <span class="sas-badge sas-badge-warning">{{ t(lang, "admin.quiz_archived_badge") }}</span>
+                {% endif %}
+              </div>
+              <span class="sas-mono sas-admin-meta">
+                {{ t(lang, "admin.quiz_median_label") }}: {{ selected_quiz.median_percentage }}% · {{ t(lang, "admin.quiz_minmax_label") }}: {{ selected_quiz.min_percentage }}% / {{ selected_quiz.max_percentage }}%
+              </span>
+            </div>
+
+            <div class="sas-split-2">
+              <div class="sas-subcard">
+                <h3 class="sas-subcard-title">{{ t(lang, "admin.quiz_distribution_heading", policy=aggregation_policy) }}</h3>
+                <div class="sas-bar-list">
+                  {% for bucket_key, bucket_label in distribution_buckets %}
+                  {% set bucket_count = selected_quiz.distribution.get(bucket_key, 0) %}
+                  {% set bucket_pct = ((bucket_count / selected_dist_max) * 100) | round(0, 'common') | int %}
+                  <div class="sas-bar-row">
+                    <span>{{ bucket_label }}</span>
+                    <div class="sas-bar-track" aria-hidden="true">
+                      <div class="sas-bar-fill" style="width: {{ bucket_pct }}%;"></div>
+                    </div>
+                    <span class="sas-cell-num sas-mono">{{ bucket_count }}</span>
+                  </div>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="sas-subcard">
+                <h3 class="sas-subcard-title">{{ t(lang, "admin.quiz_distractors_heading") }}</h3>
+                {% if selected_quiz.per_question %}
+                <div class="sas-question-list">
+                  {% for pq in selected_quiz.per_question %}
+                  <div class="sas-question-item">
+                    <div class="sas-inline-between">
+                      <strong>{{ t(lang, "quiz.question_label", number=pq.question_number) }}</strong>
+                      <span class="sas-badge {% if pq.accuracy >= 70 %}sas-badge-success{% elif pq.accuracy >= 50 %}sas-badge-warning{% else %}sas-badge-danger{% endif %}">
+                        {{ t(lang, "admin.quiz_correct_badge", acc=pq.accuracy) }}
+                      </span>
+                    </div>
+                    <div class="sas-option-badges">
+                      {% for letter in option_letters %}
+                      <span class="sas-badge sas-mono">{{ letter }}:{{ pq.options.get(letter, 0) }}</span>
+                      {% endfor %}
+                      {% for opt_key, opt_count in pq.options.items() %}
+                      {% if opt_key not in option_letters %}
+                      <span class="sas-badge sas-mono">{{ opt_key }}:{{ opt_count }}</span>
+                      {% endif %}
+                      {% endfor %}
+                      <span class="sas-badge sas-badge-warning sas-mono">{{ t(lang, "admin.quiz_unanswered_label", count=pq.unanswered) }}</span>
+                    </div>
+                  </div>
+                  {% endfor %}
+                </div>
+                {% else %}
+                <p class="sas-admin-muted">{{ t(lang, "admin.quiz_no_attempts") }}</p>
+                {% endif %}
+              </div>
+            </div>
+            {% else %}
+            <p class="sas-admin-muted">{{ t(lang, "admin.select_quiz_hint") }}</p>
+            {% endif %}
+          </div>
+        </div>
+        {% else %}
+        <p class="sas-admin-muted">{{ t(lang, "admin.no_submissions") }}</p>
+        {% endif %}
+      </div>
+
+      <div
+        id="admin-panel-gradebook"
+        class="sas-admin-tabpanel"
+        role="tabpanel"
+        aria-labelledby="admin-tab-gradebook"
+        data-admin-panel="gradebook"
+        {% if active_tab != 'gradebook' %}hidden{% endif %}
+      >
+        <div class="sas-filter-bar">
+          <div class="sas-search-wrap">
+            <label class="sr-only" for="admin-gb-search">{{ t(lang, "admin.gb_search_label") }}</label>
+            <i data-lucide="search" class="sas-search-icon" aria-hidden="true"></i>
+            <input
+              id="admin-gb-search"
+              type="search"
+              class="sas-input sas-search-input"
+              placeholder="{{ t(lang, 'admin.gb_search_placeholder') }}"
+              data-gb-search
+            >
+          </div>
+          <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-gb-sort-status></div>
+        </div>
+
+        <div class="sas-table-wrap">
+          <table class="sas-table">
+            <caption class="sr-only">{{ t(lang, "admin.tab_gradebook") }}</caption>
+            <thead data-gb-table-head>
+              <tr>
+                <th scope="col" class="sas-sticky-col" aria-sort="ascending">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-gb-sort-key="student"
+                    aria-label="{{ t(lang, 'admin.sort_by_aria', column=t(lang, 'admin.student_column')) }}"
+                  >
+                    <span>{{ t(lang, "admin.student_column") }}</span>
+                    <span class="sas-sort-indicator" aria-hidden="true">▲</span>
+                  </button>
+                </th>
+                {% for col in analytics.gradebook_columns %}
+                <th scope="col" class="sas-cell-center" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-gb-sort-key="quiz:{{ col.quiz_id }}"
+                    aria-label="{{ t(lang, 'admin.sort_by_aria', column=col.quiz_id) }}"
+                  >
+                    <span>{{ col.quiz_id }}</span>
+                    {% if col.archived %}
+                    <span class="sas-badge sas-badge-warning">{{ t(lang, "admin.archived_short") }}</span>
+                    {% endif %}
+                    <span class="sas-sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                {% endfor %}
+                <th scope="col" class="sas-cell-center" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-gb-sort-key="completed"
+                    aria-label="{{ t(lang, 'admin.sort_by_aria', column=t(lang, 'admin.gb_completed_col')) }}"
+                  >
+                    <span>{{ t(lang, "admin.gb_completed_col") }}</span>
+                    <span class="sas-sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="sas-cell-num" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-gb-sort-key="avg_attempted_pct"
+                    aria-label="{{ t(lang, 'admin.sort_by_aria', column=t(lang, 'admin.gb_avg_attempted_col')) }}"
+                  >
+                    <span>{{ t(lang, "admin.gb_avg_attempted_col") }}</span>
+                    <span class="sas-sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="sas-cell-num" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-gb-sort-key="avg_all_pct"
+                    aria-label="{{ t(lang, 'admin.sort_by_aria', column=t(lang, 'admin.gb_avg_all_col')) }}"
+                  >
+                    <span>{{ t(lang, "admin.gb_avg_all_col") }}</span>
+                    <span class="sas-sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                {% if has_cohort_reports %}
+                <th scope="col" class="sas-cell-num" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-gb-sort-key="cohort_report_score"
+                    aria-label="{{ t(lang, 'admin.sort_by_aria', column=t(lang, 'admin.gb_cohort_col')) }}"
+                  >
+                    <span>{{ t(lang, "admin.gb_cohort_col") }}</span>
+                    <span class="sas-sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                {% endif %}
+              </tr>
+            </thead>
+            <tbody data-gb-table-body>
+              {% if analytics.gradebook_rows %}
+              {% for row in analytics.gradebook_rows %}
+              <tr data-gb-row data-gb-search-text="{{ (row.student_name ~ ' ' ~ row.student_key) | lower }}">
+                <th scope="row" class="sas-sticky-col">
+                  <strong>{{ row.student_name }}</strong>
+                  <div class="sas-mono sas-table-sub">{{ row.student_key }}</div>
+                </th>
+                {% for col in analytics.gradebook_columns %}
+                {% set cell = row.scores.get(col.quiz_id) %}
+                <td class="sas-cell-center sas-mono">
+                  {% if cell %}
+                  <strong>{{ cell.score }}/{{ cell.total }}</strong>
+                  <div class="sas-table-sub">{{ cell.percentage }}%</div>
+                  {% else %}
+                  <span class="sas-admin-meta">—</span>
+                  {% endif %}
+                </td>
+                {% endfor %}
+                <td class="sas-cell-center sas-mono">{{ row.completed }}/{{ row.total_active }}</td>
+                <td class="sas-cell-num sas-mono">
+                  <strong>{{ row.avg_attempted_pct ~ '%' if row.avg_attempted_pct is not none else '—' }}</strong>
+                </td>
+                <td class="sas-cell-num sas-mono sas-admin-meta">{{ row.avg_all_pct }}%</td>
+                {% if has_cohort_reports %}
+                <td class="sas-cell-num sas-mono">
+                  {% if row.cohort_report_score is not none %}
+                  <span class="sas-badge sas-badge-info">{{ row.cohort_report_score }}</span>
+                  {% else %}
+                  <span class="sas-admin-meta">—</span>
+                  {% endif %}
+                </td>
+                {% endif %}
+              </tr>
+              {% endfor %}
+              {% else %}
+              <tr>
+                <td colspan="{{ 4 + (analytics.gradebook_columns | length) + (1 if has_cohort_reports else 0) }}" class="sas-admin-muted">
+                  {{ t(lang, "admin.no_submissions") }}
+                </td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+        <p class="sas-admin-meta" data-gb-policy-note>
+          {{ t(lang, "admin.gb_cohort_note", policy=aggregation_policy) }}
+        </p>
+      </div>
+
+      <div
+        id="admin-panel-submissions"
+        class="sas-admin-tabpanel"
+        role="tabpanel"
+        aria-labelledby="admin-tab-submissions"
+        data-admin-panel="submissions"
+        {% if active_tab != 'submissions' %}hidden{% endif %}
+      >
+        <div class="sas-filter-bar">
+          <div class="sas-select-field">
+            <label class="sas-admin-eyebrow" for="admin-sub-filter">{{ t(lang, "admin.sub_filter_label") }}</label>
+            <select id="admin-sub-filter" class="sas-select" data-sub-filter>
+              <option value="all">{{ t(lang, "admin.sub_filter_all", count=analytics.submissions | length) }}</option>
+              {% for qz in analytics.quizzes %}
+              <option value="{{ qz.quiz_id }}">{{ qz.quiz_id }}{% if qz.archived %} ({{ t(lang, "admin.archived_short") }}){% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <p class="sas-admin-meta">{{ t(lang, "admin.sub_policy_note") }}</p>
+        </div>
+
+        <div class="sas-table-wrap">
+          <table class="sas-table">
+            <caption class="sr-only">{{ t(lang, "admin.submissions_table_caption") }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ t(lang, "admin.submitted_at_column") }}</th>
+                <th scope="col" class="sas-sticky-col">{{ t(lang, "admin.student_column") }}</th>
+                <th scope="col">{{ t(lang, "admin.quiz_column") }}</th>
+                <th scope="col" class="sas-cell-center">{{ t(lang, "admin.score_column") }}</th>
+                <th scope="col" class="sas-cell-num">{{ t(lang, "admin.sub_action_col") }}</th>
+              </tr>
+            </thead>
+            <tbody data-sub-table-body>
+              {% if submissions %}
+              {% for sub in submissions %}
+              <tr data-sub-row data-sub-quiz="{{ sub.quiz_id }}">
+                <td class="sas-mono sas-cell-date">{{ sub.submitted_at.isoformat()[:19].replace("T", " ") }}</td>
+                <th scope="row" class="sas-sticky-col">
+                  <strong>{{ sub.student_name }}</strong>
+                  <div class="sas-mono sas-table-sub">{{ sub.student_key }}</div>
+                </th>
+                <td>
+                  <span class="sas-mono">{{ sub.quiz_id }}</span>
+                  {% if sub.archived %}
+                  <span class="sas-badge sas-badge-warning">{{ t(lang, "admin.quiz_archived_badge") }}</span>
+                  {% endif %}
+                  {% if sub.is_single_attempt %}
+                  <span class="sas-badge sas-badge-info">{{ t(lang, "admin.quiz_single_attempt_badge") }}</span>
+                  {% endif %}
+                </td>
+                <td class="sas-cell-center sas-mono">
+                  {{ sub.score }} / {{ sub.total }} ({{ sub.percentage }}%)
+                </td>
+                <td class="sas-cell-num">
+                  <button
+                    type="button"
+                    class="sas-btn sas-btn-sm sas-btn-danger"
+                    data-delete-submission-btn
+                    data-submission-id="{{ sub.id }}"
+                    data-submission-student="{{ sub.student_name }}"
+                    data-submission-quiz="{{ sub.quiz_id }}"
+                    data-submission-score="{{ sub.score }} / {{ sub.total }} ({{ sub.percentage }}%)"
+                    aria-label="{{ t(lang, 'admin.sub_delete_aria', student=sub.student_name, quiz=sub.quiz_id) }}"
+                  >
+                    <i data-lucide="trash-2" aria-hidden="true"></i>
+                    <span>{{ t(lang, "admin.sub_delete_button") }}</span>
+                  </button>
+                </td>
+              </tr>
+              {% endfor %}
+              {% else %}
+              <tr>
+                <td colspan="5" class="sas-admin-muted">{{ t(lang, "admin.no_submissions") }}</td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Sync State -->
+  <section
+    id="admin-section-panel-sync"
+    class="sas-admin-section-panel"
+    role="tabpanel"
+    aria-labelledby="admin-section-tab-sync"
+    data-admin-section-panel="sync"
+    {% if active_section != 'sync' %}hidden{% endif %}
+  >
+    <div class="sas-admin-card">
+      <div class="sas-admin-card-header">
+        <div>
+          <h2 id="sync-section-heading" class="sas-admin-section-title">{{ t(lang, "admin.sync_heading") }}</h2>
+          <p class="sas-admin-muted">{{ course_slug }}</p>
+        </div>
+        <button
+          type="button"
+          class="sas-btn sas-btn-primary"
           data-sync-trigger
           data-sync-url="/api/c/{{ course_slug }}/admin/sync"
           data-sync-slug="{{ course_slug }}"
@@ -107,576 +812,89 @@
           data-label-error="{{ t(lang, 'admin.sync_failed') }}"
           data-feedback-target="course-admin-feedback"
         >
-          {{ t(lang, "admin.sync_button") }}
+          <i data-lucide="refresh-cw" aria-hidden="true"></i>
+          <span data-sync-btn-label>{{ t(lang, "admin.sync_button") }}</span>
         </button>
       </div>
-    </div>
-    {% if sync_state and sync_state.last_error %}
-    <p class="polymd-table-error polymd-sync-error-box">{{ sync_state.last_error }}</p>
-    {% endif %}
-  </section>
 
-  <section aria-labelledby="drip-matrix-heading" class="studio-card admin-card">
-    <div class="admin-card-header">
-      <div>
-        <h2 id="drip-matrix-heading" class="admin-section-title font-serif">{{ t(lang, "admin.drip_heading") }}</h2>
-        <p class="admin-muted text-xs">{{ t(lang, "admin.drip_subtitle") }}</p>
-      </div>
-      <div class="admin-bulk-actions" role="group" aria-label="{{ t(lang, 'admin.bulk_actions_heading') }}">
-        <button
-          type="button"
-          class="btn btn-xs btn-green"
-          data-admin-drip-bulk="/api/c/{{ course_slug }}/admin/unlock-all"
-          data-feedback-target="course-admin-feedback"
-        >
-          {{ t(lang, "admin.unlock_all") }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-xs btn-amber"
-          data-admin-drip-bulk="/api/c/{{ course_slug }}/admin/exam-mode"
-          data-feedback-target="course-admin-feedback"
-        >
-          {{ t(lang, "admin.exam_mode") }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-xs"
-          data-admin-drip-bulk="/api/c/{{ course_slug }}/admin/lock-all"
-          data-feedback-target="course-admin-feedback"
-        >
-          {{ t(lang, "admin.lock_all") }}
-        </button>
-        <a href="/api/c/{{ course_slug }}/admin/drip/export" class="btn btn-xs btn-ghost">
-          {{ t(lang, "admin.export_drip") }}
-        </a>
-      </div>
-    </div>
-
-    {% if drip_rows %}
-    <div class="polymd-table-wrap admin-table-wrap">
-      <table class="polymd-table admin-table">
-        <caption class="sr-only">{{ t(lang, "admin.drip_heading") }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ t(lang, "admin.session_column") }}</th>
-            {% for ct in content_types %}
-            <th scope="col" class="polymd-cell-center">{{ t(lang, "session.tab_" ~ ct) }}</th>
-            {% endfor %}
-            <th scope="col" class="admin-cell-num">{{ t(lang, "admin.drip_projection_column") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in drip_rows %}
-          <tr>
-            <th scope="row" class="polymd-table-rowhead">
-              <div class="admin-session-cell">
-                <span class="badge polymd-mono">{{ row.badge }}</span>
-                <div>
-                  <a href="/c/{{ course_slug }}/session/{{ row.session_id }}" class="polymd-text-link">{{ row.title }}</a>
-                  {% if row.duration %}
-                  <div class="admin-muted text-xs">{{ row.duration }}</div>
-                  {% endif %}
-                </div>
-              </div>
-            </th>
-            {% for cell in row.cells %}
-            <td class="polymd-cell-center">
-              {% if cell.configured %}
-              <button
-                type="button"
-                class="drip-pill {{ 'is-on-' ~ cell.content_type if cell.is_visible else 'is-off' }}"
-                data-drip-toggle
-                data-toggle-url="/api/c/{{ course_slug }}/admin/toggle"
-                data-session-id="{{ row.session_id }}"
-                data-content-type="{{ cell.content_type }}"
-                data-feedback-target="course-admin-feedback"
-                aria-pressed="{{ 'true' if cell.is_visible else 'false' }}"
-                aria-label="{{ t(lang, 'admin.toggle_aria', type=t(lang, 'session.tab_' ~ cell.content_type), session=row.title) }}"
-              >
-                {{ t(lang, "admin.drip_published") if cell.is_visible else t(lang, "admin.drip_hidden") }}
-              </button>
-              {% else %}
-              <span class="admin-muted" aria-label="{{ t(lang, 'admin.not_configured') }}">—</span>
-              {% endif %}
-            </td>
-            {% endfor %}
-            <td class="admin-cell-num">
-              {% if row.has_slides %}
-              <a href="/c/{{ course_slug }}/slides/{{ row.session_id }}" class="btn btn-xs">
-                {{ t(lang, "admin.drip_project_action") }}
-              </a>
-              {% else %}
-              <span class="admin-muted">—</span>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <div class="polymd-empty-card">
-      <p class="admin-muted">{{ t(lang, "course.no_sessions") }}</p>
-    </div>
-    {% endif %}
-
-    <details class="admin-import-details">
-      <summary class="admin-import-summary">{{ t(lang, "admin.drip_import_summary") }}</summary>
-      <form
-        class="polymd-drip-import-form"
-        data-admin-drip-import-form
-        action="/api/c/{{ course_slug }}/admin/drip/import"
-        data-feedback-target="course-admin-feedback"
-      >
-        <label for="drip-import-json" class="polymd-label">{{ t(lang, "admin.import_label") }}</label>
-        <textarea
-          id="drip-import-json"
-          name="matrix_json"
-          rows="3"
-          class="polymd-input polymd-mono"
-          placeholder='{"matrix": {}}'
-        ></textarea>
-        <div>
-          <button type="submit" class="btn btn-xs btn-dark">
-            {{ t(lang, "admin.import_drip") }}
-          </button>
+      {% set status_val = sync_state.status if sync_state else "never" %}
+      {% set status_cls = "sas-badge-success" if status_val == "ok" else ("sas-badge-info" if status_val == "local" else ("sas-badge-danger" if status_val == "error" else "")) %}
+      <dl class="sas-sync-grid">
+        <div class="sas-sync-stat">
+          <dt>{{ t(lang, "admin.sync_source_label") }}</dt>
+          <dd>{{ t(lang, "catalog.source_" ~ course.source.type) }}</dd>
         </div>
-      </form>
-    </details>
-  </section>
-
-  <section aria-labelledby="analytics-heading" class="studio-card admin-card">
-    <div class="admin-card-header admin-analytics-header">
-      <div>
-        <h2 id="analytics-heading" class="admin-section-title font-serif">{{ t(lang, "admin.analytics_heading") }}</h2>
-        <p class="admin-muted text-xs" data-analytics-avg-summary>
-          {% if global_avg_pct is not none %}
-          {{ t(lang, "admin.analytics_avg_summary", policy=aggregation_policy, avg=global_avg_pct) }}
-          {% else %}
-          {{ t(lang, "admin.analytics_no_avg") }}
-          {% endif %}
-        </p>
-      </div>
-      <div class="admin-analytics-controls">
-        <label class="admin-policy-control" for="admin-aggregation-select">
-          <span class="eyebrow">{{ t(lang, "admin.policy_label") }}</span>
-          <select id="admin-aggregation-select" class="admin-select" data-aggregation-select>
-            {% for p in aggregation_policies %}
-            <option value="{{ p }}"{% if p == aggregation_policy %} selected{% endif %}>{{ t(lang, "admin.policy_" ~ p) }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <a href="/api/c/{{ course_slug }}/admin/quiz/export.csv" class="btn btn-xs">
-          {{ t(lang, "admin.export_csv") }}
-        </a>
-      </div>
-    </div>
-
-    <div class="pill-tabs admin-tablist" role="tablist" data-custom-tablist aria-label="{{ t(lang, 'admin.tabs_aria_label') }}">
-      <button
-        type="button"
-        id="admin-tab-quiz"
-        class="pill-tab"
-        role="tab"
-        aria-selected="true"
-        aria-controls="admin-panel-quiz"
-        tabindex="0"
-        data-admin-tab="quiz"
-      >
-        {{ t(lang, "admin.tab_by_quiz") }} ({{ analytics.quizzes | length }})
-      </button>
-      <button
-        type="button"
-        id="admin-tab-gradebook"
-        class="pill-tab"
-        role="tab"
-        aria-selected="false"
-        aria-controls="admin-panel-gradebook"
-        tabindex="-1"
-        data-admin-tab="gradebook"
-      >
-        {{ t(lang, "admin.tab_gradebook") }} ({{ analytics.gradebook_rows | length }})
-      </button>
-      <button
-        type="button"
-        id="admin-tab-submissions"
-        class="pill-tab"
-        role="tab"
-        aria-selected="false"
-        aria-controls="admin-panel-submissions"
-        tabindex="-1"
-        data-admin-tab="submissions"
-      >
-        {{ t(lang, "admin.tab_submissions") }} (<span data-sub-tab-count>{{ analytics.submissions | length }}</span>)
-      </button>
-    </div>
-
-    <div
-      id="admin-panel-quiz"
-      class="admin-tabpanel"
-      role="tabpanel"
-      aria-labelledby="admin-tab-quiz"
-      data-admin-panel="quiz"
-    >
-      {% if analytics.quizzes %}
-      <div class="split-5-7">
-        <div class="polymd-table-wrap admin-table-wrap">
-          <table class="polymd-table admin-table">
-            <caption class="sr-only">{{ t(lang, "admin.quiz_table_caption") }}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{{ t(lang, "admin.quiz_column") }}</th>
-                <th scope="col" class="polymd-cell-center">{{ t(lang, "admin.quiz_attempts_col") }}</th>
-                <th scope="col" class="polymd-cell-center">{{ t(lang, "admin.quiz_students_col") }}</th>
-                <th scope="col" class="polymd-cell-center">{{ t(lang, "admin.quiz_avg_col") }}</th>
-                <th scope="col" class="polymd-cell-center">{{ t(lang, "admin.quiz_pass_col") }}</th>
-              </tr>
-            </thead>
-            <tbody data-quiz-pick-body>
-              {% for qz in analytics.quizzes %}
-              <tr
-                class="is-clickable{% if selected_quiz and qz.quiz_id == selected_quiz.quiz_id %} is-selected-row{% endif %}"
-                data-quiz-pick="{{ qz.quiz_id }}"
-                tabindex="0"
-                role="button"
-                aria-pressed="{{ 'true' if selected_quiz and qz.quiz_id == selected_quiz.quiz_id else 'false' }}"
-              >
-                <th scope="row" class="polymd-table-rowhead">
-                  <strong>{{ qz.title }}</strong>
-                  <div class="admin-quiz-meta">
-                    <span class="polymd-mono text-xs admin-muted">{{ qz.quiz_id }}</span>
-                    {% if qz.archived %}
-                    <span class="badge badge-amber">{{ t(lang, "admin.quiz_archived_badge") }}</span>
-                    {% endif %}
-                  </div>
-                </th>
-                <td class="polymd-cell-center polymd-mono">{{ qz.attempt_count }}</td>
-                <td class="polymd-cell-center polymd-mono">{{ qz.distinct_students }}</td>
-                <td class="polymd-cell-center">
-                  <span class="badge polymd-mono {% if qz.avg_percentage >= 70 %}badge-green{% elif qz.avg_percentage >= 50 %}badge-accent{% else %}badge-crimson{% endif %}">
-                    {{ qz.avg_percentage }}%
-                  </span>
-                </td>
-                <td class="polymd-cell-center polymd-mono">{{ qz.pass_rate }}%</td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="admin-drilldown" data-quiz-drilldown>
-          {% if selected_quiz %}
-          <div class="admin-drilldown-head">
-            <div class="admin-inline-row">
-              <strong>{{ selected_quiz.title }}</strong>
-              <span class="polymd-mono text-xs admin-muted">{{ selected_quiz.quiz_id }}</span>
-              {% if selected_quiz.archived %}
-              <span class="badge badge-amber">{{ t(lang, "admin.quiz_archived_badge") }}</span>
-              {% endif %}
-            </div>
-            <span class="polymd-mono text-xs admin-muted">
-              {{ t(lang, "admin.quiz_median_label") }}: {{ selected_quiz.median_percentage }}% · {{ t(lang, "admin.quiz_minmax_label") }}: {{ selected_quiz.min_percentage }}% / {{ selected_quiz.max_percentage }}%
+        <div class="sas-sync-stat">
+          <dt>{{ t(lang, "admin.sync_status_label") }}</dt>
+          <dd>
+            <span
+              class="sas-badge {{ status_cls }}"
+              data-sync-status="{{ course_slug }}"
+              data-status-labels='{{ {"ok": t(lang, "admin.status_ok"), "local": t(lang, "admin.status_local"), "error": t(lang, "admin.status_error"), "never": t(lang, "admin.status_never")} | tojson }}'
+            >
+              {{ t(lang, "admin.status_" ~ status_val) }}
             </span>
-          </div>
+          </dd>
+        </div>
+        <div class="sas-sync-stat">
+          <dt>{{ t(lang, "admin.sync_commit_label") }}</dt>
+          <dd class="sas-mono" data-sync-commit="{{ course_slug }}">
+            {{ sync_state.commit_sha[:7] if sync_state and sync_state.commit_sha else "—" }}
+          </dd>
+        </div>
+        <div class="sas-sync-stat">
+          <dt>{{ t(lang, "admin.sync_time_label") }}</dt>
+          <dd class="sas-mono" data-sync-time="{{ course_slug }}">
+            {{ sync_state.last_synced_at.isoformat()[:19].replace("T", " ") if sync_state else "—" }}
+          </dd>
+        </div>
+      </dl>
 
-          <div class="split-2">
-            <div class="admin-subcard">
-              <h3 class="admin-subcard-title">{{ t(lang, "admin.quiz_distribution_heading", policy=aggregation_policy) }}</h3>
-              <div class="admin-bar-list">
-                {% for bucket_key, bucket_label in distribution_buckets %}
-                {% set bucket_count = selected_quiz.distribution.get(bucket_key, 0) %}
-                {% set bucket_pct = ((bucket_count / selected_dist_max) * 100) | round(0, 'common') | int %}
-                <div class="bar-row">
-                  <span>{{ bucket_label }}</span>
-                  <div class="bar-track" aria-hidden="true">
-                    <div class="bar-fill" style="width: {{ bucket_pct }}%;"></div>
-                  </div>
-                  <span class="admin-cell-num polymd-mono">{{ bucket_count }}</span>
-                </div>
-                {% endfor %}
-              </div>
-            </div>
-
-            <div class="admin-subcard">
-              <h3 class="admin-subcard-title">{{ t(lang, "admin.quiz_distractors_heading") }}</h3>
-              {% if selected_quiz.per_question %}
-              <div class="admin-question-list">
-                {% for pq in selected_quiz.per_question %}
-                <div class="admin-question-item">
-                  <div class="admin-inline-between">
-                    <strong class="text-xs">{{ t(lang, "quiz.question_label", number=pq.question_number) }}</strong>
-                    <span class="badge {% if pq.accuracy >= 70 %}badge-green{% elif pq.accuracy >= 50 %}badge-amber{% else %}badge-crimson{% endif %}">
-                      {{ t(lang, "admin.quiz_correct_badge", acc=pq.accuracy) }}
-                    </span>
-                  </div>
-                  <div class="admin-option-badges">
-                    {% for letter in option_letters %}
-                    <span class="badge polymd-mono">{{ letter }}:{{ pq.options.get(letter, 0) }}</span>
-                    {% endfor %}
-                    {% for opt_key, opt_count in pq.options.items() %}
-                    {% if opt_key not in option_letters %}
-                    <span class="badge polymd-mono">{{ opt_key }}:{{ opt_count }}</span>
-                    {% endif %}
-                    {% endfor %}
-                    <span class="badge badge-amber polymd-mono">{{ t(lang, "admin.quiz_unanswered_label", count=pq.unanswered) }}</span>
-                  </div>
-                </div>
-                {% endfor %}
-              </div>
-              {% else %}
-              <p class="admin-muted text-xs">{{ t(lang, "admin.quiz_no_attempts") }}</p>
-              {% endif %}
-            </div>
-          </div>
-          {% else %}
-          <p class="admin-muted text-xs">{{ t(lang, "admin.select_quiz_hint") }}</p>
-          {% endif %}
+      <div class="sas-alert sas-alert-error" role="alert" data-sync-error-box{% if not (sync_state and sync_state.last_error) %} hidden{% endif %}>
+        <div class="sas-alert-content">
+          <span data-sync-error="{{ course_slug }}">{{ sync_state.last_error if sync_state and sync_state.last_error else "" }}</span>
         </div>
       </div>
-      {% else %}
-      <p class="admin-muted text-xs">{{ t(lang, "admin.no_submissions") }}</p>
-      {% endif %}
-    </div>
-
-    <div
-      id="admin-panel-gradebook"
-      class="admin-tabpanel"
-      role="tabpanel"
-      aria-labelledby="admin-tab-gradebook"
-      data-admin-panel="gradebook"
-      hidden
-    >
-      <div class="admin-filter-bar">
-        <div class="admin-search-wrap">
-          <label class="sr-only" for="admin-gb-search">{{ t(lang, "admin.gb_search_label") }}</label>
-          <input
-            id="admin-gb-search"
-            type="search"
-            class="polymd-input admin-search-input"
-            placeholder="{{ t(lang, 'admin.gb_search_placeholder') }}"
-            data-gb-search
-          >
-        </div>
-        <div class="admin-export-group">
-          <label class="admin-checkbox-label">
-            <input type="checkbox" data-excel-fr-toggle>
-            <span>{{ t(lang, "admin.gb_excel_fr") }}</span>
-          </label>
-          <a
-            href="/api/c/{{ course_slug }}/admin/export/gradebook.csv?aggregation={{ aggregation_policy }}"
-            class="btn btn-xs btn-accent"
-            data-export-gradebook
-          >
-            {{ t(lang, "admin.gb_export_csv") }}
-          </a>
-          <a
-            {% if selected_quiz %}
-            href="/api/c/{{ course_slug }}/admin/export/quiz.csv?quiz_id={{ selected_quiz.quiz_id }}&amp;aggregation={{ aggregation_policy }}"
-            {% else %}
-            aria-disabled="true"
-            tabindex="-1"
-            {% endif %}
-            class="btn btn-xs"
-            data-export-quiz
-          >
-            {{ t(lang, "admin.gb_export_quiz_csv") }}
-          </a>
-          <a
-            href="/api/c/{{ course_slug }}/admin/export/analytics.json?aggregation={{ aggregation_policy }}"
-            class="btn btn-xs"
-            data-export-json
-          >
-            {{ t(lang, "admin.gb_export_json") }}
-          </a>
-        </div>
-      </div>
-
-      <div class="polymd-table-wrap admin-table-wrap">
-        <table class="polymd-table admin-table">
-          <caption class="sr-only">{{ t(lang, "admin.tab_gradebook") }}</caption>
-          <thead data-gb-table-head>
-            <tr>
-              <th scope="col">{{ t(lang, "admin.student_column") }}</th>
-              {% for col in analytics.gradebook_columns %}
-              <th scope="col" class="polymd-cell-center">
-                {{ col.quiz_id }}
-                {% if col.archived %}
-                <span class="badge badge-amber">{{ t(lang, "admin.archived_short") }}</span>
-                {% endif %}
-              </th>
-              {% endfor %}
-              <th scope="col" class="polymd-cell-center">{{ t(lang, "admin.gb_completed_col") }}</th>
-              <th scope="col" class="admin-cell-num">{{ t(lang, "admin.gb_avg_attempted_col") }}</th>
-              <th scope="col" class="admin-cell-num">{{ t(lang, "admin.gb_avg_all_col") }}</th>
-              {% if has_cohort_reports %}
-              <th scope="col" class="admin-cell-num">{{ t(lang, "admin.gb_cohort_col") }}</th>
-              {% endif %}
-            </tr>
-          </thead>
-          <tbody data-gb-table-body>
-            {% if analytics.gradebook_rows %}
-            {% for row in analytics.gradebook_rows %}
-            <tr data-gb-row data-gb-search-text="{{ (row.student_name ~ ' ' ~ row.student_key) | lower }}">
-              <th scope="row" class="polymd-table-rowhead">
-                <strong>{{ row.student_name }}</strong>
-                <div class="polymd-mono admin-muted admin-key-sub">{{ row.student_key }}</div>
-              </th>
-              {% for col in analytics.gradebook_columns %}
-              {% set cell = row.scores.get(col.quiz_id) %}
-              <td class="polymd-cell-center polymd-mono">
-                {% if cell %}
-                <strong>{{ cell.score }}/{{ cell.total }}</strong>
-                <div class="admin-muted admin-key-sub">{{ cell.percentage }}%</div>
-                {% else %}
-                <span class="admin-muted">—</span>
-                {% endif %}
-              </td>
-              {% endfor %}
-              <td class="polymd-cell-center polymd-mono">{{ row.completed }}/{{ row.total_active }}</td>
-              <td class="admin-cell-num polymd-mono">
-                <strong>{{ row.avg_attempted_pct ~ '%' if row.avg_attempted_pct is not none else '—' }}</strong>
-              </td>
-              <td class="admin-cell-num polymd-mono admin-muted">{{ row.avg_all_pct }}%</td>
-              {% if has_cohort_reports %}
-              <td class="admin-cell-num polymd-mono">
-                {% if row.cohort_report_score is not none %}
-                <span class="badge badge-accent">{{ row.cohort_report_score }}</span>
-                {% else %}
-                <span class="admin-muted">—</span>
-                {% endif %}
-              </td>
-              {% endif %}
-            </tr>
-            {% endfor %}
-            {% else %}
-            <tr>
-              <td colspan="{{ 4 + (analytics.gradebook_columns | length) + (1 if has_cohort_reports else 0) }}" class="admin-muted">
-                {{ t(lang, "admin.no_submissions") }}
-              </td>
-            </tr>
-            {% endif %}
-          </tbody>
-        </table>
-      </div>
-      <p class="admin-muted text-xs admin-footnote" data-gb-policy-note>
-        {{ t(lang, "admin.gb_cohort_note", policy=aggregation_policy) }}
+      <p class="sas-admin-meta" data-sync-no-error{% if sync_state and sync_state.last_error %} hidden{% endif %}>
+        {{ t(lang, "admin.sync_no_error") }}
       </p>
-    </div>
-
-    <div
-      id="admin-panel-submissions"
-      class="admin-tabpanel"
-      role="tabpanel"
-      aria-labelledby="admin-tab-submissions"
-      data-admin-panel="submissions"
-      hidden
-    >
-      <div class="admin-filter-bar">
-        <div class="admin-inline-row">
-          <label class="eyebrow" for="admin-sub-filter">{{ t(lang, "admin.sub_filter_label") }}</label>
-          <select id="admin-sub-filter" class="admin-select" data-sub-filter>
-            <option value="all">{{ t(lang, "admin.sub_filter_all", count=analytics.submissions | length) }}</option>
-            {% for qz in analytics.quizzes %}
-            <option value="{{ qz.quiz_id }}">{{ qz.quiz_id }}{% if qz.archived %} ({{ t(lang, "admin.archived_short") }}){% endif %}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <p class="admin-muted text-xs">{{ t(lang, "admin.sub_policy_note") }}</p>
-      </div>
-
-      <div class="polymd-table-wrap admin-table-wrap">
-        <table class="polymd-table admin-table">
-          <caption class="sr-only">{{ t(lang, "admin.submissions_table_caption") }}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{{ t(lang, "admin.submitted_at_column") }}</th>
-              <th scope="col">{{ t(lang, "admin.student_column") }}</th>
-              <th scope="col">{{ t(lang, "admin.quiz_column") }}</th>
-              <th scope="col" class="polymd-cell-center">{{ t(lang, "admin.score_column") }}</th>
-              <th scope="col" class="admin-cell-num">{{ t(lang, "admin.sub_action_col") }}</th>
-            </tr>
-          </thead>
-          <tbody data-sub-table-body>
-            {% if submissions %}
-            {% for sub in submissions %}
-            <tr data-sub-row data-sub-quiz="{{ sub.quiz_id }}">
-              <td class="polymd-mono polymd-table-date">{{ sub.submitted_at.isoformat()[:19].replace("T", " ") }}</td>
-              <th scope="row" class="polymd-table-rowhead">
-                <strong>{{ sub.student_name }}</strong>
-                <div class="polymd-mono admin-muted admin-key-sub">{{ sub.student_key }}</div>
-              </th>
-              <td>
-                <span class="polymd-mono">{{ sub.quiz_id }}</span>
-                {% if sub.archived %}
-                <span class="badge badge-amber">{{ t(lang, "admin.quiz_archived_badge") }}</span>
-                {% endif %}
-                {% if sub.is_single_attempt %}
-                <span class="badge badge-accent">{{ t(lang, "admin.quiz_single_attempt_badge") }}</span>
-                {% endif %}
-              </td>
-              <td class="polymd-cell-center polymd-mono">
-                {{ sub.score }} / {{ sub.total }} ({{ sub.percentage }}%)
-              </td>
-              <td class="admin-cell-num">
-                <button
-                  type="button"
-                  class="btn btn-xs btn-crimson"
-                  data-delete-submission-btn
-                  data-submission-id="{{ sub.id }}"
-                  data-submission-student="{{ sub.student_name }}"
-                  data-submission-quiz="{{ sub.quiz_id }}"
-                  data-submission-score="{{ sub.score }} / {{ sub.total }} ({{ sub.percentage }}%)"
-                  aria-label="{{ t(lang, 'admin.sub_delete_aria', student=sub.student_name, quiz=sub.quiz_id) }}"
-                >
-                  {{ t(lang, "admin.sub_delete_button") }}
-                </button>
-              </td>
-            </tr>
-            {% endfor %}
-            {% else %}
-            <tr>
-              <td colspan="5" class="admin-muted">{{ t(lang, "admin.no_submissions") }}</td>
-            </tr>
-            {% endif %}
-          </tbody>
-        </table>
-      </div>
     </div>
   </section>
 </div>
 
 <div
   id="delete-submission-modal"
-  class="modal-backdrop"
+  class="sas-modal-backdrop"
   role="dialog"
   aria-modal="true"
   aria-labelledby="delete-modal-title"
   aria-describedby="delete-modal-desc"
   hidden
 >
-  <div class="modal-box">
-    <h2 id="delete-modal-title" class="admin-section-title font-serif">{{ t(lang, "admin.delete_modal_title") }}</h2>
-    <p id="delete-modal-desc" class="admin-muted text-xs modal-desc">{{ t(lang, "admin.delete_modal_body") }}</p>
-    <dl class="modal-details">
-      <div>
-        <dt>{{ t(lang, "admin.delete_modal_student") }}</dt>
-        <dd data-modal-student>—</dd>
-      </div>
-      <div>
-        <dt>{{ t(lang, "admin.delete_modal_quiz") }}</dt>
-        <dd class="polymd-mono" data-modal-quiz>—</dd>
-      </div>
-      <div>
-        <dt>{{ t(lang, "admin.delete_modal_score") }}</dt>
-        <dd class="polymd-mono" data-modal-score>—</dd>
-      </div>
-    </dl>
-    <div class="modal-actions">
-      <button type="button" class="btn btn-xs" data-modal-cancel>
+  <div class="sas-modal-box">
+    <h2 id="delete-modal-title" class="sas-modal-title">{{ t(lang, "admin.delete_modal_title") }}</h2>
+    <div class="sas-modal-body">
+      <p id="delete-modal-desc">{{ t(lang, "admin.delete_modal_body") }}</p>
+      <dl class="sas-modal-details">
+        <div>
+          <dt>{{ t(lang, "admin.delete_modal_student") }}</dt>
+          <dd data-modal-student>—</dd>
+        </div>
+        <div>
+          <dt>{{ t(lang, "admin.delete_modal_quiz") }}</dt>
+          <dd class="sas-mono" data-modal-quiz>—</dd>
+        </div>
+        <div>
+          <dt>{{ t(lang, "admin.delete_modal_score") }}</dt>
+          <dd class="sas-mono" data-modal-score>—</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="sas-modal-actions">
+      <button type="button" class="sas-btn" data-modal-cancel>
         {{ t(lang, "admin.delete_modal_cancel") }}
       </button>
-      <button type="button" class="btn btn-xs btn-crimson-solid" data-modal-confirm>
+      <button type="button" class="sas-btn sas-btn-danger-solid" data-modal-confirm>
         {{ t(lang, "admin.delete_modal_confirm") }}
       </button>
     </div>

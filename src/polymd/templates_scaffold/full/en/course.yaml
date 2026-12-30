@@ -18,7 +18,7 @@ theme:
   font: "editorial"       # "sans" | "serif" | "editorial" (offline font stacks)
 
 layout:
-  sessions_view: "timeline"  # "timeline" | "grid" | "compact"
+  sidebar_collapsed: false
   show_toc: true
   show_durations: true
   default_tab: null          # Optional: "lesson" | "slides" | "lab" | "quiz" | "solution"

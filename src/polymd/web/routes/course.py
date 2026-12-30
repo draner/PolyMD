@@ -36,6 +36,7 @@ from polymd.markdown import (
     QuizDocument,
     SlidesDocument,
     SolutionDocument,
+    detect_rich_assets,
     parse_lab,
     parse_lesson,
     parse_quiz,
@@ -217,6 +218,16 @@ class SessionCardView:
     subtitle: str
     duration: str
     items: tuple[SessionContentChip, ...]
+
+
+@dataclass(frozen=True)
+class PrimaryCtaView:
+    """Single Resume/Start call-to-action displayed in the Course Home header."""
+
+    session_id: str
+    badge: str
+    title: str
+    is_resume: bool
 
 
 @dataclass(frozen=True)
@@ -421,17 +432,40 @@ async def course_home(request: Request, slug: str) -> Response:
             )
         )
 
+    primary_cta: PrimaryCtaView | None = None
+    latest_open_idx = -1
+    for idx, card in enumerate(session_cards):
+        if any(item.is_visible for item in card.items):
+            latest_open_idx = idx
+    if latest_open_idx >= 0:
+        target = session_cards[latest_open_idx]
+        primary_cta = PrimaryCtaView(
+            session_id=target.id,
+            badge=target.badge,
+            title=target.title,
+            is_resume=latest_open_idx > 0,
+        )
+    elif session_cards and perms.can_bypass_drip:
+        target = session_cards[0]
+        primary_cta = PrimaryCtaView(
+            session_id=target.id,
+            badge=target.badge,
+            title=target.title,
+            is_resume=False,
+        )
+
     role_banner: str | None = None
     if perms.role is Role.DEMO:
         role_banner = t(lang, "course.demo_banner")
     elif perms.role in {Role.TEACHER, Role.SUPER_ADMIN}:
         role_banner = t(lang, "course.teacher_banner")
 
-    context = build_course_context(request, course, manifest, perms)
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "drip_summary": summary,
             "session_cards": session_cards,
+            "primary_cta": primary_cta,
             "role_banner": role_banner,
         }
     )
@@ -525,15 +559,6 @@ async def session_view(
         else:
             active_tab = configured[0]
 
-    session_links = [
-        SessionLinkView(
-            id=cfg.id,
-            badge=cfg.label or t(lang, "session.badge", index=idx),
-            title=cfg.title,
-        )
-        for idx, cfg in enumerate(manifest.sessions, start=1)
-    ]
-
     tabs: list[SessionTabView] = []
     for ct in configured:
         raw_visible = bool(session_matrix.get(ct, False))
@@ -599,7 +624,7 @@ async def session_view(
         elif perms.role in {Role.TEACHER, Role.SUPER_ADMIN}:
             role_banner = t(lang, "course.teacher_banner")
 
-    context = build_course_context(request, course, manifest, perms)
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "session": session,
@@ -617,10 +642,26 @@ async def session_view(
             "role_banner": role_banner,
             "prev_session": prev_session,
             "next_session": next_session,
-            "session_links": session_links,
         }
     )
-    return render_template(request, "session.html", context)
+    html_fragments: list[str | None] = [
+        lesson_doc.html if lesson_doc is not None else None,
+        solution_doc.html if solution_doc is not None else None,
+        lab_doc.html if lab_doc is not None else None,
+    ]
+    if quiz_doc is not None:
+        for question in quiz_doc.questions:
+            html_fragments.append(question.prompt)
+            html_fragments.extend(opt.text for opt in question.options)
+    needs_mermaid, needs_katex = detect_rich_assets(*html_fragments)
+
+    return render_template(
+        request,
+        "session.html",
+        context,
+        needs_mermaid=needs_mermaid,
+        needs_katex=needs_katex,
+    )
 
 
 @dataclass(frozen=True)

@@ -753,3 +753,164 @@ def test_cohort_report_download_sanitized_markdown_and_auth(
         assert (
             client.get("/c/cohort-sec/download/report/%2e%2e/secret").status_code == 403
         )
+
+
+def test_assessments_migrated_shell_deep_links_and_sortable_cohort_reports(
+    tmp_path: Path,
+) -> None:
+    import re
+
+    course_dir = _write_assessments_course(
+        tmp_path,
+        "cohort-dl",
+        language="en",
+        include_reports=True,
+    )
+    config = _build_config(
+        tmp_path,
+        [
+            CourseEntry(
+                slug="cohort-dl",
+                source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir),
+            )
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+    with TestClient(app) as client:
+        # Default view opens first tab (rubric) on Swiss Academic Studio shell
+        default_resp = client.get("/c/cohort-dl/assessments")
+        assert default_resp.status_code == 200
+        default_html = default_resp.text
+        assert "sas-topbar" in default_html
+        assert "/static/css/components.css" in default_html
+        assert "/static/js/assessments-ui.js" in default_html
+        assert "polymd.css" not in default_html
+        assert "tailwind.min.css" not in default_html
+        assert "alpine.min.js" not in default_html
+        assert "mermaid.min.js" not in default_html
+        assert "katex.min.js" not in default_html
+        assert 'data-active-view="rubric"' in default_html
+        assert 'data-active-team="overview"' in default_html
+        assert 'id="tab-assess-rubric"' in default_html
+        assert re.search(
+            r'id="tab-assess-rubric"[^>]*aria-selected="true"', default_html
+        )
+
+        # Redundant team overview card grid removed
+        assert "studio-cohort-cards-grid" not in default_html
+        assert "studio-team-overview-card" not in default_html
+        assert "sas-cohort-cards-grid" not in default_html
+
+        # Direct ?view=final_exam opens final exam tab immediately
+        exam_html = client.get("/c/cohort-dl/assessments?view=final_exam").text
+        assert 'data-active-view="final_exam"' in exam_html
+        assert re.search(
+            r'id="tab-assess-final_exam"[^>]*aria-selected="true"', exam_html
+        )
+        assert re.search(
+            r'<section[^>]*id="panel-assess-final_exam"(?![^>]*\bhidden\b)',
+            exam_html,
+        )
+
+        # Direct ?view=peer_review opens peer review tab immediately
+        peer_html = client.get("/c/cohort-dl/assessments?view=peer_review").text
+        assert 'data-active-view="peer_review"' in peer_html
+        assert re.search(
+            r'id="tab-assess-peer_review"[^>]*aria-selected="true"', peer_html
+        )
+
+        # Direct ?view=reports shows sortable leaderboard with aria-sort buttons & Open report links
+        reports_html = client.get("/c/cohort-dl/assessments?view=reports").text
+        assert 'data-active-view="reports"' in reports_html
+        assert 'data-active-team="overview"' in reports_html
+        assert "data-cohort-leaderboard" in reports_html
+        assert "data-sort-status" in reports_html
+        assert 'aria-sort="ascending"' in reports_html
+        assert 'aria-sort="none"' in reports_html
+        for col in ("rank", "name", "score", "bonus"):
+            assert f'data-sort-col="{col}"' in reports_html
+            assert f'data-sort-trigger="{col}"' in reports_html
+        assert "Open report" in reports_html
+        assert 'href="?view=reports&amp;team=team-alpha"' in reports_html
+
+        # Direct ?view=reports&team=team-beta opens team-beta report pane with compact nav
+        beta_html = client.get(
+            "/c/cohort-dl/assessments?view=reports&team=team-beta"
+        ).text
+        assert 'data-active-view="reports"' in beta_html
+        assert 'data-active-team="team-beta"' in beta_html
+        assert re.search(
+            r'<article[^>]*id="report-team-beta"(?![^>]*\bhidden\b)',
+            beta_html,
+        )
+        assert "data-cohort-overview-btn" in beta_html
+        assert "data-cohort-team-select" in beta_html
+        assert "data-cohort-prev-btn" in beta_html
+        assert "data-cohort-next-btn" in beta_html
+
+        # Implicit ?team=team-gamma without ?view= opens reports tab & team-gamma pane
+        gamma_html = client.get("/c/cohort-dl/assessments?team=team-gamma").text
+        assert 'data-active-view="reports"' in gamma_html
+        assert 'data-active-team="team-gamma"' in gamma_html
+        assert re.search(
+            r'<article[^>]*id="report-team-gamma"(?![^>]*\bhidden\b)',
+            gamma_html,
+        )
+        # Last team (gamma) has Next button disabled
+        gamma_slice = gamma_html[gamma_html.index('id="report-team-gamma"') :]
+        assert re.search(r'data-cohort-next-btn[^>]*disabled', gamma_slice)
+        # First team (alpha) has Previous button disabled
+        alpha_slice = gamma_html[
+            gamma_html.index('id="report-team-alpha"') : gamma_html.index(
+                'id="report-team-beta"'
+            )
+        ]
+        assert re.search(r'data-cohort-prev-btn[^>]*disabled', alpha_slice)
+
+        # Invalid view and unknown team fall back safely
+        bad_view = client.get("/c/cohort-dl/assessments?view=nonexistent").text
+        assert 'data-active-view="rubric"' in bad_view
+        assert 'data-active-team="overview"' in bad_view
+
+        bad_team = client.get(
+            "/c/cohort-dl/assessments?view=reports&team=missing-team"
+        ).text
+        assert 'data-active-view="reports"' in bad_team
+        assert 'data-active-team="overview"' in bad_team
+
+
+def test_assessments_conditional_rich_assets_detect_final_exam_math(
+    tmp_path: Path,
+) -> None:
+    course_dir = _write_assessments_course(tmp_path, "assess-math", language="en")
+    (course_dir / "assessments" / "final_exam.md").write_text(
+        "---\n"
+        'title: "Math Final Exam"\n'
+        "single_attempt: true\n"
+        "---\n\n"
+        "#### Question 1: Calculus\n"
+        "**Evaluate $\\int_0^1 x\\,dx$:**\n"
+        "- [ ] A) $1/2$\n"
+        "- [ ] B) $1$\n\n"
+        "> **Answer: A**\n"
+        "> *Explanation:* Power rule gives $x^2/2$.\n",
+        encoding="utf-8",
+    )
+    config = _build_config(
+        tmp_path,
+        [
+            CourseEntry(
+                slug="assess-math",
+                source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir),
+            )
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+    with TestClient(app) as client:
+        html = client.get("/c/assess-math/assessments?view=final_exam").text
+        assert "katex.min.css" in html
+        assert "katex.min.js" in html
+        assert "mermaid.min.js" not in html
+        assert "sas-quiz-progress" in html
+        assert "polymd.css" not in html
+

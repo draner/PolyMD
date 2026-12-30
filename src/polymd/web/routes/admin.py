@@ -107,6 +107,15 @@ class DripToggleRequest(BaseModel):
     is_visible: bool
 
 
+class DripSessionToggleRequest(BaseModel):
+    """Request payload for ``POST /api/c/{slug}/admin/toggle-session``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    session_id: str
+    is_visible: bool
+
+
 def _serialize_drip_summary(summary: DripSummary) -> dict[str, Any]:
     return {
         "total": summary.total,
@@ -343,7 +352,37 @@ def _build_admin_js_labels(lang: str) -> dict[str, str]:
         "policy_best": t(lang, "admin.policy_best"),
         "policy_latest": t(lang, "admin.policy_latest"),
         "policy_first": t(lang, "admin.policy_first"),
+        "row_toggle_updated": t(lang, "admin.row_toggle_updated"),
+        "row_publish": t(lang, "admin.row_publish"),
+        "row_hide": t(lang, "admin.row_hide"),
+        "sort_ascending": t(lang, "admin.sort_ascending"),
+        "sort_descending": t(lang, "admin.sort_descending"),
+        "sorted_announcement": t(lang, "admin.sorted_announcement"),
+        "sort_by_aria": t(lang, "admin.sort_by_aria"),
+        "select_quiz_aria": t(lang, "admin.select_quiz_aria"),
+        "dismiss_label": t(lang, "admin.dismiss_label"),
+        "sync_no_error": t(lang, "admin.sync_no_error"),
     }
+
+
+_VALID_ADMIN_SECTIONS = ("drip", "analytics", "sync")
+_VALID_ADMIN_TABS = ("quiz", "gradebook", "submissions")
+
+
+def _resolve_admin_section_and_tab(
+    raw_section: str | None,
+    raw_tab: str | None,
+) -> tuple[str, str]:
+    section_val = (raw_section or "").strip().lower()
+    tab_val = (raw_tab or "").strip().lower()
+    active_tab = tab_val if tab_val in _VALID_ADMIN_TABS else "quiz"
+    if section_val in _VALID_ADMIN_SECTIONS:
+        active_section = section_val
+    elif tab_val in _VALID_ADMIN_TABS:
+        active_section = "analytics"
+    else:
+        active_section = "drip"
+    return active_section, active_tab
 
 
 @router.get("/c/{slug}/admin", response_model=None)
@@ -351,6 +390,8 @@ async def course_admin_console(
     request: Request,
     slug: str,
     aggregation: str = DEFAULT_AGGREGATION_POLICY,
+    section: str | None = None,
+    tab: str | None = None,
 ) -> Response:
     """Render the Course-scoped instructor console (``teacher`` or ``super-admin``)."""
     state = get_state(request)
@@ -372,6 +413,7 @@ async def course_admin_console(
     course, manifest = require_course_and_manifest(state, slug)
     lang = manifest.language
     policy = _parse_aggregation_param(aggregation, lang=lang)
+    active_section, active_tab = _resolve_admin_section_and_tab(section, tab)
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     specs = build_session_drip_specs(manifest)
     summary = state.drip_repo.get_summary(course.slug, specs)
@@ -420,7 +462,7 @@ async def course_admin_console(
     )
     sync_state = state.sync_repo.get_state(course.slug)
 
-    context = build_course_context(request, course, manifest, perms)
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "content_types": CONTENT_TYPES,
@@ -430,6 +472,8 @@ async def course_admin_console(
             "has_cohort_reports": has_cohort_reports,
             "aggregation_policy": policy,
             "aggregation_policies": VALID_AGGREGATION_POLICIES,
+            "active_section": active_section,
+            "active_tab": active_tab,
             "selected_quiz": selected_quiz,
             "selected_dist_max": selected_dist_max,
             "distribution_buckets": (
@@ -480,6 +524,45 @@ async def course_admin_toggle(
             "session_id": session.id,
             "content_type": payload.content_type,
             "is_visible": visible,
+            "summary": _serialize_drip_summary(summary),
+        },
+    )
+
+
+@router.post("/api/c/{slug}/admin/toggle-session", response_class=JSONResponse)
+async def course_admin_toggle_session(
+    request: Request,
+    slug: str,
+    payload: DripSessionToggleRequest,
+) -> JSONResponse:
+    """Atomically publish or hide all configured Content Types for one Session."""
+    _require_course_manager_api(
+        request,
+        slug,
+        forbidden_if_other_course_session=True,
+    )
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    lang = manifest.language
+
+    session = manifest.get_session(payload.session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.message_404"))
+
+    ensure_course_drip_defaults(state, course.slug, manifest)
+    matrix = state.drip_repo.set_session_visibility(
+        course.slug,
+        session.id,
+        session.configured_content_types(),
+        payload.is_visible,
+    )
+    summary = state.drip_repo.get_summary(course.slug, build_session_drip_specs(manifest))
+    return JSONResponse(
+        status_code=200,
+        content={
+            "session_id": session.id,
+            "is_visible": bool(payload.is_visible),
+            "matrix": matrix,
             "summary": _serialize_drip_summary(summary),
         },
     )

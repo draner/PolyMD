@@ -1,0 +1,131 @@
+<aside
+  id="sas-course-sidebar"
+  class="sas-sidebar"
+  data-course-sidebar
+  data-drawer-label="{{ t(lang, 'nav.course_sidebar_label') }}"
+  tabindex="-1"
+>
+  <div class="sas-sidebar-header">
+    <span class="sas-sidebar-heading">{{ course_title }}</span>
+    <div class="sas-sidebar-header-actions">
+      <button
+        type="button"
+        class="sas-btn sas-btn-ghost sas-btn-icon sas-sidebar-collapse-btn"
+        data-sidebar-toggle
+        aria-expanded="{{ 'false' if sidebar_default_collapsed else 'true' }}"
+        aria-controls="sas-course-sidebar"
+        aria-label="{{ t(lang, 'nav.sidebar_expand' if sidebar_default_collapsed else 'nav.sidebar_collapse') }}"
+        data-label-collapse="{{ t(lang, 'nav.sidebar_collapse') }}"
+        data-label-expand="{{ t(lang, 'nav.sidebar_expand') }}"
+      >
+        <i
+          data-lucide="{{ 'panel-left-open' if sidebar_default_collapsed else 'panel-left-close' }}"
+          data-sidebar-toggle-icon
+          aria-hidden="true"
+        ></i>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-btn-ghost sas-btn-icon sas-sidebar-close-btn"
+        data-drawer-close
+        aria-label="{{ t(lang, 'nav.sidebar_close_drawer') }}"
+      >
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+
+  <nav class="sas-sidebar-nav" aria-label="{{ t(lang, 'nav.course_sidebar_label') }}">
+    <div class="sas-sidebar-group">
+      <a
+        href="/c/{{ course_slug }}"
+        class="sas-sidebar-link"
+        title="{{ t(lang, 'nav.course_home') }}"
+        {% if current_path == '/c/' ~ course_slug %}aria-current="page"{% endif %}
+      >
+        <i data-lucide="home" aria-hidden="true"></i>
+        <span class="sas-sidebar-label">{{ t(lang, "nav.course_home") }}</span>
+      </a>
+    </div>
+
+    {% if sidebar_sessions %}
+    <div class="sas-sidebar-group">
+      <p class="sas-sidebar-group-title">{{ t(lang, "nav.sessions_group_label") }}</p>
+      <ol class="sas-sidebar-list">
+        {% for item in sidebar_sessions %}
+        {% set session_url = '/c/' ~ course_slug ~ '/session/' ~ item.id %}
+        <li>
+          <a
+            href="{{ session_url }}"
+            class="sas-sidebar-link sas-sidebar-session-link{% if not item.is_open %} is-locked{% endif %}"
+            data-session-id="{{ item.id }}"
+            data-sidebar-session-state="{{ 'open' if item.is_open else 'locked' }}"
+            data-label-open="{{ t(lang, 'course.status_open') }}"
+            data-label-locked="{{ t(lang, 'course.locked_badge') }}"
+            title="{{ item.badge }} — {{ item.title }}"
+            {% if current_path == session_url %}aria-current="page"{% endif %}
+          >
+            <span class="sas-sidebar-session-icon" aria-hidden="true">
+              {% if item.is_open %}
+              <i data-lucide="book-open" class="sas-sidebar-icon-open"></i>
+              {% else %}
+              <i data-lucide="lock" class="sas-sidebar-icon-locked"></i>
+              {% endif %}
+            </span>
+            <span class="sas-sidebar-label sas-sidebar-session-text">
+              <span class="sas-sidebar-session-badge sas-mono">{{ item.badge }}</span>
+              <span class="sas-sidebar-session-title">{{ item.title }}</span>
+            </span>
+            <span class="sas-sidebar-state-meta">
+              {% if item.is_open %}
+              <span class="sr-only"> — {{ t(lang, "course.status_open") }} ({{ item.unlocked_count }}/{{ item.total_count }})</span>
+              {% else %}
+              <span class="sr-only"> — {{ t(lang, "course.locked_badge") }}</span>
+              {% endif %}
+            </span>
+          </a>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endif %}
+
+    {% if has_resources or has_assessments or (course_perms and course_perms.can_manage_course) %}
+    <div class="sas-sidebar-group sas-sidebar-group-secondary">
+      {% if has_resources %}
+      <a
+        href="/c/{{ course_slug }}/resources"
+        class="sas-sidebar-link"
+        title="{{ t(lang, 'nav.resources') }}"
+        {% if current_path == '/c/' ~ course_slug ~ '/resources' %}aria-current="page"{% endif %}
+      >
+        <i data-lucide="library" aria-hidden="true"></i>
+        <span class="sas-sidebar-label">{{ t(lang, "nav.resources") }}</span>
+      </a>
+      {% endif %}
+      {% if has_assessments %}
+      <a
+        href="/c/{{ course_slug }}/assessments"
+        class="sas-sidebar-link"
+        title="{{ t(lang, 'nav.assessments') }}"
+        {% if current_path == '/c/' ~ course_slug ~ '/assessments' %}aria-current="page"{% endif %}
+      >
+        <i data-lucide="clipboard-check" aria-hidden="true"></i>
+        <span class="sas-sidebar-label">{{ t(lang, "nav.assessments") }}</span>
+      </a>
+      {% endif %}
+      {% if course_perms and course_perms.can_manage_course %}
+      <a
+        href="/c/{{ course_slug }}/admin"
+        class="sas-sidebar-link sas-sidebar-link-admin"
+        title="{{ t(lang, 'nav.course_admin') }}"
+        {% if current_path == '/c/' ~ course_slug ~ '/admin' %}aria-current="page"{% endif %}
+      >
+        <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+        <span class="sas-sidebar-label">{{ t(lang, "nav.course_admin") }}</span>
+      </a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </nav>
+</aside>

@@ -13,9 +13,11 @@ All theming and layout customization stays **declarative, Pydantic-validated, an
 
 1. **Course Theme (`theme:` in `course.yaml`)**: Extends `accent` with optional `accent_dark` (auto-lightened WCAG AA fallback when omitted), `mode` (`light | dark | auto`, with browser `localStorage` user override), local course-confined `logo` and `favicon` paths, and offline typography presets (`sans | serif | editorial`).
 2. **Platform-level harmony (`platform.theme:` in `polymd.yaml`)**: An optional matching block (`accent`, `accent_dark`, `mode`, `logo`, `favicon`) keeps `/`, `/login`, and `/admin` visually aligned with hosted **Courses**.
-3. **Course Layout (`layout:` in `course.yaml`)**: Exposes declarative presentation options—`sessions_view` (`timeline | grid | compact`), `show_toc`, `show_durations`, `default_tab` (`lesson | slides | lab | quiz | solution`), and `content_width` (`standard | wide`).
-4. **No custom CSS, JS, or template overrides**: `theme.custom_css`, arbitrary scripts, and Jinja2 template overrides inside **Course Sources** are intentionally disallowed in `v0.2.0`.
+3. **Course Layout (`layout:` in `course.yaml`)**: Exposes declarative presentation options—`sidebar_collapsed` (`bool`, defaulting to `false`, controlling the initial desktop state of the collapsible **Course** navigation sidebar), `show_toc`, `show_durations`, `default_tab` (`lesson | slides | lab | quiz | solution`), and `content_width` (`standard | wide`). Unknown `layout` keys (including the removed `sessions_view` preset) are rejected by Pydantic `extra="forbid"` validation referencing ADR-0008.
+4. **No custom CSS, JS, or template overrides**: `theme.custom_css`, arbitrary scripts, and Jinja2 template overrides inside **Course Sources** are intentionally disallowed.
 5. **Automated accessibility checks**: `polymd validate` checks declared theme colors for WCAG AA contrast (`>= 4.5:1`) and reports violations as warnings (failing when `--strict` is set).
+
+> **Amendment (Swiss Academic Studio overhaul)**: Removed `layout.sessions_view` (`timeline | grid | compact`) and added `layout.sidebar_collapsed: bool = false` while keeping `schema_version: "1"`. **Course Home** now renders one cohesive editorial "Syllabus & Resume" layout paired with a persistent collapsible **Course** sidebar on desktop and an accessible slide-over drawer below desktop width. This ADR is updated in place to preserve existing validator error references to `ADR-0008`.
 
 ## Considered Options
 

@@ -159,7 +159,8 @@ def test_slides_viewer_serves_precompiled_html_and_pdf_link(
         assert 'src="/c/slides-course/slides/s1/raw?embed=preview"' in tab.text
         assert 'href="/c/slides-course/slides/s1"' not in tab.text
         assert "allowfullscreen" not in tab.text.lower()
-        assert "polymd-slides-preview-16x9" in tab.text
+        assert "sas-slides-frame-wrap" in tab.text
+        assert "polymd-slides-preview-16x9" not in tab.text
         assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in tab.text
 
         # Raw bare route preserves precompiled HTML cleanly; embed modes inject targeted CSS.
@@ -359,13 +360,18 @@ def test_dual_screen_presenter_window_contract_localization_and_launch_button(
         ):
             assert marker in en_html, f"Missing marker: {marker}"
 
-        # No duplicated annotation canvas, no site chrome, no inline scripts/styles, no CDNs.
+        # No duplicated annotation canvas, no site chrome, no inline scripts, no layout inline styles, no CDNs.
         assert "data-presenter-annotation-canvas" not in en_html
         assert "studio-top" not in en_html
         assert "studio-subbar" not in en_html
         assert "polymd-breadcrumb-bar" not in en_html
         assert "<footer" not in en_html.lower()
-        assert 'style="' not in en_html.lower()
+        body_styles = re.findall(r'<body\b[^>]*\sstyle="([^"]*)"', en_html, re.IGNORECASE)
+        assert len(body_styles) == 1
+        assert "--accent-dark:" in body_styles[0]
+        assert "--accent-dark-ink:" in body_styles[0]
+        all_styles = re.findall(r'\sstyle="([^"]*)"', en_html, re.IGNORECASE)
+        assert all_styles == body_styles, f"Unexpected inline styles outside <body>: {all_styles}"
         for match in re.finditer(r"<script\b([^>]*)>(.*?)</script>", en_html, re.IGNORECASE | re.DOTALL):
             attrs, body = match.group(1), match.group(2).strip()
             assert "src=" in attrs.lower(), f"Inline script found: {body[:60]}"
@@ -1011,5 +1017,122 @@ def test_slides_raw_protects_speaker_notes_and_blocks_native_presenter_for_stude
         assert presenter_teacher.status_code == 200
         assert "PRIVATE EXAM HINT" in presenter_teacher.text
         assert "slide-embed-guard.js" not in presenter_teacher.text
+
+
+def test_slide_presenter_and_window_inherit_tokens_fonts_and_course_theme(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    course_dir, entry = _create_slides_course(tmp_path, slug="themed-slides", language="en")
+    course_yaml = course_dir / "course.yaml"
+    course_yaml.write_text(
+        course_yaml.read_text(encoding="utf-8")
+        + 'theme:\n  accent: "#991b1b"\n  accent_dark: "#fda4af"\n  font: "sans"\n',
+        encoding="utf-8",
+    )
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        _login_teacher(client, monkeypatch, slug="themed-slides")
+        for route in (
+            "/c/themed-slides/slides/s1",
+            "/c/themed-slides/slides/s1/presenter",
+        ):
+            resp = client.get(route)
+            assert resp.status_code == 200, route
+            html = resp.text
+
+            # <html> declares dark mode and active Course font preset.
+            html_tag = re.search(r"<html\b[^>]*>", html, re.IGNORECASE)
+            assert html_tag is not None, route
+            assert 'data-theme="dark"' in html_tag.group(0), route
+            assert 'data-font="sans"' in html_tag.group(0), route
+
+            # fonts.css and tokens.css load strictly before slide-presenter.css.
+            fonts_idx = html.find('href="/static/css/fonts.css"')
+            tokens_idx = html.find('href="/static/css/tokens.css"')
+            presenter_idx = html.find('href="/static/css/slide-presenter.css"')
+            assert fonts_idx != -1, f"Missing fonts.css on {route}"
+            assert tokens_idx != -1, f"Missing tokens.css on {route}"
+            assert presenter_idx != -1, f"Missing slide-presenter.css on {route}"
+            assert fonts_idx < tokens_idx < presenter_idx, f"Wrong CSS order on {route}"
+
+            # <body> emits active Course Theme CSS custom properties; no other inline styles.
+            body_styles = re.findall(r'<body\b[^>]*\sstyle="([^"]*)"', html, re.IGNORECASE)
+            assert len(body_styles) == 1, route
+            body_style = body_styles[0].lower()
+            assert "--accent: #991b1b;" in body_style, route
+            assert "--accent-dark: #fda4af;" in body_style, route
+            assert "--accent-ink: #ffffff;" in body_style, route
+            assert "--accent-dark-ink: #1c1917;" in body_style, route
+            all_styles = re.findall(r'\sstyle="([^"]*)"', html, re.IGNORECASE)
+            assert all_styles == body_styles, f"Unexpected inline styles on {route}: {all_styles}"
+
+            # Zero external CDN URLs or inline <style> tags.
+            assert "<style" not in html.lower(), route
+            assert not re.search(r"""(?:src|href)\s*=\s*["']https?://""", html, re.IGNORECASE), route
+
+
+def test_slide_presenter_css_uses_design_tokens_accessible_dark_accent_and_ergonomic_targets() -> None:
+    import re
+
+    from polymd.config import accessible_ink, compute_accessible_dark_accent, contrast_ratio
+
+    css_path = (
+        Path(__file__).resolve().parent.parent
+        / "src"
+        / "polymd"
+        / "web"
+        / "static"
+        / "css"
+        / "slide-presenter.css"
+    )
+    css = css_path.read_text(encoding="utf-8")
+
+    # Zero external URLs and zero legacy hardcoded presenter blue accents.
+    assert "http://" not in css.lower()
+    assert "https://" not in css.lower()
+    for legacy_blue in ("#60a5fa", "#93c5fd", "rgba(96, 165, 250"):
+        assert legacy_blue not in css.lower(), f"Hardcoded legacy accent remains: {legacy_blue}"
+
+    # Inherits dark Course Theme accent and typography tokens from tokens.css.
+    assert "var(--accent-dark)" in css
+    assert "var(--accent-dark-ink)" in css
+    assert "var(--font-sans)" in css
+    assert "var(--font-mono)" in css
+    assert "font-variant-numeric: tabular-nums" in css
+
+    # Preserves auto-hide HUD and deep dark projector stage semantics.
+    assert '[data-hud-visible="false"] .sp-hud' in css
+
+    # Comfortable target dimensions: >= 36px (var(--target-desktop)) desktop, >= 44px touch.
+    assert "var(--target-desktop)" in css
+    assert "var(--target-touch)" in css
+    coarse_block = re.search(r"@media\s*\(\s*pointer\s*:\s*coarse\s*\)\s*\{", css)
+    assert coarse_block is not None, "Missing @media (pointer: coarse) touch target block"
+    assert "touch-action: manipulation" in css
+    assert "prefers-reduced-motion: reduce" in css
+
+    # Verify ink/surface tokens from tokens.css remain WCAG AA (>= 4.5:1) with dynamic dark accents.
+    tokens_css = (css_path.parent / "tokens.css").read_text(encoding="utf-8")
+    assert "--bg-card: #1c1b18;" in tokens_css
+    assert "--ink: #f5f3ef;" in tokens_css
+    assert "--ink-muted: #c9c3b8;" in tokens_css
+    assert "--target-desktop: 2.25rem;" in tokens_css
+    assert "--target-touch: 2.75rem;" in tokens_css
+
+    surface = "#1c1b18"
+    assert contrast_ratio("#f5f3ef", surface) >= 4.5
+    assert contrast_ratio("#c9c3b8", surface) >= 4.5
+    for base_accent in ("#1e3a8a", "#991b1b", "#065f46", "#6d28d9"):
+        dark_accent = compute_accessible_dark_accent(base_accent, surface=surface)
+        dark_ink = accessible_ink(dark_accent)
+        assert contrast_ratio(dark_accent, surface) >= 4.5
+        assert contrast_ratio(dark_ink, dark_accent) >= 4.5
+
+
 
 

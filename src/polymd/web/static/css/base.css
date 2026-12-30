@@ -1,0 +1,202 @@
+/* Swiss Academic Studio — Base Reset, Typography Presets & Accessibility Foundations. */
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: 100%;
+    line-height: var(--leading-normal);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--topbar-height) + var(--space-5));
+    scrollbar-gutter: stable;
+    background-color: var(--bg-page);
+    color: var(--ink);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-page);
+    color: var(--ink-body);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-relaxed);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Declarative offline typography presets (html[data-font]). */
+  html[data-font="editorial"] body {
+    font-family: var(--font-sans);
+  }
+
+  html[data-font="editorial"] h1,
+  html[data-font="editorial"] h2,
+  html[data-font="editorial"] h3,
+  html[data-font="editorial"] .font-serif {
+    font-family: var(--font-serif);
+  }
+
+  html[data-font="serif"] body,
+  html[data-font="serif"] h1,
+  html[data-font="serif"] h2,
+  html[data-font="serif"] h3 {
+    font-family: var(--font-serif);
+  }
+
+  html[data-font="sans"] body,
+  html[data-font="sans"] h1,
+  html[data-font="sans"] h2,
+  html[data-font="sans"] h3 {
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 0;
+    color: var(--ink);
+    line-height: var(--leading-snug);
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--accent-active);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  img,
+  svg {
+    display: block;
+    max-width: 100%;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  /* WCAG 2.2 AA Focus Appearance. */
+  :focus-visible {
+    outline: 2.5px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
+  main:focus {
+    outline: none;
+  }
+
+  /* Tabular numerals for counters, scores, timers, and data tables. */
+  .tabular-nums,
+  time,
+  table,
+  [data-catalog-count],
+  .sas-kpi-value,
+  .sas-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Skip-to-content landmark link. */
+  .skip-link {
+    position: absolute;
+    left: var(--space-3);
+    top: var(--space-3);
+    z-index: var(--z-modal);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-sm);
+    background-color: var(--topbar-bg);
+    color: var(--topbar-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(-220%);
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  .skip-link:focus,
+  .skip-link:focus-visible {
+    transform: translateY(0);
+    outline: 2.5px solid var(--accent-active);
+    outline-offset: 2px;
+  }
+
+  /* Screen-reader-only utility. */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Reduced motion safety. */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

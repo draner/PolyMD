@@ -2,26 +2,17 @@
 
 {% block title %}{{ t(lang, "assessments.page_title", course_title=course_title) }}{% endblock %}
 
-{% block header_nav %}
-  {% include "partials/course_nav.html" %}
-{% endblock %}
-
 {% block breadcrumb %}
-<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
-  <ol class="polymd-breadcrumb-list">
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="sas-breadcrumb">
+  <ol class="sas-breadcrumb-list">
     <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
-    <li><a href="/c/{{ course_slug }}">{{ course_title }}</a></li>
+    <li><a href="/c/{{ course_slug }}">{{ manifest.code or course_title }}</a></li>
     <li aria-current="page">{{ t(lang, "assessments.heading") }}</li>
   </ol>
 </nav>
 {% endblock %}
 
 {% block content %}
-<header class="studio-page-header">
-  <h1 class="studio-course-title">{{ t(lang, "assessments.heading") }}</h1>
-  <p class="studio-session-subtitle">{{ course_title }}</p>
-</header>
-
 {% set tab_ns = namespace(items=[]) %}
 {% if rubric_doc %}
   {% set tab_ns.items = tab_ns.items + [("rubric", t(lang, "assessments.rubric_heading"), "award")] %}
@@ -36,23 +27,38 @@
   {% set tab_ns.items = tab_ns.items + [("reports", report_dashboard.title or t(lang, "assessments.reports_heading"), "trophy")] %}
 {% endif %}
 
-{% set first_key = tab_ns.items[0][0] if tab_ns.items else "" %}
+{% set current_view = active_view if active_view else (tab_ns.items[0][0] if tab_ns.items else "") %}
+{% set current_team = active_team if active_team else "overview" %}
+{% set valid_ids = valid_team_ids if valid_team_ids is defined else [] %}
 
-<div class="studio-client-tabs" data-client-tabs>
+<div
+  class="sas-assessments"
+  data-assessments-root
+  data-available-views="{{ (available_views if available_views is defined else []) | join(',') }}"
+  data-valid-teams="{{ valid_ids | join(',') }}"
+  data-active-view="{{ current_view }}"
+  data-active-team="{{ current_team }}"
+>
+  <header class="sas-assessments-header">
+    <h1 class="sas-course-title">{{ t(lang, "assessments.heading") }}</h1>
+    <p class="sas-course-subtitle">{{ course_title }}</p>
+  </header>
+
   {% if tab_ns.items | length > 1 %}
-  <div class="pill-tabs studio-pill-tabs" role="tablist" aria-label="{{ t(lang, 'a11y.assessments_tabs') }}">
+  <div class="sas-pill-tabs" role="tablist" aria-label="{{ t(lang, 'a11y.assessments_tabs') }}">
     {% for key, label, icon in tab_ns.items %}
+    {% set is_selected = (key == current_view) %}
     <button
       type="button"
       role="tab"
       id="tab-assess-{{ key }}"
       aria-controls="panel-assess-{{ key }}"
-      aria-selected="{{ 'true' if loop.first else 'false' }}"
-      tabindex="{{ '0' if loop.first else '-1' }}"
-      class="pill-tab{% if loop.first %} is-active{% endif %}"
+      aria-selected="{{ 'true' if is_selected else 'false' }}"
+      tabindex="{{ '0' if is_selected else '-1' }}"
+      class="sas-pill-tab{% if is_selected %} is-active{% endif %}"
       data-client-tab="{{ key }}"
     >
-      <i data-lucide="{{ icon }}" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      <i data-lucide="{{ icon }}" aria-hidden="true"></i>
       <span>{{ label }}</span>
     </button>
     {% endfor %}
@@ -64,20 +70,20 @@
     id="panel-assess-rubric"
     {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-rubric"{% endif %}
     data-client-panel="rubric"
-    class="studio-client-panel"
-    {% if first_key != "rubric" %}hidden{% endif %}
+    class="sas-assess-panel"
+    {% if current_view != "rubric" %}hidden{% endif %}
   >
-    <article class="studio-panel-card studio-doc-article">
-      <div class="studio-doc-toolbar">
-        <span class="badge badge-accent badge-pill">
-          <i data-lucide="award" class="w-3.5 h-3.5" aria-hidden="true"></i>
+    <article class="sas-surface-panel sas-doc-panel">
+      <div class="sas-doc-panel-header">
+        <span class="sas-badge sas-badge-info sas-badge-pill">
+          <i data-lucide="award" aria-hidden="true"></i>
           <span>{{ t(lang, "assessments.rubric_heading") }}</span>
         </span>
         {% if rubric_doc.title %}
-        <span class="studio-meta-text">{{ rubric_doc.title }}</span>
+        <span class="sas-doc-panel-meta">{{ rubric_doc.title }}</span>
         {% endif %}
       </div>
-      <div class="polymd-prose studio-prose content-width-{{ manifest.layout.content_width }}">
+      <div class="sas-prose{% if manifest.layout.content_width == 'wide' %} sas-prose-wide{% endif %}">
         {{ rubric_doc.html | safe }}
       </div>
     </article>
@@ -89,20 +95,20 @@
     id="panel-assess-peer_review"
     {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-peer_review"{% endif %}
     data-client-panel="peer_review"
-    class="studio-client-panel"
-    {% if first_key != "peer_review" %}hidden{% endif %}
+    class="sas-assess-panel"
+    {% if current_view != "peer_review" %}hidden{% endif %}
   >
-    <article class="studio-panel-card studio-doc-article studio-solution-card">
-      <div class="studio-doc-toolbar studio-solution-toolbar">
-        <span class="badge badge-crimson badge-pill">
-          <i data-lucide="git-pull-request" class="w-3.5 h-3.5" aria-hidden="true"></i>
+    <article class="sas-surface-panel sas-doc-panel sas-solution-panel">
+      <div class="sas-doc-panel-header">
+        <span class="sas-badge sas-badge-danger sas-badge-pill">
+          <i data-lucide="git-pull-request" aria-hidden="true"></i>
           <span>{{ t(lang, "assessments.peer_review_heading") }}</span>
         </span>
         {% if peer_review_doc.title %}
-        <span class="studio-meta-text">{{ peer_review_doc.title }}</span>
+        <span class="sas-doc-panel-meta">{{ peer_review_doc.title }}</span>
         {% endif %}
       </div>
-      <div class="polymd-prose studio-prose content-width-{{ manifest.layout.content_width }}">
+      <div class="sas-prose{% if manifest.layout.content_width == 'wide' %} sas-prose-wide{% endif %}">
         {{ peer_review_doc.html | safe }}
       </div>
     </article>
@@ -114,8 +120,8 @@
     id="panel-assess-final_exam"
     {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-final_exam"{% endif %}
     data-client-panel="final_exam"
-    class="studio-client-panel"
-    {% if first_key != "final_exam" %}hidden{% endif %}
+    class="sas-assess-panel"
+    {% if current_view != "final_exam" %}hidden{% endif %}
   >
     {% include "partials/quiz_form.html" %}
   </section>
@@ -123,55 +129,53 @@
 
   {% if report_dashboard %}
   {% set summary = report_dashboard.summary %}
+  {% set reports_list = report_dashboard.reports %}
   <section
     id="panel-assess-reports"
     {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-assess-reports"{% endif %}
     data-client-panel="reports"
-    class="studio-client-panel studio-cohort-wrap"
-    {% if first_key != "reports" %}hidden{% endif %}
+    class="sas-assess-panel sas-cohort-wrap"
+    {% if current_view != "reports" %}hidden{% endif %}
     data-cohort-explorer
   >
-    <article class="studio-panel-card studio-cohort-summary-card">
-      <div class="studio-cohort-summary-top">
-        <div>
-          <div class="studio-meta-row">
-            {% if summary.cohort %}
-            <span class="badge badge-accent badge-pill">
-              <i data-lucide="trophy" class="w-3 h-3" aria-hidden="true"></i>
-              <span>{{ t(lang, "reports.cohort_label") }}: {{ summary.cohort }}</span>
-            </span>
-            {% endif %}
-            {% if summary.date %}
-            <span class="badge polymd-mono">{{ t(lang, "reports.date_label") }}: {{ summary.date }}</span>
-            {% endif %}
-            <span class="badge polymd-mono">/ {{ '%g' % summary.max_score }}</span>
-          </div>
-          <h2 class="studio-section-heading studio-cohort-title">
-            {{ report_dashboard.title or t(lang, "assessments.reports_heading") }}
-          </h2>
-        </div>
+    <article class="sas-surface-panel sas-cohort-summary">
+      <div class="sas-card-badges">
+        {% if summary.cohort %}
+        <span class="sas-badge sas-badge-info sas-badge-pill">
+          <i data-lucide="trophy" aria-hidden="true"></i>
+          <span>{{ t(lang, "reports.cohort_label") }}: {{ summary.cohort }}</span>
+        </span>
+        {% endif %}
+        {% if summary.date %}
+        <span class="sas-badge sas-mono">{{ t(lang, "reports.date_label") }}: {{ summary.date }}</span>
+        {% endif %}
+        <span class="sas-badge sas-mono tabular-nums">/ {{ '%g' % summary.max_score }}</span>
       </div>
 
+      <h2 class="sas-section-title sas-cohort-title">
+        {{ report_dashboard.title or t(lang, "assessments.reports_heading") }}
+      </h2>
+
       {% if summary.html %}
-      <div class="polymd-prose studio-prose">
+      <div class="sas-prose{% if manifest.layout.content_width == 'wide' %} sas-prose-wide{% endif %}">
         {{ summary.html | safe }}
       </div>
       {% endif %}
 
       {% if summary.criteria %}
-      <div class="studio-cohort-subsection">
-        <h3 class="eyebrow">{{ t(lang, "reports.criteria_heading") }}</h3>
-        <ul class="polymd-criteria-list">
+      <div class="sas-cohort-subsection">
+        <h3 class="sas-eyebrow">{{ t(lang, "reports.criteria_heading") }}</h3>
+        <ul class="sas-criteria-list">
           {% for crit in summary.criteria %}
-          <li class="polymd-criteria-item">
+          <li class="sas-criteria-item">
             <span>{{ crit.label }}</span>
-            <span class="badge polymd-mono">/ {{ '%g' % crit.max_score }}</span>
+            <span class="sas-badge sas-mono tabular-nums">/ {{ '%g' % crit.max_score }}</span>
           </li>
           {% endfor %}
           {% if summary.bonus_label and summary.bonus_max is not none %}
-          <li class="polymd-criteria-item polymd-criteria-bonus">
+          <li class="sas-criteria-item sas-criteria-bonus">
             <span>{{ summary.bonus_label }}</span>
-            <span class="badge badge-green polymd-mono">+{{ '%g' % summary.bonus_max }}</span>
+            <span class="sas-badge sas-badge-success sas-mono tabular-nums">+{{ '%g' % summary.bonus_max }}</span>
           </li>
           {% endif %}
         </ul>
@@ -179,228 +183,327 @@
       {% endif %}
 
       {% if summary.checks %}
-      <div class="studio-cohort-subsection">
-        <h3 class="eyebrow">{{ t(lang, "reports.checks_heading") }}</h3>
-        <ul class="polymd-checks-list">
+      <div class="sas-cohort-subsection">
+        <h3 class="sas-eyebrow">{{ t(lang, "reports.checks_heading") }}</h3>
+        <ul class="sas-checks-list">
           {% for check in summary.checks %}
-          <li class="polymd-check-item">{{ check }}</li>
+          <li class="sas-check-item">
+            <i data-lucide="check-circle-2" aria-hidden="true"></i>
+            <span>{{ check }}</span>
+          </li>
           {% endfor %}
         </ul>
       </div>
       {% endif %}
     </article>
 
-    {% if report_dashboard.reports %}
-    <nav class="studio-panel-card studio-cohort-nav" aria-label="{{ t(lang, 'a11y.cohort_navigation') }}">
-      <div class="studio-cohort-nav-row">
-        <span class="eyebrow studio-cohort-nav-label">
-          <i data-lucide="layers" class="w-3.5 h-3.5" aria-hidden="true"></i>
-          <span>{{ t(lang, "reports.overview_label") }}</span>
-        </span>
-        <button
-          type="button"
-          class="btn btn-xs btn-dark"
-          data-cohort-view-btn="overview"
-          aria-pressed="true"
-        >{{ t(lang, "reports.overview_button") }}</button>
+    {% if reports_list %}
+    <div
+      class="sas-cohort-pane"
+      data-cohort-pane="overview"
+      {% if current_team != "overview" %}hidden{% endif %}
+    >
+      <div class="sas-kpi-grid">
+        <div class="sas-surface-panel sas-kpi-card">
+          <span class="sas-eyebrow">{{ t(lang, "reports.kpi_teams") }}</span>
+          <strong class="sas-kpi-value sas-mono tabular-nums">{{ report_dashboard.team_count }}</strong>
+        </div>
+        <div class="sas-surface-panel sas-kpi-card">
+          <span class="sas-eyebrow">{{ t(lang, "reports.kpi_average") }}</span>
+          <strong class="sas-kpi-value sas-mono tabular-nums">{{ '%g' % report_dashboard.average_score }} / {{ '%g' % summary.max_score }}</strong>
+        </div>
+        <div class="sas-surface-panel sas-kpi-card">
+          <span class="sas-eyebrow">{{ t(lang, "reports.kpi_best") }}</span>
+          <strong class="sas-kpi-value sas-mono tabular-nums">{{ '%g' % report_dashboard.best_score }} / {{ '%g' % summary.max_score }}</strong>
+        </div>
+        <div class="sas-surface-panel sas-kpi-card">
+          <span class="sas-eyebrow">{{ t(lang, "reports.kpi_median") }}</span>
+          <strong class="sas-kpi-value sas-mono tabular-nums">{{ '%g' % report_dashboard.median_score }} / {{ '%g' % summary.max_score }}</strong>
+        </div>
       </div>
-      <div class="studio-cohort-nav-divider" aria-hidden="true"></div>
-      <div class="studio-cohort-nav-row">
-        <span class="eyebrow studio-cohort-nav-label">
-          <i data-lucide="users" class="w-3.5 h-3.5" aria-hidden="true"></i>
-          <span>{{ t(lang, "reports.teams_label") }}</span>
-        </span>
-        <div class="studio-cohort-team-buttons">
-          {% for report in report_dashboard.reports %}
-          <button
-            type="button"
-            class="btn btn-xs studio-cohort-team-btn"
-            data-cohort-view-btn="{{ report.id }}"
-            aria-pressed="false"
+
+      <section class="sas-surface-panel sas-leaderboard-panel" aria-labelledby="cohort-leaderboard-heading">
+        <div class="sas-leaderboard-header">
+          <h3 id="cohort-leaderboard-heading" class="sas-eyebrow" data-cohort-leaderboard-heading>
+            {{ t(lang, "reports.ranking_heading") }}
+          </h3>
+          <div class="sr-only" data-sort-status role="status" aria-live="polite" aria-atomic="true"></div>
+        </div>
+
+        <div class="sas-table-scroll">
+          <table
+            class="sas-table sas-leaderboard-table"
+            data-cohort-leaderboard
+            data-label-sorted="{{ t(lang, 'assessments.sorted_announcement') }}"
+            data-label-asc="{{ t(lang, 'assessments.sort_ascending') }}"
+            data-label-desc="{{ t(lang, 'assessments.sort_descending') }}"
           >
-            <span class="studio-team-dot{% if report.percentage >= 80 %} is-excellent{% endif %}" aria-hidden="true"></span>
-            <span class="polymd-mono">{{ t(lang, "reports.team_short", rank=report.rank) }}</span>
-            <span>{{ report.name }}</span>
-            <span class="eval-score-pill {% if report.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">{{ '%g' % report.final_score }}/{{ '%g' % report.max_score }}</span>
-          </button>
-          {% endfor %}
-        </div>
-      </div>
-    </nav>
-
-    <div class="studio-cohort-pane" data-cohort-pane="overview">
-      <div class="kpi-grid-4 studio-kpi-row">
-        <div class="studio-panel-card studio-kpi-card">
-          <span class="eyebrow">{{ t(lang, "reports.kpi_teams") }}</span>
-          <strong class="studio-kpi-value polymd-mono">{{ report_dashboard.team_count }}</strong>
-        </div>
-        <div class="studio-panel-card studio-kpi-card">
-          <span class="eyebrow">{{ t(lang, "reports.kpi_average") }}</span>
-          <strong class="studio-kpi-value polymd-mono">{{ '%g' % report_dashboard.average_score }} / {{ '%g' % summary.max_score }}</strong>
-        </div>
-        <div class="studio-panel-card studio-kpi-card">
-          <span class="eyebrow">{{ t(lang, "reports.kpi_best") }}</span>
-          <strong class="studio-kpi-value polymd-mono">{{ '%g' % report_dashboard.best_score }} / {{ '%g' % summary.max_score }}</strong>
-        </div>
-        <div class="studio-panel-card studio-kpi-card">
-          <span class="eyebrow">{{ t(lang, "reports.kpi_median") }}</span>
-          <strong class="studio-kpi-value polymd-mono">{{ '%g' % report_dashboard.median_score }} / {{ '%g' % summary.max_score }}</strong>
-        </div>
-      </div>
-
-      <div class="studio-panel-card polymd-leaderboard-wrap">
-        <h3 class="eyebrow studio-leaderboard-title">{{ t(lang, "reports.ranking_heading") }}</h3>
-        <div class="polymd-table-scroll">
-          <table class="polymd-table polymd-leaderboard-table">
+            <caption class="sr-only">{{ t(lang, "assessments.leaderboard_caption") }}</caption>
             <thead>
               <tr>
-                <th scope="col">{{ t(lang, "reports.rank_column") }}</th>
-                <th scope="col">{{ t(lang, "reports.team_column") }}</th>
-                <th scope="col">{{ t(lang, "reports.score_column") }}</th>
-                <th scope="col">{{ t(lang, "reports.bonus_column") }}</th>
+                <th scope="col" data-sort-col="rank" data-sort-label="{{ t(lang, 'reports.rank_column') }}" aria-sort="ascending">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-sort-trigger="rank"
+                    aria-label="{{ t(lang, 'assessments.sort_by', column=t(lang, 'reports.rank_column')) }}"
+                  >
+                    <span>{{ t(lang, "reports.rank_column") }}</span>
+                    <i data-lucide="arrow-up" data-sort-icon aria-hidden="true"></i>
+                  </button>
+                </th>
+                <th scope="col" data-sort-col="name" data-sort-label="{{ t(lang, 'reports.team_column') }}" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-sort-trigger="name"
+                    aria-label="{{ t(lang, 'assessments.sort_by', column=t(lang, 'reports.team_column')) }}"
+                  >
+                    <span>{{ t(lang, "reports.team_column") }}</span>
+                    <i data-lucide="arrow-up-down" data-sort-icon aria-hidden="true"></i>
+                  </button>
+                </th>
+                <th scope="col" data-sort-col="score" data-sort-label="{{ t(lang, 'reports.score_column') }}" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-sort-trigger="score"
+                    aria-label="{{ t(lang, 'assessments.sort_by', column=t(lang, 'reports.score_column')) }}"
+                  >
+                    <span>{{ t(lang, "reports.score_column") }}</span>
+                    <i data-lucide="arrow-up-down" data-sort-icon aria-hidden="true"></i>
+                  </button>
+                </th>
+                <th scope="col" data-sort-col="bonus" data-sort-label="{{ t(lang, 'reports.bonus_column') }}" aria-sort="none">
+                  <button
+                    type="button"
+                    class="sas-sort-btn"
+                    data-sort-trigger="bonus"
+                    aria-label="{{ t(lang, 'assessments.sort_by', column=t(lang, 'reports.bonus_column')) }}"
+                  >
+                    <span>{{ t(lang, "reports.bonus_column") }}</span>
+                    <i data-lucide="arrow-up-down" data-sort-icon aria-hidden="true"></i>
+                  </button>
+                </th>
                 <th scope="col">{{ t(lang, "reports.level_column") }}</th>
+                <th scope="col" class="sas-col-action">{{ t(lang, "assessments.actions_column") }}</th>
               </tr>
             </thead>
             <tbody>
-              {% for report in report_dashboard.reports %}
-              <tr>
-                <td><span class="polymd-rank-badge">#{{ report.rank }}</span></td>
-                <td>
-                  <a href="#report-{{ report.id }}" class="polymd-leaderboard-link" data-cohort-jump="{{ report.id }}">{{ report.name }}</a>
+              {% for report in reports_list %}
+              <tr
+                data-sort-row
+                data-team-id="{{ report.id }}"
+                data-sort-rank="{{ report.rank }}"
+                data-sort-name="{{ report.name }}"
+                data-sort-score="{{ report.final_score }}"
+                data-sort-bonus="{{ report.bonus }}"
+              >
+                <td class="sas-rank-cell">
+                  <span class="sas-rank-badge sas-mono tabular-nums">#{{ report.rank }}</span>
                 </td>
-                <td class="polymd-leaderboard-score-cell">
-                  <span class="polymd-score-value polymd-mono">{{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}</span>
+                <td class="sas-team-cell">
+                  <a
+                    href="?view=reports&amp;team={{ report.id }}"
+                    class="sas-leaderboard-team-link"
+                    data-cohort-jump="{{ report.id }}"
+                  >{{ report.name }}</a>
+                  {% if report.subtitle %}
+                  <span class="sas-leaderboard-team-sub">{{ report.subtitle }}</span>
+                  {% endif %}
+                </td>
+                <td class="sas-score-cell">
+                  <span class="sas-score-value sas-mono tabular-nums">{{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}</span>
                   <div
-                    class="polymd-score-bar"
+                    class="sas-score-bar"
                     role="progressbar"
                     aria-label="{{ report.name }}: {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}"
                     aria-valuemin="0"
                     aria-valuemax="{{ '%g' % report.max_score }}"
                     aria-valuenow="{{ '%g' % report.final_score }}"
                   >
-                    <div class="polymd-score-bar-fill" style="width: {{ report.percentage }}%;"></div>
+                    <div class="sas-score-bar-fill{% if report.percentage >= 80 %} is-high{% endif %}" style="width: {{ report.percentage }}%;"></div>
                   </div>
                 </td>
-                <td>{% if report.bonus %}<span class="badge badge-green polymd-mono">+{{ '%g' % report.bonus }}</span>{% else %}—{% endif %}</td>
-                <td>{% if report.level %}<span class="badge">{{ report.level }}</span>{% else %}—{% endif %}</td>
+                <td class="sas-bonus-cell tabular-nums">
+                  {% if report.bonus %}
+                  <span class="sas-badge sas-badge-success sas-mono">+{{ '%g' % report.bonus }}</span>
+                  {% else %}
+                  <span class="sas-muted-dash">—</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if report.level %}
+                  <span class="sas-badge">{{ report.level }}</span>
+                  {% else %}
+                  <span class="sas-muted-dash">—</span>
+                  {% endif %}
+                </td>
+                <td class="sas-col-action">
+                  <a
+                    href="?view=reports&amp;team={{ report.id }}"
+                    class="sas-btn sas-btn-sm"
+                    data-cohort-jump="{{ report.id }}"
+                  >
+                    <span>{{ t(lang, "assessments.open_report") }}</span>
+                    <i data-lucide="arrow-right" aria-hidden="true"></i>
+                  </a>
+                </td>
               </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-      </div>
-
-      <div class="split-3 studio-cohort-cards-grid">
-        {% for report in report_dashboard.reports %}
-        <article class="studio-panel-card studio-team-overview-card">
-          <div class="studio-team-card-top">
-            <span class="badge badge-accent polymd-mono">#{{ report.rank }}</span>
-            <span class="{% if report.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">
-              {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}
-            </span>
-          </div>
-          <h3 class="studio-team-card-title">{{ report.name }}</h3>
-          {% if report.subtitle %}
-          <p class="studio-meta-text">{{ report.subtitle }}</p>
-          {% endif %}
-          {% if report.members %}
-          <p class="studio-meta-text studio-team-members">{{ report.members | join(", ") }}</p>
-          {% endif %}
-          <button
-            type="button"
-            class="btn btn-xs studio-team-open-btn"
-            data-cohort-jump="{{ report.id }}"
-          >{{ t(lang, "reports.view_team_report") }} &rarr;</button>
-        </article>
-        {% endfor %}
-      </div>
+      </section>
     </div>
 
-    {% for report in report_dashboard.reports %}
+    {% for report in reports_list %}
+    {% set prev_report = reports_list[loop.index0 - 1] if not loop.first else None %}
+    {% set next_report = reports_list[loop.index0 + 1] if not loop.last else None %}
     <article
-      class="studio-panel-card eval-report studio-cohort-pane studio-report-detail"
+      class="sas-surface-panel sas-cohort-pane sas-report-detail"
       id="report-{{ report.id }}"
       data-cohort-pane="{{ report.id }}"
       aria-labelledby="report-title-{{ report.id }}"
-      hidden
+      {% if current_team != report.id %}hidden{% endif %}
     >
-      <div class="studio-report-header">
-        <div>
-          <div class="studio-meta-row">
-            <span class="badge badge-accent polymd-mono">#{{ report.rank }}</span>
+      <nav class="sas-report-topbar" aria-label="{{ t(lang, 'assessments.report_navigation_label') }}">
+        <a
+          href="?view=reports"
+          class="sas-btn sas-btn-sm"
+          data-cohort-overview-btn
+        >
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+          <span>{{ t(lang, "assessments.back_to_overview") }}</span>
+        </a>
+
+        <div class="sas-report-topbar-switcher">
+          <label class="sas-report-select-label" for="cohort-team-select-{{ report.id }}">
+            {{ t(lang, "assessments.switch_team_label") }}
+          </label>
+          <select
+            id="cohort-team-select-{{ report.id }}"
+            class="sas-input sas-report-select"
+            data-cohort-team-select
+          >
+            {% for opt in reports_list %}
+            <option value="{{ opt.id }}" {% if opt.id == report.id %}selected{% endif %}>
+              #{{ opt.rank }} — {{ opt.name }} ({{ '%g' % opt.final_score }}/{{ '%g' % opt.max_score }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="sas-report-pager">
+          <button
+            type="button"
+            class="sas-btn sas-btn-sm"
+            data-cohort-prev-btn
+            data-target-team="{{ prev_report.id if prev_report else '' }}"
+            {% if not prev_report %}disabled{% endif %}
+          >
+            <i data-lucide="chevron-left" aria-hidden="true"></i>
+            <span>{{ t(lang, "assessments.prev_team") }}</span>
+          </button>
+          <button
+            type="button"
+            class="sas-btn sas-btn-sm"
+            data-cohort-next-btn
+            data-target-team="{{ next_report.id if next_report else '' }}"
+            {% if not next_report %}disabled{% endif %}
+          >
+            <span>{{ t(lang, "assessments.next_team") }}</span>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </button>
+        </div>
+      </nav>
+
+      <header class="sas-report-header">
+        <div class="sas-report-header-main">
+          <div class="sas-card-badges">
+            <span class="sas-badge sas-badge-info sas-mono tabular-nums">#{{ report.rank }}</span>
             {% if report.level %}
-            <span class="badge">{{ report.level }}</span>
+            <span class="sas-badge">{{ report.level }}</span>
             {% endif %}
             {% if report.bonus %}
-            <span class="eval-score-full">+{{ '%g' % report.bonus }} {{ t(lang, "reports.bonus_column") }}</span>
+            <span class="sas-badge sas-badge-success sas-mono tabular-nums">+{{ '%g' % report.bonus }} {{ t(lang, "reports.bonus_column") }}</span>
             {% endif %}
           </div>
-          <h3 id="report-title-{{ report.id }}" class="studio-report-title">{{ report.name }}</h3>
+          <h3 id="report-title-{{ report.id }}" class="sas-report-title">{{ report.name }}</h3>
           {% if report.subtitle %}
-          <p class="studio-meta-text">{{ report.subtitle }}</p>
+          <p class="sas-report-subtitle">{{ report.subtitle }}</p>
           {% endif %}
           {% if report.members %}
-          <p class="studio-report-members">
+          <p class="sas-report-members">
             <strong>{{ t(lang, "reports.members_label") }}:</strong> {{ report.members | join(", ") }}
           </p>
           {% endif %}
         </div>
 
-        <div class="studio-report-score-actions">
-          <span class="studio-report-score-pill {% if report.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">
+        <div class="sas-report-actions">
+          <span class="sas-report-score-pill sas-mono tabular-nums{% if report.percentage >= 80 %} is-high{% else %} is-partial{% endif %}">
             {{ '%g' % report.final_score }} / {{ '%g' % report.max_score }}
           </span>
-          <a href="{{ report.download_url }}" class="btn btn-xs btn-accent">
-            <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <a href="{{ report.download_url }}" class="sas-btn sas-btn-primary sas-btn-sm">
+            <i data-lucide="download" aria-hidden="true"></i>
             <span>{{ t(lang, "reports.download_report") }}</span>
           </a>
         </div>
-      </div>
+      </header>
 
       {% if report.criterion_bars %}
-      <div class="eval-h3">
-        <span>{{ t(lang, "reports.criteria_breakdown") }}</span>
-        {% if report.bonus %}
-        <span class="eval-score-full">+{{ '%g' % report.bonus }}</span>
-        {% endif %}
-      </div>
-      <ul class="studio-eval-criteria">
-        {% for bar in report.criterion_bars %}
-        <li class="studio-eval-criterion">
-          <div class="eval-h4">
-            <span>{{ bar.label }}</span>
-            <span class="{% if bar.percentage >= 80 %}eval-score-full{% else %}eval-score-partial{% endif %}">
-              {{ '%g' % bar.score }} / {{ '%g' % bar.max_score }}
-            </span>
-          </div>
-          <div
-            class="polymd-score-bar"
-            role="progressbar"
-            aria-label="{{ report.name }} — {{ bar.label }}"
-            aria-valuemin="0"
-            aria-valuemax="{{ '%g' % bar.max_score }}"
-            aria-valuenow="{{ '%g' % bar.score }}"
-          >
-            <div class="polymd-score-bar-fill" style="width: {{ bar.percentage }}%;"></div>
-          </div>
-        </li>
-        {% endfor %}
-      </ul>
+      <section class="sas-report-criteria-section" aria-label="{{ t(lang, 'reports.criteria_breakdown') }}">
+        <div class="sas-report-criteria-heading">
+          <span>{{ t(lang, "reports.criteria_breakdown") }}</span>
+          {% if report.bonus %}
+          <span class="sas-badge sas-badge-success sas-mono tabular-nums">+{{ '%g' % report.bonus }}</span>
+          {% endif %}
+        </div>
+        <ul class="sas-report-criteria-list">
+          {% for bar in report.criterion_bars %}
+          <li class="sas-report-criterion">
+            <div class="sas-report-criterion-row">
+              <span class="sas-report-criterion-label">{{ bar.label }}</span>
+              <span class="sas-score-chip sas-mono tabular-nums{% if bar.percentage >= 80 %} is-high{% else %} is-partial{% endif %}">
+                {{ '%g' % bar.score }} / {{ '%g' % bar.max_score }}
+              </span>
+            </div>
+            <div
+              class="sas-score-bar"
+              role="progressbar"
+              aria-label="{{ report.name }} — {{ bar.label }}"
+              aria-valuemin="0"
+              aria-valuemax="{{ '%g' % bar.max_score }}"
+              aria-valuenow="{{ '%g' % bar.score }}"
+            >
+              <div class="sas-score-bar-fill{% if bar.percentage >= 80 %} is-high{% endif %}" style="width: {{ bar.percentage }}%;"></div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
       {% endif %}
 
       {% if report.html %}
-      <div class="polymd-prose studio-prose eval-report-body">
+      <div class="sas-prose sas-report-prose{% if manifest.layout.content_width == 'wide' %} sas-prose-wide{% endif %}">
         {{ report.html | safe }}
       </div>
       {% endif %}
     </article>
     {% endfor %}
     {% else %}
-    <article class="studio-panel-card studio-empty-state">
-      <p class="studio-muted">{{ t(lang, "reports.no_reports") }}</p>
+    <article class="sas-surface-panel sas-empty-state">
+      <p class="sas-card-desc">{{ t(lang, "reports.no_reports") }}</p>
     </article>
     {% endif %}
   </section>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script defer src="/static/js/assessments-ui.js"></script>
+{% if quiz_doc %}
+<script defer src="/static/js/quiz-engine.js"></script>
+{% endif %}
 {% endblock %}

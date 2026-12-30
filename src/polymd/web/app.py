@@ -52,6 +52,7 @@ from polymd.web.routes import (
     platform_router,
     quiz_router,
     resources_router,
+    search_router,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -240,6 +241,9 @@ def create_app(
         # SAMEORIGIN is required so precompiled Marp slide HTML loads inside the slide iframe.
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.path.startswith("/static/"):
+            # Always revalidate (ETag/Last-Modified) so CSS/JS edits show up without a hard reload.
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -249,6 +253,7 @@ def create_app(
     app.include_router(quiz_router)
     app.include_router(admin_router)
     app.include_router(resources_router)
+    app.include_router(search_router)
     _register_error_handlers(app)
 
     return app

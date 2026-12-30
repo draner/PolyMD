@@ -3,108 +3,141 @@
 {% block title %}{{ t(lang, "catalog.page_title", title=platform.title) }}{% endblock %}
 
 {% block content %}
-<section class="studio-page-intro mb-10">
-  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6">
-    <div class="max-w-3xl">
-      <h1 class="studio-display-title text-3xl sm:text-4xl font-bold tracking-tight">{{ platform.title }}</h1>
-      {% if platform.subtitle %}
-      <p class="studio-subtitle mt-2 text-base sm:text-lg leading-relaxed">{{ platform.subtitle }}</p>
-      {% endif %}
-    </div>
-    {% if course_count > 0 %}
-    <p class="badge badge-pill shrink-0">
-      {% if course_count == 1 %}
-        {{ t(lang, "catalog.course_count_one") }}
-      {% else %}
-        {{ t(lang, "catalog.course_count_many", count=course_count) }}
-      {% endif %}
-    </p>
+<section class="sas-page-header">
+  <div class="sas-page-header-copy">
+    <h1 class="sas-display-title">{{ platform.title }}</h1>
+    {% if platform.subtitle %}
+    <p class="sas-subtitle">{{ platform.subtitle }}</p>
     {% endif %}
   </div>
+  {% if course_count > 0 %}
+  <p
+    class="sas-badge sas-badge-pill tabular-nums"
+    data-catalog-count
+    aria-live="polite"
+    aria-atomic="true"
+    data-label-zero="{{ t(lang, 'catalog.course_count_zero') }}"
+    data-label-one="{{ t(lang, 'catalog.course_count_one') }}"
+    data-label-many="{{ t(lang, 'catalog.course_count_many', count='{count}') }}"
+  >
+    {% if course_count == 1 %}
+      {{ t(lang, "catalog.course_count_one") }}
+    {% else %}
+      {{ t(lang, "catalog.course_count_many", count=course_count) }}
+    {% endif %}
+  </p>
+  {% endif %}
 </section>
 
 <section aria-labelledby="catalog-courses-heading">
   <h2 id="catalog-courses-heading" class="sr-only">{{ t(lang, "catalog.heading") }}</h2>
 
   {% if courses %}
-  <ul class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 list-none p-0 m-0">
+  {% if course_count >= 4 %}
+  <div class="sas-catalog-toolbar">
+    <div class="sas-search-wrap">
+      <label for="catalog-filter-input" class="sr-only">{{ t(lang, "catalog.filter_label") }}</label>
+      <i data-lucide="search" class="sas-search-icon" aria-hidden="true"></i>
+      <input
+        id="catalog-filter-input"
+        type="search"
+        class="sas-input sas-search-input"
+        data-catalog-filter
+        placeholder="{{ t(lang, 'catalog.filter_placeholder') }}"
+        autocomplete="off"
+      >
+    </div>
+  </div>
+  {% endif %}
+
+  <ul class="sas-course-grid">
     {% for course in courses %}
-    <li class="flex">
-      <article class="polymd-card studio-card flex flex-col w-full overflow-hidden" style="--card-accent: {{ course.accent }};">
-        <div class="polymd-card-accent-bar h-1.5 w-full" aria-hidden="true"></div>
-        <div class="p-6 flex flex-col flex-1">
-          <div class="flex items-center justify-between gap-2 mb-3">
-            {% if course.code %}
-            <span class="badge polymd-mono">{{ course.code }}</span>
-            {% else %}
-            <span class="badge polymd-mono">{{ course.slug }}</span>
-            {% endif %}
-            <div class="flex items-center gap-1.5 text-xs font-medium">
-              <span class="badge badge-pill uppercase">{{ course.language }}</span>
-              <span class="badge badge-pill {% if course.mode == 'password' %}badge-amber{% else %}badge-green{% endif %}">
+    <li
+      data-catalog-item
+      data-search-text="{{ course.code }} {{ course.slug }} {{ course.title }} {{ course.subtitle }} {{ course.description }} {{ course.language }}"
+    >
+      <article class="sas-card sas-card-interactive" style="--card-accent: {{ course.accent }};">
+        <div class="sas-card-stripe" aria-hidden="true"></div>
+        <div class="sas-card-body">
+          <div class="sas-card-header-row">
+            <span class="sas-badge sas-mono">{{ course.code or course.slug }}</span>
+            <div class="sas-card-badges">
+              <span class="sas-badge sas-badge-pill sas-mono">{{ course.language|upper }}</span>
+              <span class="sas-badge sas-badge-pill {% if course.mode == 'password' %}sas-badge-warning{% else %}sas-badge-success{% endif %}">
                 {% if course.mode == "password" %}
-                  {{ t(lang, "catalog.mode_password") }}
+                <i data-lucide="lock" aria-hidden="true"></i>
+                <span>{{ t(lang, "catalog.mode_password") }}</span>
                 {% else %}
-                  {{ t(lang, "catalog.mode_public") }}
+                <i data-lucide="globe" aria-hidden="true"></i>
+                <span>{{ t(lang, "catalog.mode_public") }}</span>
                 {% endif %}
               </span>
             </div>
           </div>
 
-          <h3 class="studio-card-title text-xl font-semibold leading-snug">
-            <a href="/c/{{ course.slug }}" class="studio-card-link hover:underline focus:underline rounded-sm">
+          <h3 class="sas-card-title">
+            <a
+              href="/c/{{ course.slug }}"
+              class="sas-card-stretched-link"
+              aria-label="{{ t(lang, 'a11y.open_course', title=course.title) }}"
+            >
               {{ course.title }}
             </a>
           </h3>
 
           {% if course.subtitle %}
-          <p class="studio-card-subtitle mt-1.5 text-sm font-medium">{{ course.subtitle }}</p>
+          <p class="sas-card-subtitle">{{ course.subtitle }}</p>
           {% endif %}
 
           {% if course.description %}
-          <p class="studio-card-body mt-3 text-sm leading-relaxed flex-1">{{ course.description }}</p>
+          <p class="sas-card-desc">{{ course.description }}</p>
           {% elif not course.manifest_available %}
-          <p class="studio-inline-warn mt-3 text-sm rounded-md px-3 py-2 flex-1">
-            {{ t(lang, "catalog.manifest_error") }}
-          </p>
+          <div class="sas-alert sas-alert-warning" role="status">
+            <div class="sas-alert-content">
+              <i data-lucide="alert-triangle" aria-hidden="true"></i>
+              <span>{{ t(lang, "catalog.manifest_error") }}</span>
+            </div>
+          </div>
           {% else %}
-          <div class="flex-1"></div>
+          <div class="sas-card-desc"></div>
           {% endif %}
 
-          <dl class="studio-card-meta mt-5 pt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <dl class="sas-card-meta">
             {% if course.manifest_available %}
-            <div>
+            <div class="sas-card-meta-item">
               <dt class="sr-only">{{ t(lang, "course.sessions_heading") }}</dt>
-              <dd>{{ t(lang, "catalog.sessions_count", count=course.session_count) }}</dd>
+              <i data-lucide="layers" aria-hidden="true"></i>
+              <dd class="tabular-nums">{{ t(lang, "catalog.sessions_count", count=course.session_count) }}</dd>
             </div>
             {% endif %}
             {% if course.duration %}
-            <div>
+            <div class="sas-card-meta-item">
               <dt class="sr-only">{{ t(lang, "course.overview") }}</dt>
-              <dd>{{ course.duration }}</dd>
+              <i data-lucide="clock" aria-hidden="true"></i>
+              <dd class="tabular-nums">{{ course.duration }}</dd>
             </div>
             {% endif %}
           </dl>
 
-          <div class="mt-4">
-            <a
-              href="/c/{{ course.slug }}"
-              class="btn btn-accent w-full"
-              aria-label="{{ t(lang, 'a11y.open_course', title=course.title) }}"
-            >
-              <span>{{ t(lang, "catalog.open_course") }}</span>
-              <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
-            </a>
-          </div>
+          <p class="sas-card-cta" aria-hidden="true">
+            <span>{{ t(lang, "catalog.open_course") }}</span>
+            <i data-lucide="arrow-right"></i>
+          </p>
         </div>
       </article>
     </li>
     {% endfor %}
   </ul>
+
+  {% if course_count >= 4 %}
+  <div class="sas-card sas-empty-state" data-catalog-empty hidden>
+    <h3 class="sas-card-title">{{ t(lang, "catalog.filter_empty") }}</h3>
+  </div>
+  {% endif %}
   {% else %}
-  <div class="polymd-card studio-empty-state p-10 text-center max-w-xl mx-auto">
-    <h3 class="studio-card-title text-lg font-semibold">{{ t(lang, "catalog.empty_title") }}</h3>
-    <p class="studio-card-body mt-2 text-sm">{{ t(lang, "catalog.empty_body") }}</p>
+  <div class="sas-card sas-empty-state">
+    <h3 class="sas-card-title">{{ t(lang, "catalog.empty_title") }}</h3>
+    <p class="sas-card-desc">{{ t(lang, "catalog.empty_body") }}</p>
   </div>
   {% endif %}
 </section>

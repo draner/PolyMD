@@ -41,6 +41,7 @@ from polymd.markdown.renderer import (
     RenderedMarkdown,
     RenderLabels,
     TocEntry,
+    detect_rich_assets,
     normalize_symbols,
     render_markdown,
 )
@@ -82,6 +83,7 @@ __all__ = [
     "TeamReport",
     "TocEntry",
     "check_markdown_links",
+    "detect_rich_assets",
     "embed_local_images_base64",
     "export_standalone_markdown",
     "grade_quiz",

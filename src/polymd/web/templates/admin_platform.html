@@ -3,57 +3,62 @@
 {% block title %}{{ t(lang, "admin.platform_title") }} — {{ platform.title }}{% endblock %}
 
 {% block content %}
-<div class="polymd-admin-shell">
-  <header class="polymd-admin-header">
-    <div>
-      <h1 class="polymd-page-title">{{ t(lang, "admin.platform_title") }}</h1>
-      <p class="polymd-muted">{{ platform.subtitle or t(lang, "admin.platform_heading") }}</p>
+<div class="sas-admin-shell" data-platform-admin>
+  <header class="sas-admin-header">
+    <div class="sas-admin-header-copy">
+      <h1 class="sas-admin-title">{{ t(lang, "admin.platform_title") }}</h1>
+      <p class="sas-admin-subtitle">{{ platform.subtitle or t(lang, "admin.platform_heading") }}</p>
     </div>
-    <a href="/" class="polymd-btn polymd-btn-secondary">{{ t(lang, "auth.return_to_catalog") }}</a>
+    <div class="sas-admin-header-actions">
+      <a href="/" class="sas-btn">
+        <i data-lucide="arrow-left" aria-hidden="true"></i>
+        <span>{{ t(lang, "auth.return_to_catalog") }}</span>
+      </a>
+    </div>
   </header>
 
-  <section aria-labelledby="platform-metrics-heading" class="polymd-metrics-section">
+  <section aria-labelledby="platform-metrics-heading">
     <h2 id="platform-metrics-heading" class="sr-only">{{ t(lang, "admin.platform_metrics") }}</h2>
-    <div class="polymd-metrics-grid">
-      <div class="polymd-card polymd-metric-card">
-        <span class="polymd-metric-label">{{ t(lang, "admin.metric_courses") }}</span>
-        <span class="polymd-metric-value">{{ metric_courses }}</span>
-      </div>
-      <div class="polymd-card polymd-metric-card">
-        <span class="polymd-metric-label">{{ t(lang, "admin.metric_listed") }}</span>
-        <span class="polymd-metric-value">{{ metric_listed }}</span>
-      </div>
-      <div class="polymd-card polymd-metric-card">
-        <span class="polymd-metric-label">{{ t(lang, "admin.metric_unlisted") }}</span>
-        <span class="polymd-metric-value">{{ metric_unlisted }}</span>
-      </div>
-      <div class="polymd-card polymd-metric-card">
-        <span class="polymd-metric-label">{{ t(lang, "admin.metric_errors") }}</span>
-        <span class="polymd-metric-value{% if metric_errors > 0 %} polymd-metric-error{% endif %}">{{ metric_errors }}</span>
-      </div>
+    <div class="sas-kpi-grid">
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.metric_courses") }}</span>
+        <strong class="sas-kpi-value">{{ metric_courses }}</strong>
+      </article>
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.metric_listed") }}</span>
+        <strong class="sas-kpi-value">{{ metric_listed }}</strong>
+      </article>
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.metric_unlisted") }}</span>
+        <strong class="sas-kpi-value">{{ metric_unlisted }}</strong>
+      </article>
+      <article class="sas-kpi-card">
+        <span class="sas-kpi-label">{{ t(lang, "admin.metric_errors") }}</span>
+        <strong class="sas-kpi-value{% if metric_errors > 0 %} sas-kpi-value-danger{% endif %}">{{ metric_errors }}</strong>
+      </article>
     </div>
   </section>
 
   <div
     id="platform-admin-feedback"
-    class="polymd-admin-feedback"
+    class="sas-admin-feedback"
     role="status"
     aria-live="polite"
     hidden
   ></div>
 
-  <section aria-labelledby="registered-courses-heading" class="polymd-card polymd-admin-card">
-    <div class="polymd-admin-card-header">
-      <h2 id="registered-courses-heading" class="polymd-section-heading">{{ t(lang, "admin.platform_heading") }}</h2>
+  <section aria-labelledby="registered-courses-heading" class="sas-admin-card">
+    <div class="sas-admin-card-header">
+      <h2 id="registered-courses-heading" class="sas-admin-section-title">{{ t(lang, "admin.platform_heading") }}</h2>
     </div>
 
     {% if courses %}
-    <div class="polymd-table-wrap">
-      <table class="polymd-table">
+    <div class="sas-table-wrap">
+      <table class="sas-table">
         <caption class="sr-only">{{ t(lang, "admin.platform_heading") }}</caption>
         <thead>
           <tr>
-            <th scope="col">{{ t(lang, "admin.col_course") }}</th>
+            <th scope="col" class="sas-sticky-col">{{ t(lang, "admin.col_course") }}</th>
             <th scope="col">{{ t(lang, "admin.col_visibility") }}</th>
             <th scope="col">{{ t(lang, "admin.col_access") }}</th>
             <th scope="col">{{ t(lang, "admin.col_source") }}</th>
@@ -66,48 +71,47 @@
         <tbody>
           {% for row in courses %}
           <tr data-course-row="{{ row.slug }}">
-            <th scope="row" class="polymd-table-rowhead">
-              <div class="polymd-table-course-cell">
-                <a href="/c/{{ row.slug }}" class="polymd-text-link">{{ row.title }}</a>
-                <span class="polymd-code-pill">{{ row.slug }}</span>
+            <th scope="row" class="sas-sticky-col">
+              <div class="sas-table-course-cell">
+                <a href="/c/{{ row.slug }}" class="sas-table-link">{{ row.title }}</a>
+                <span class="sas-badge sas-mono">{{ row.slug }}</span>
               </div>
-              {% if row.last_error %}
-              <p class="polymd-table-error">{{ row.last_error }}</p>
-              {% endif %}
+              <p class="sas-table-error" data-sync-error="{{ row.slug }}"{% if not row.last_error %} hidden{% endif %}>{{ row.last_error or "" }}</p>
             </th>
             <td>
               {% if row.listed %}
-              <span class="polymd-badge polymd-status-ok">{{ t(lang, "admin.visibility_listed") }}</span>
+              <span class="sas-badge sas-badge-success">{{ t(lang, "admin.visibility_listed") }}</span>
               {% else %}
-              <span class="polymd-badge polymd-badge-muted">{{ t(lang, "admin.visibility_unlisted") }}</span>
+              <span class="sas-badge">{{ t(lang, "admin.visibility_unlisted") }}</span>
               {% endif %}
             </td>
             <td>
-              <span class="polymd-badge polymd-badge-muted">
+              <span class="sas-badge">
                 {{ t(lang, "catalog.mode_" ~ row.access_mode) }}
               </span>
             </td>
             <td>{{ t(lang, "catalog.source_" ~ row.source_type) }}</td>
             <td>
+              {% set status_cls = "sas-badge-success" if row.status == "ok" else ("sas-badge-info" if row.status == "local" else ("sas-badge-danger" if row.status == "error" else "")) %}
               <span
-                class="polymd-badge polymd-status-{{ row.status }}"
+                class="sas-badge {{ status_cls }}"
                 data-sync-status="{{ row.slug }}"
                 data-status-labels='{{ {"ok": t(lang, "admin.status_ok"), "local": t(lang, "admin.status_local"), "error": t(lang, "admin.status_error"), "never": t(lang, "admin.status_never")} | tojson }}'
               >
                 {{ t(lang, "admin.status_" ~ row.status) }}
               </span>
             </td>
-            <td class="polymd-mono" data-sync-commit="{{ row.slug }}">
+            <td class="sas-mono" data-sync-commit="{{ row.slug }}">
               {{ row.commit_sha[:7] if row.commit_sha else "—" }}
             </td>
-            <td class="polymd-mono polymd-table-date" data-sync-time="{{ row.slug }}">
+            <td class="sas-mono sas-cell-date" data-sync-time="{{ row.slug }}">
               {{ row.last_synced_at[:19].replace("T", " ") if row.last_synced_at else "—" }}
             </td>
             <td>
-              <div class="polymd-table-actions">
+              <div class="sas-table-actions">
                 <button
                   type="button"
-                  class="polymd-btn polymd-btn-secondary polymd-btn-sm"
+                  class="sas-btn sas-btn-sm"
                   data-sync-trigger
                   data-sync-url="/api/admin/sync/{{ row.slug }}"
                   data-sync-slug="{{ row.slug }}"
@@ -117,10 +121,12 @@
                   data-label-error="{{ t(lang, 'admin.sync_failed') }}"
                   data-feedback-target="platform-admin-feedback"
                 >
-                  {{ t(lang, "admin.sync_button") }}
+                  <i data-lucide="refresh-cw" aria-hidden="true"></i>
+                  <span data-sync-btn-label>{{ t(lang, "admin.sync_button") }}</span>
                 </button>
-                <a href="/c/{{ row.slug }}/admin" class="polymd-btn polymd-btn-secondary polymd-btn-sm">
-                  {{ t(lang, "admin.open_course_admin") }}
+                <a href="/c/{{ row.slug }}/admin" class="sas-btn sas-btn-sm">
+                  <i data-lucide="settings-2" aria-hidden="true"></i>
+                  <span>{{ t(lang, "admin.open_course_admin") }}</span>
                 </a>
               </div>
             </td>
@@ -130,10 +136,14 @@
       </table>
     </div>
     {% else %}
-    <div class="polymd-empty-card">
-      <p class="polymd-muted">{{ t(lang, "catalog.empty_title") }}</p>
+    <div class="sas-card sas-empty-state">
+      <p class="sas-admin-muted">{{ t(lang, "catalog.empty_title") }}</p>
     </div>
     {% endif %}
   </section>
 </div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script defer src="/static/js/admin-platform.js"></script>
 {% endblock %}

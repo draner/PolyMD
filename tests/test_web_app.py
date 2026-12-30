@@ -261,19 +261,50 @@ def test_catalog_accessibility_landmarks_and_zero_external_cdns(tmp_path: Path) 
 
 
 def test_all_vendored_offline_assets_are_served_and_clean(tmp_path: Path) -> None:
-    config = _build_config(tmp_path, [])
-    required_assets = [
+    repo_root = Path(__file__).resolve().parent.parent
+    static_root = repo_root / "src" / "polymd" / "web" / "static"
+    templates_root = repo_root / "src" / "polymd" / "web" / "templates"
+
+    removed_assets = [
         "/static/vendor/tailwind/tailwind.min.css",
         "/static/vendor/alpine/alpine.min.js",
+        "/static/css/polymd.css",
+        "/static/js/polymd.js",
+    ]
+    removed_paths = [
+        static_root / "vendor" / "tailwind",
+        static_root / "vendor" / "alpine",
+        static_root / "css" / "polymd.css",
+        static_root / "js" / "polymd.js",
+        templates_root / "partials" / "course_nav.html",
+    ]
+    for path in removed_paths:
+        assert not path.exists(), f"Legacy asset must be removed from disk: {path}"
+
+    config = _build_config(tmp_path, [])
+    required_assets = [
         "/static/vendor/lucide/lucide.min.js",
         "/static/vendor/katex/katex.min.css",
         "/static/vendor/katex/katex.min.js",
         "/static/vendor/katex/auto-render.min.js",
         "/static/vendor/mermaid/mermaid.min.js",
-        "/static/css/polymd.css",
-        "/static/js/polymd.js",
+        "/static/css/fonts.css",
+        "/static/css/tokens.css",
+        "/static/css/base.css",
+        "/static/css/layout.css",
+        "/static/css/components.css",
+        "/static/css/prose.css",
+        "/static/css/admin.css",
+        "/static/css/slide-presenter.css",
+        "/static/js/theme-init.js",
+        "/static/js/ui-feedback.js",
+        "/static/js/topbar.js",
     ]
     with TestClient(create_app(config, _dev_settings(tmp_path))) as client:
+        for asset in removed_assets:
+            resp = client.get(asset)
+            assert resp.status_code == 404, f"Removed legacy asset must return 404: {asset}"
+
         for asset in required_assets:
             resp = client.get(asset)
             assert resp.status_code == 200, f"Asset not served: {asset}"
@@ -287,10 +318,104 @@ def test_all_vendored_offline_assets_are_served_and_clean(tmp_path: Path) -> Non
             font_resp = client.get(f"/static/vendor/katex/{font_ref}")
             assert font_resp.status_code == 200, f"Missing KaTeX font: {font_ref}"
 
-        polymd_css = client.get("/static/css/polymd.css").text
-        assert ":focus-visible" in polymd_css
-        assert "prefers-reduced-motion" in polymd_css
-        assert "http://" not in polymd_css and "https://" not in polymd_css
+        fonts_css = client.get("/static/css/fonts.css").text
+        assert "http://" not in fonts_css and "https://" not in fonts_css
+        woff2_refs = re.findall(r"""url\(["']?([^)"']+\.woff2)["']?\)""", fonts_css)
+        assert woff2_refs, "Expected vendored variable WOFF2 font references"
+        for ref in woff2_refs:
+            cleaned = ref.strip().removeprefix("../fonts/")
+            font_resp = client.get(f"/static/fonts/{cleaned}")
+            assert font_resp.status_code == 200, f"Missing variable WOFF2 font: {cleaned}"
+            assert font_resp.content[:4] == b"wOF2"
+
+        base_css = client.get("/static/css/base.css").text
+        assert ":focus-visible" in base_css
+        assert "prefers-reduced-motion" in base_css
+        assert "http://" not in base_css and "https://" not in base_css
+
+
+def test_all_routes_offline_zero_legacy_and_valid_assets(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    demo_dir = repo_root / "examples" / "demo-course"
+    config = _build_config(
+        tmp_path,
+        [
+            CourseEntry(
+                slug="demo",
+                listed=True,
+                source=LocalCourseSource(path=str(demo_dir), resolved_path=demo_dir),
+            )
+        ],
+    )
+    forbidden_cdns = (
+        "cdn.tailwindcss.com",
+        "cdn.jsdelivr.net",
+        "unpkg.com",
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
+        "cdnjs.cloudflare.com",
+        "//cdn.",
+    )
+    forbidden_legacy = (
+        "polymd.css",
+        "tailwind.min.css",
+        "alpine.min.js",
+        "polymd.js",
+        "studio-top",
+        "studio-subbar",
+        "polymd-body",
+        "polymd-header",
+        "course_nav.html",
+    )
+
+    with TestClient(create_app(config, _dev_settings(tmp_path))) as client:
+        # Anonymous routes
+        anonymous_routes = [
+            ("/", 200),
+            ("/login", 200),
+            ("/c/demo", 200),
+            ("/c/demo/login", 200),
+            ("/c/demo/session/s1", 200),
+            ("/c/demo/session/s1?tab=lesson", 200),
+            ("/c/demo/session/s1?tab=slides", 200),
+            ("/c/demo/session/s1?tab=lab", 200),
+            ("/c/demo/session/s1?tab=quiz", 200),
+            ("/c/demo/session/s1?tab=solution", 200),
+            ("/c/demo/resources", 200),
+            ("/c/demo/assessments", 200),
+            ("/does-not-exist", 404),
+        ]
+        # Sign in as super-admin to audit admin & presenter routes
+        login = client.post("/login", data={"password": "admin-test-key"}, follow_redirects=False)
+        assert login.status_code == 303
+        admin_routes = [
+            ("/admin", 200),
+            ("/c/demo/admin", 200),
+            ("/c/demo/slides/s1", 200),
+            ("/c/demo/slides/s1/presenter", 200),
+        ]
+
+        checked_assets: set[str] = set()
+        for path, expected_status in anonymous_routes + admin_routes:
+            resp = client.get(path)
+            assert resp.status_code == expected_status, f"{path}: got {resp.status_code}"
+            html = resp.text
+
+            for cdn in forbidden_cdns:
+                assert cdn not in html, f"{path}: leaked external CDN {cdn}"
+            assert not re.search(r'(?:src|href)=["\']https?://', html), (
+                f"{path}: contains external http(s) src/href"
+            )
+            for token in forbidden_legacy:
+                assert token not in html, f"{path}: contains legacy token {token}"
+
+            for ref in re.findall(r'(?:src|href)=["\'](/static/[^"\']+)["\']', html):
+                if ref in checked_assets:
+                    continue
+                asset_resp = client.get(ref)
+                assert asset_resp.status_code == 200, f"{path}: missing asset {ref}"
+                assert len(asset_resp.content) > 0, f"{path}: empty asset {ref}"
+                checked_assets.add(ref)
 
 
 def test_unknown_route_returns_accessible_404_page(tmp_path: Path) -> None:

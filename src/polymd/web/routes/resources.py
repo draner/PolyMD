@@ -20,6 +20,7 @@ from polymd.markdown import (
     MarkdownError,
     PageDocument,
     QuizDocument,
+    detect_rich_assets,
     parse_cohort_report,
     parse_collection,
     parse_page,
@@ -30,6 +31,7 @@ from polymd.web.deps import (
     build_course_context,
     build_course_login_redirect,
     build_render_labels,
+    ensure_course_drip_defaults,
     get_course_permissions,
     get_state,
     render_template,
@@ -276,7 +278,12 @@ def _load_report_dashboard(
 
 
 @router.get("/c/{slug}/resources", response_model=None)
-async def course_resources(request: Request, slug: str) -> Response:
+async def course_resources(
+    request: Request,
+    slug: str,
+    tab: str | None = Query(default=None),
+    item: str | None = Query(default=None),
+) -> Response:
     """Render optional Course ``resources.pages`` and ``resources.collections``."""
     state = get_state(request)
     course, manifest = require_course_and_manifest(state, slug)
@@ -287,6 +294,7 @@ async def course_resources(request: Request, slug: str) -> Response:
     if not manifest.has_resources() or manifest.resources is None:
         raise HTTPException(status_code=404, detail=t(manifest.language, "errors.message_404"))
 
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     course_root = state.sync_service.resolve_course_root(course)
     pages: list[ResourcePageView] = []
     for page_cfg in manifest.resources.pages:
@@ -317,20 +325,51 @@ async def course_resources(request: Request, slug: str) -> Response:
                 categories=coll_doc.categories,
                 tags=coll_doc.tags,
                 items=tuple(
-                    _to_item_view(course.slug, coll_cfg.id, item) for item in coll_doc.items
+                    _to_item_view(course.slug, coll_cfg.id, coll_item)
+                    for coll_item in coll_doc.items
                 ),
                 search_url=f"/api/c/{course.slug}/collections/{coll_cfg.id}/search",
             )
         )
 
-    context = build_course_context(request, course, manifest, perms)
+    valid_tabs = [f"page-{p.id}" for p in pages] + [f"coll-{c.id}" for c in collections]
+    requested_tab = (tab or "").strip()
+    active_tab = requested_tab if requested_tab in valid_tabs else (valid_tabs[0] if valid_tabs else "")
+    requested_item = (item or "").strip()
+    selected_items: dict[str, str] = {}
+    explicit_item_tabs: dict[str, bool] = {}
+    for coll in collections:
+        panel_key = f"coll-{coll.id}"
+        item_ids = [it.id for it in coll.items]
+        if active_tab == panel_key and requested_item and requested_item in item_ids:
+            selected_items[coll.id] = requested_item
+            explicit_item_tabs[coll.id] = True
+        else:
+            selected_items[coll.id] = item_ids[0] if item_ids else ""
+            explicit_item_tabs[coll.id] = False
+
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "resource_pages": pages,
             "collections": collections,
+            "active_tab": active_tab,
+            "selected_items": selected_items,
+            "explicit_item_tabs": explicit_item_tabs,
         }
     )
-    return render_template(request, "resources.html", context)
+    rich_fragments: list[str | None] = [page.doc.html for page in pages]
+    for coll in collections:
+        rich_fragments.extend(coll_item.html for coll_item in coll.items)
+    needs_mermaid, needs_katex = detect_rich_assets(*rich_fragments)
+
+    return render_template(
+        request,
+        "resources.html",
+        context,
+        needs_mermaid=needs_mermaid,
+        needs_katex=needs_katex,
+    )
 
 
 @router.get("/api/c/{slug}/collections/{collection_id}/search")
@@ -395,7 +434,12 @@ async def search_course_collection(
 
 
 @router.get("/c/{slug}/assessments", response_model=None)
-async def course_assessments(request: Request, slug: str) -> Response:
+async def course_assessments(
+    request: Request,
+    slug: str,
+    view: str | None = Query(default=None),
+    team: str | None = Query(default=None),
+) -> Response:
     """Render optional ``rubric``, ``peer_review``, ``final_exam``, and Cohort ``report`` dashboard."""
     state = get_state(request)
     course, manifest = require_course_and_manifest(state, slug)
@@ -437,6 +481,39 @@ async def course_assessments(request: Request, slug: str) -> Response:
         else None
     )
 
+    available_views: list[str] = []
+    if rubric_doc is not None:
+        available_views.append("rubric")
+    if peer_review_doc is not None:
+        available_views.append("peer_review")
+    if final_exam_doc is not None:
+        available_views.append("final_exam")
+    if report_dashboard is not None:
+        available_views.append("reports")
+
+    valid_team_ids = (
+        [report.id for report in report_dashboard.reports]
+        if report_dashboard is not None
+        else []
+    )
+    norm_view = view.strip() if view else ""
+    norm_team = team.strip() if team else ""
+    has_valid_view = bool(norm_view) and norm_view in available_views
+    has_valid_team = bool(norm_team) and norm_team in valid_team_ids
+
+    if has_valid_view:
+        active_view = norm_view
+    elif has_valid_team and "reports" in available_views:
+        active_view = "reports"
+    elif available_views:
+        active_view = available_views[0]
+    else:
+        active_view = ""
+
+    active_team = (
+        norm_team if (active_view == "reports" and has_valid_team) else "overview"
+    )
+
     context = build_course_context(request, course, manifest, perms)
     context.update(
         {
@@ -447,6 +524,29 @@ async def course_assessments(request: Request, slug: str) -> Response:
             "quiz_submit_url": f"/api/c/{course.slug}/quiz/final/submit",
             "quiz_is_final": True,
             "report_dashboard": report_dashboard,
+            "available_views": available_views,
+            "valid_team_ids": valid_team_ids,
+            "active_view": active_view,
+            "active_team": active_team,
         }
     )
-    return render_template(request, "assessments.html", context)
+    assess_fragments: list[str | None] = [
+        rubric_doc.html if rubric_doc is not None else None,
+        peer_review_doc.html if peer_review_doc is not None else None,
+    ]
+    if final_exam_doc is not None:
+        for question in final_exam_doc.questions:
+            assess_fragments.append(question.prompt)
+            assess_fragments.extend(opt.text for opt in question.options)
+    if report_dashboard is not None:
+        assess_fragments.append(report_dashboard.summary.html)
+        assess_fragments.extend(report.html for report in report_dashboard.reports)
+    needs_mermaid, needs_katex = detect_rich_assets(*assess_fragments)
+
+    return render_template(
+        request,
+        "assessments.html",
+        context,
+        needs_mermaid=needs_mermaid,
+        needs_katex=needs_katex,
+    )

@@ -2,283 +2,307 @@
 
 {% block title %}{{ t(lang, "resources.page_title", course_title=course_title) }}{% endblock %}
 
-{% block header_nav %}
-  {% include "partials/course_nav.html" %}
-{% endblock %}
-
 {% block breadcrumb %}
-<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
-  <ol class="polymd-breadcrumb-list">
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="sas-breadcrumb">
+  <ol class="sas-breadcrumb-list">
     <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
-    <li><a href="/c/{{ course_slug }}">{{ course_title }}</a></li>
+    <li><a href="/c/{{ course_slug }}">{{ manifest.code or course_title }}</a></li>
     <li aria-current="page">{{ t(lang, "resources.heading") }}</li>
   </ol>
 </nav>
 {% endblock %}
 
 {% block content %}
-<header class="studio-page-header">
-  <h1 class="studio-course-title">{{ t(lang, "resources.heading") }}</h1>
-  <p class="studio-session-subtitle">{{ course_title }}</p>
-</header>
+<div class="sas-resources-page">
+  <header class="sas-resources-header">
+    <div>
+      <h1 class="sas-course-title">{{ t(lang, "resources.heading") }}</h1>
+      <p class="sas-resources-subtitle">{{ course_title }}</p>
+    </div>
+  </header>
 
-{% set has_pages = resource_pages | length > 0 %}
-{% set has_colls = collections | length > 0 %}
-{% set tab_ns = namespace(items=[]) %}
-{% for item in resource_pages %}
-  {% set tab_ns.items = tab_ns.items + [("page-" ~ item.id, item.title, "file-text")] %}
-{% endfor %}
-{% for coll in collections %}
-  {% set tab_ns.items = tab_ns.items + [("coll-" ~ coll.id, coll.title ~ " (" ~ (coll.items | length) ~ ")", "database")] %}
-{% endfor %}
-
-<div class="studio-client-tabs" data-client-tabs>
-  {% if tab_ns.items | length > 1 %}
-  <div class="pill-tabs studio-pill-tabs" role="tablist" aria-label="{{ t(lang, 'a11y.resources_tabs') }}">
-    {% for key, label, icon in tab_ns.items %}
-    <button
-      type="button"
-      role="tab"
-      id="tab-res-{{ key }}"
-      aria-controls="panel-res-{{ key }}"
-      aria-selected="{{ 'true' if loop.first else 'false' }}"
-      tabindex="{{ '0' if loop.first else '-1' }}"
-      class="pill-tab{% if loop.first %} is-active{% endif %}"
-      data-client-tab="{{ key }}"
-    >
-      <i data-lucide="{{ icon }}" class="w-3.5 h-3.5" aria-hidden="true"></i>
-      <span>{{ label }}</span>
-    </button>
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  {% set first_key = tab_ns.items[0][0] if tab_ns.items else "" %}
-
+  {% set tab_ns = namespace(items=[]) %}
   {% for item in resource_pages %}
-  {% set panel_key = "page-" ~ item.id %}
-  <section
-    id="panel-res-{{ panel_key }}"
-    {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-res-{{ panel_key }}"{% endif %}
-    data-client-panel="{{ panel_key }}"
-    class="studio-client-panel"
-    {% if panel_key != first_key %}hidden{% endif %}
-  >
-    <article class="studio-panel-card studio-doc-article" id="page-{{ item.id }}" aria-labelledby="page-title-{{ item.id }}">
-      <div class="studio-doc-toolbar">
-        <div class="studio-meta-row">
-          <h2 id="page-title-{{ item.id }}" class="studio-section-heading">{{ item.title }}</h2>
-          {% if item.description %}
-          <span class="studio-meta-text">{{ item.description }}</span>
-          {% endif %}
-        </div>
-        <a href="{{ item.download_url }}" class="btn btn-xs">
-          <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
-          <span>{{ t(lang, "session.download_markdown") }}</span>
-        </a>
-      </div>
-      <div class="polymd-prose studio-prose content-width-{{ manifest.layout.content_width }}">
-        {{ item.doc.html | safe }}
-      </div>
-    </article>
-  </section>
+    {% set tab_ns.items = tab_ns.items + [("page-" ~ item.id, item.title, "file-text")] %}
   {% endfor %}
-
   {% for coll in collections %}
-  {% set panel_key = "coll-" ~ coll.id %}
-  {% set first_item = coll.items[0] if coll.items else None %}
-  <section
-    id="panel-res-{{ panel_key }}"
-    {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-res-{{ panel_key }}"{% endif %}
-    data-client-panel="{{ panel_key }}"
-    class="studio-client-panel"
-    {% if panel_key != first_key %}hidden{% endif %}
-  >
-    <article
-      class="split-5-7 studio-collection-explorer"
-      id="collection-{{ coll.id }}"
-      data-collection-explorer
-      data-search-url="{{ coll.search_url }}"
-      data-label-count-one="{{ t(lang, 'resources.results_count_one') }}"
-      data-label-count-many="{{ t(lang, 'resources.results_count_many') }}"
-      data-label-no-results="{{ t(lang, 'resources.no_results') }}"
-      data-label-download="{{ t(lang, 'resources.download_item') }}"
-      data-label-hl-one="{{ t(lang, 'resources.highlight_count_one') }}"
-      data-label-hl-many="{{ t(lang, 'resources.highlight_count_many') }}"
-      data-label-summary="{{ t(lang, 'resources.summary_label') }}"
-      data-label-select-hint="{{ t(lang, 'resources.select_item_hint') }}"
-      aria-labelledby="collection-title-{{ coll.id }}"
+    {% set tab_ns.items = tab_ns.items + [("coll-" ~ coll.id, coll.title ~ " (" ~ (coll.items | length) ~ ")", "database")] %}
+  {% endfor %}
+  {% set current_tab = active_tab if active_tab else (tab_ns.items[0][0] if tab_ns.items else "") %}
+
+  <div class="sas-resources-explorer" data-resources-explorer>
+    {% if tab_ns.items | length > 1 %}
+    <div class="sas-pill-tabs" role="tablist" aria-label="{{ t(lang, 'a11y.resources_tabs') }}">
+      {% for key, label, icon in tab_ns.items %}
+      {% set is_active_tab = (key == current_tab) %}
+      <button
+        type="button"
+        role="tab"
+        id="tab-res-{{ key }}"
+        aria-controls="panel-res-{{ key }}"
+        aria-selected="{{ 'true' if is_active_tab else 'false' }}"
+        tabindex="{{ '0' if is_active_tab else '-1' }}"
+        class="sas-pill-tab{% if is_active_tab %} is-active{% endif %}"
+        data-res-tab="{{ key }}"
+      >
+        <i data-lucide="{{ icon }}" aria-hidden="true"></i>
+        <span>{{ label }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% for item in resource_pages %}
+    {% set panel_key = "page-" ~ item.id %}
+    <section
+      id="panel-res-{{ panel_key }}"
+      {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-res-{{ panel_key }}"{% endif %}
+      data-res-panel="{{ panel_key }}"
+      class="sas-res-panel"
+      {% if panel_key != current_tab %}hidden{% endif %}
     >
-      <div class="studio-panel-card studio-coll-master">
-        <div class="studio-coll-master-head">
-          <div>
-            <h2 id="collection-title-{{ coll.id }}" class="eyebrow">
-              <i data-lucide="database" class="w-3.5 h-3.5" aria-hidden="true"></i>
-              <span>{{ coll.title }}</span>
-            </h2>
-            {% if coll.description %}
-            <p class="studio-meta-text studio-coll-desc">{{ coll.description }}</p>
-            {% endif %}
+      <article class="sas-card sas-res-doc-card content-width-{{ manifest.layout.content_width }}" id="page-{{ item.id }}" aria-labelledby="page-title-{{ item.id }}">
+        <div class="sas-card-body">
+          <div class="sas-res-toolbar">
+            <div class="sas-res-toolbar-meta">
+              <h2 id="page-title-{{ item.id }}" class="sas-section-title">{{ item.title }}</h2>
+              {% if item.description %}
+              <p class="sas-res-meta-text">{{ item.description }}</p>
+              {% endif %}
+            </div>
+            <a href="{{ item.download_url }}" class="sas-btn">
+              <i data-lucide="download" aria-hidden="true"></i>
+              <span>{{ t(lang, "session.download_markdown") }}</span>
+            </a>
           </div>
-          <span
-            class="badge polymd-mono"
-            data-collection-count
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {% if coll.items | length == 1 %}
-              {{ t(lang, "resources.results_count_one") }}
-            {% else %}
-              {{ t(lang, "resources.results_count_many", count=coll.items | length) }}
-            {% endif %}
-          </span>
+          <div class="sas-prose content-width-{{ manifest.layout.content_width }}">
+            {{ item.doc.html | safe }}
+          </div>
         </div>
+      </article>
+    </section>
+    {% endfor %}
 
-        <form class="studio-coll-form" role="search" data-collection-form>
-          <div class="studio-coll-search-row">
-            <label class="sr-only" for="coll-search-{{ coll.id }}">{{ t(lang, "common.search") }}</label>
-            <input
-              id="coll-search-{{ coll.id }}"
-              name="q"
-              type="search"
-              class="polymd-input studio-coll-search-input"
-              placeholder="{{ t(lang, 'resources.search_placeholder') }}"
-              data-collection-query
-            >
-            <button type="reset" class="btn btn-xs" data-collection-reset>
-              {{ t(lang, "common.reset") }}
-            </button>
-          </div>
-
-          {% if coll.categories %}
-          <div class="studio-filter-pills" role="group" aria-label="{{ t(lang, 'a11y.collection_categories') }}">
-            <button
-              type="button"
-              class="btn btn-xs btn-dark"
-              data-collection-cat-pill=""
-              aria-pressed="true"
-            >{{ t(lang, "resources.all_filter_pill") }}</button>
-            {% for cat in coll.categories %}
-            <button
-              type="button"
-              class="btn btn-xs"
-              data-collection-cat-pill="{{ cat }}"
-              aria-pressed="false"
-            >{{ cat }}</button>
-            {% endfor %}
-          </div>
-          {% endif %}
-
-          {% if coll.tags %}
-          <div class="studio-filter-pills" role="group" aria-label="{{ t(lang, 'a11y.collection_tags') }}">
-            <button
-              type="button"
-              class="badge badge-accent studio-filter-tag"
-              data-collection-tag-pill=""
-              aria-pressed="true"
-            >#{{ t(lang, "common.all") | lower }}</button>
-            {% for tag_value in coll.tags %}
-            <button
-              type="button"
-              class="badge studio-filter-tag"
-              data-collection-tag-pill="{{ tag_value }}"
-              aria-pressed="false"
-            >#{{ tag_value }}</button>
-            {% endfor %}
-          </div>
-          {% endif %}
-        </form>
-
-        <div class="studio-coll-list" data-collection-results>
-          {% if coll.items %}
-            {% for item in coll.items %}
-            <button
-              type="button"
-              class="collection-item{% if loop.first %} is-active{% endif %}"
-              data-collection-item
-              data-item-id="{{ item.id }}"
-              aria-pressed="{{ 'true' if loop.first else 'false' }}"
-            >
-              <div class="studio-coll-item-top">
-                <span class="badge polymd-mono">{{ item.id }}</span>
-                {% if item.category %}
-                <span class="badge badge-accent">{{ item.category }}</span>
+    {% for coll in collections %}
+    {% set panel_key = "coll-" ~ coll.id %}
+    {% set selected_id = selected_items.get(coll.id, "") if selected_items is defined else (coll.items[0].id if coll.items else "") %}
+    {% set is_explicit_detail = explicit_item_tabs.get(coll.id, False) if explicit_item_tabs is defined else False %}
+    {% set active_item = (coll.items | selectattr('id', 'equalto', selected_id) | first) if selected_id else (coll.items[0] if coll.items else None) %}
+    <section
+      id="panel-res-{{ panel_key }}"
+      {% if tab_ns.items | length > 1 %}role="tabpanel" aria-labelledby="tab-res-{{ panel_key }}"{% endif %}
+      data-res-panel="{{ panel_key }}"
+      class="sas-res-panel"
+      {% if panel_key != current_tab %}hidden{% endif %}
+    >
+      <article
+        class="sas-split-5-7 sas-coll-explorer"
+        id="collection-{{ coll.id }}"
+        data-collection-explorer
+        data-mobile-pane="{{ 'detail' if is_explicit_detail else 'master' }}"
+        data-search-url="{{ coll.search_url }}"
+        data-label-count-one="{{ t(lang, 'resources.results_count_one') }}"
+        data-label-count-many="{{ t(lang, 'resources.results_count_many') }}"
+        data-label-no-results="{{ t(lang, 'resources.no_results') }}"
+        data-label-download="{{ t(lang, 'resources.download_item') }}"
+        data-label-hl-one="{{ t(lang, 'resources.highlight_count_one') }}"
+        data-label-hl-many="{{ t(lang, 'resources.highlight_count_many') }}"
+        data-label-summary="{{ t(lang, 'resources.summary_label') }}"
+        data-label-select-hint="{{ t(lang, 'resources.select_item_hint') }}"
+        aria-labelledby="collection-title-{{ coll.id }}"
+      >
+        <div class="sas-card sas-coll-master">
+          <div class="sas-card-body">
+            <div class="sas-coll-master-head">
+              <div>
+                <h2 id="collection-title-{{ coll.id }}" class="sas-eyebrow sas-coll-heading">
+                  <i data-lucide="database" aria-hidden="true"></i>
+                  <span>{{ coll.title }}</span>
+                </h2>
+                {% if coll.description %}
+                <p class="sas-res-meta-text">{{ coll.description }}</p>
                 {% endif %}
               </div>
-              <div class="studio-coll-item-title">{{ item.title }}</div>
-              {% if item.metadata %}
-              <div class="studio-coll-item-meta">
-                {% for k, v in item.metadata.items() %}
-                <span class="studio-meta-text">{{ k }}: {{ v }}</span>
+              <span
+                class="sas-badge sas-mono tabular-nums"
+                data-collection-count
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                {% if coll.items | length == 1 %}
+                  {{ t(lang, "resources.results_count_one") }}
+                {% else %}
+                  {{ t(lang, "resources.results_count_many", count=coll.items | length) }}
+                {% endif %}
+              </span>
+            </div>
+
+            <form class="sas-coll-form" role="search" data-collection-form>
+              <div class="sas-coll-search-row">
+                <label class="sr-only" for="coll-search-{{ coll.id }}">{{ t(lang, "common.search") }}</label>
+                <div class="sas-search-wrap sas-coll-search-wrap">
+                  <i data-lucide="search" class="sas-search-icon" aria-hidden="true"></i>
+                  <input
+                    id="coll-search-{{ coll.id }}"
+                    name="q"
+                    type="search"
+                    class="sas-input sas-search-input"
+                    placeholder="{{ t(lang, 'resources.search_placeholder') }}"
+                    data-collection-query
+                  >
+                </div>
+                <button type="reset" class="sas-btn" data-collection-reset>
+                  {{ t(lang, "common.reset") }}
+                </button>
+              </div>
+
+              {% if coll.categories %}
+              <div class="sas-filter-pills" role="group" aria-label="{{ t(lang, 'a11y.collection_categories') }}">
+                <button
+                  type="button"
+                  class="sas-btn sas-btn-primary sas-filter-pill"
+                  data-collection-cat-pill=""
+                  aria-pressed="true"
+                >{{ t(lang, "resources.all_filter_pill") }}</button>
+                {% for cat in coll.categories %}
+                <button
+                  type="button"
+                  class="sas-btn sas-filter-pill"
+                  data-collection-cat-pill="{{ cat }}"
+                  aria-pressed="false"
+                >{{ cat }}</button>
                 {% endfor %}
               </div>
               {% endif %}
+
+              {% if coll.tags %}
+              <div class="sas-filter-pills" role="group" aria-label="{{ t(lang, 'a11y.collection_tags') }}">
+                <button
+                  type="button"
+                  class="sas-badge sas-badge-info sas-filter-tag"
+                  data-collection-tag-pill=""
+                  aria-pressed="true"
+                >#{{ t(lang, "common.all") | lower }}</button>
+                {% for tag_value in coll.tags %}
+                <button
+                  type="button"
+                  class="sas-badge sas-filter-tag"
+                  data-collection-tag-pill="{{ tag_value }}"
+                  aria-pressed="false"
+                >#{{ tag_value }}</button>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </form>
+
+            <div class="sas-coll-list" data-collection-results>
+              {% if coll.items %}
+                {% for item in coll.items %}
+                {% set is_selected = (active_item and item.id == active_item.id) %}
+                <button
+                  type="button"
+                  class="sas-coll-item{% if is_selected %} is-active{% endif %}"
+                  data-collection-item
+                  data-item-id="{{ item.id }}"
+                  aria-pressed="{{ 'true' if is_selected else 'false' }}"
+                >
+                  <div class="sas-coll-item-top">
+                    <span class="sas-badge sas-mono">{{ item.id }}</span>
+                    {% if item.category %}
+                    <span class="sas-badge sas-badge-info">{{ item.category }}</span>
+                    {% endif %}
+                  </div>
+                  <div class="sas-coll-item-title">{{ item.title }}</div>
+                  {% if item.metadata %}
+                  <div class="sas-coll-item-meta">
+                    {% for k, v in item.metadata.items() %}
+                    <span class="sas-coll-meta-text">{{ k }}: {{ v }}</span>
+                    {% endfor %}
+                  </div>
+                  {% endif %}
+                </button>
+                {% endfor %}
+              {% else %}
+                <p class="sas-coll-empty">{{ t(lang, "resources.no_results") }}</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="sas-card sas-coll-detail" data-collection-preview aria-live="polite">
+          <div class="sas-card-body">
+            <button
+              type="button"
+              class="sas-btn sas-btn-ghost sas-coll-back-btn"
+              data-collection-back
+            >
+              <i data-lucide="arrow-left" aria-hidden="true"></i>
+              <span>{{ t(lang, "resources.back_to_list") }}</span>
             </button>
-            {% endfor %}
-          {% else %}
-            <p class="studio-muted studio-empty-state">{{ t(lang, "resources.no_results") }}</p>
-          {% endif %}
-        </div>
-      </div>
 
-      <div class="studio-panel-card studio-coll-detail" data-collection-preview aria-live="polite">
-        {% if first_item %}
-        <div class="studio-doc-toolbar">
-          <div class="studio-meta-row">
-            <i data-lucide="file-text" class="w-4 h-4" aria-hidden="true"></i>
-            <strong class="polymd-mono" data-preview-file>{{ first_item.rel_path }}</strong>
-            <span class="badge badge-amber badge-pill" data-collection-hl-count hidden></span>
-          </div>
-          <a href="{{ first_item.download_url }}" class="btn btn-xs" data-collection-preview-download>
-            <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            <span>{{ t(lang, "resources.download_item") }}</span>
-          </a>
-        </div>
+            {% if active_item %}
+            <div class="sas-res-toolbar">
+              <div class="sas-res-toolbar-file">
+                <i data-lucide="file-text" aria-hidden="true"></i>
+                <strong class="sas-mono" data-preview-file>{{ active_item.rel_path }}</strong>
+                <span class="sas-badge sas-badge-warning sas-badge-pill" data-collection-hl-count hidden></span>
+              </div>
+              <a href="{{ active_item.download_url }}" class="sas-btn" data-collection-preview-download>
+                <i data-lucide="download" aria-hidden="true"></i>
+                <span>{{ t(lang, "resources.download_item") }}</span>
+              </a>
+            </div>
 
-        <div class="studio-coll-preview-body" data-preview-body>
-          <h3 class="studio-coll-preview-title" data-preview-title>{{ first_item.title }}</h3>
-          <div class="studio-meta-row studio-coll-preview-badges" data-preview-badges>
-            <span class="badge polymd-mono">{{ first_item.id }}</span>
-            {% if first_item.category %}
-            <span class="badge badge-accent">{{ first_item.category }}</span>
+            <div class="sas-coll-preview-body" data-preview-body>
+              <h3 class="sas-coll-preview-title" data-preview-title>{{ active_item.title }}</h3>
+              <div class="sas-card-badges" data-preview-badges>
+                <span class="sas-badge sas-mono">{{ active_item.id }}</span>
+                {% if active_item.category %}
+                <span class="sas-badge sas-badge-info">{{ active_item.category }}</span>
+                {% endif %}
+                {% for k, v in active_item.metadata.items() %}
+                <span class="sas-badge">{{ k }}: {{ v }}</span>
+                {% endfor %}
+                {% for tg in active_item.tags %}
+                <span class="sas-badge">#{{ tg }}</span>
+                {% endfor %}
+              </div>
+              {% if active_item.summary %}
+              <p class="sas-coll-preview-summary" data-preview-summary>
+                <strong>{{ t(lang, "resources.summary_label") }}:</strong> {{ active_item.summary }}
+              </p>
+              {% endif %}
+              <div class="sas-prose" data-preview-html>
+                {{ active_item.html | safe }}
+              </div>
+            </div>
+            {% else %}
+            <p class="sas-coll-empty">{{ t(lang, "resources.no_results") }}</p>
             {% endif %}
-            {% for k, v in first_item.metadata.items() %}
-            <span class="badge">{{ k }}: {{ v }}</span>
-            {% endfor %}
-            {% for tg in first_item.tags %}
-            <span class="badge">#{{ tg }}</span>
-            {% endfor %}
-          </div>
-          {% if first_item.summary %}
-          <p class="studio-coll-preview-summary" data-preview-summary>
-            <strong>{{ t(lang, "resources.summary_label") }}:</strong> {{ first_item.summary }}
-          </p>
-          {% endif %}
-          <div class="polymd-prose studio-prose" data-preview-html>
-            {{ first_item.html | safe }}
           </div>
         </div>
-        {% else %}
-        <p class="studio-muted studio-empty-state">{{ t(lang, "resources.no_results") }}</p>
-        {% endif %}
-      </div>
 
-      {% for item in coll.items %}
-      <template
-        data-collection-item-tpl="{{ item.id }}"
-        data-item-rel-path="{{ item.rel_path }}"
-        data-item-title="{{ item.title }}"
-        data-item-category="{{ item.category }}"
-        data-item-summary="{{ item.summary }}"
-        data-item-download-url="{{ item.download_url }}"
-        data-item-tags="{{ item.tags | join(',') }}"
-        data-item-metadata='{{ item.metadata | tojson }}'
-      >
-        {{ item.html | safe }}
-      </template>
-      {% endfor %}
-    </article>
-  </section>
-  {% endfor %}
+        {% for item in coll.items %}
+        <template
+          data-collection-item-tpl="{{ item.id }}"
+          data-item-rel-path="{{ item.rel_path }}"
+          data-item-title="{{ item.title }}"
+          data-item-category="{{ item.category }}"
+          data-item-summary="{{ item.summary }}"
+          data-item-download-url="{{ item.download_url }}"
+          data-item-tags="{{ item.tags | join(',') }}"
+          data-item-metadata='{{ item.metadata | tojson }}'
+        >
+          {{ item.html | safe }}
+        </template>
+        {% endfor %}
+      </article>
+    </section>
+    {% endfor %}
+  </div>
 </div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script defer src="/static/js/resources-explorer.js"></script>
 {% endblock %}

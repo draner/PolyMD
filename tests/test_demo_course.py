@@ -248,7 +248,7 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         assert "Team Gamma" in assessments_html
         assert "18 / 20" in assessments_html
         assert "15.5 / 20" in assessments_html
-        rank_badges = re.findall(r'class="polymd-rank-badge">#(\d+)<', assessments_html)
+        rank_badges = re.findall(r'class="sas-rank-badge sas-mono tabular-nums">#(\d+)<', assessments_html)
         assert rank_badges[:3] == ["1", "1", "3"]
         assert "<script>" not in assessments_html
         # Single-attempt notice should appear once (in the warning alert banner).
