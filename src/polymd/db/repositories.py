@@ -295,6 +295,21 @@ class QuizRepository:
             rows = session.scalars(stmt).all()
             return [_to_quiz_record(row) for row in rows]
 
+    def delete_submission(self, course_slug: str, submission_id: int) -> bool:
+        """Delete a single submission only when both ``course_slug`` and ``submission_id`` match."""
+        _require_non_empty(course_slug, "course_slug")
+        with self._session_factory() as session:
+            stmt = select(QuizSubmission).where(
+                QuizSubmission.course_slug == course_slug,
+                QuizSubmission.id == submission_id,
+            )
+            row = session.scalar(stmt)
+            if row is None:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
     def get_stats(self, course_slug: str, quiz_id: str | None = None) -> QuizStats:
         """Compute aggregate statistics and per-question accuracy for ``course_slug``."""
         records = self.list_submissions(course_slug, quiz_id=quiz_id)

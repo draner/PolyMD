@@ -422,3 +422,58 @@ def test_drip_repository_json_export_import_round_trip_and_isolation(
     with pytest.raises(ValueError):
         repo.import_json("course-dst", {"s01": "not-a-mapping"})
     assert repo.get_matrix("course-dst")["s01"]["lesson"] is False
+
+
+def test_quiz_repository_delete_submission_is_course_scoped_and_unblocks_retry(
+    session_factory: sessionmaker[Session],
+) -> None:
+    repo = QuizRepository(session_factory)
+    sub_a = repo.create_submission(
+        course_slug="course-a",
+        student_name="Élodie Martin",
+        quiz_id="final_exam",
+        score=10.0,
+        total=20.0,
+        percentage=50.0,
+        answers_json={"selected": {"1": "A"}, "correct": {"1": True}},
+        is_single_attempt=True,
+    )
+    sub_b = repo.create_submission(
+        course_slug="course-b",
+        student_name="Élodie Martin",
+        quiz_id="final_exam",
+        score=18.0,
+        total=20.0,
+        percentage=90.0,
+        answers_json={"selected": {"1": "B"}, "correct": {"1": True}},
+        is_single_attempt=True,
+    )
+
+    # Non-existent ID returns False.
+    assert repo.delete_submission("course-a", 999_999) is False
+
+    # Cross-course deletion attempt returns False and preserves course-b submission.
+    assert repo.delete_submission("course-a", sub_b.id) is False
+    assert [r.id for r in repo.list_submissions("course-b")] == [sub_b.id]
+
+    # Empty course_slug raises ValueError.
+    with pytest.raises(ValueError):
+        repo.delete_submission("   ", sub_a.id)
+
+    # Matching course_slug and ID deletes the row and unblocks single-attempt resubmission.
+    assert repo.delete_submission("course-a", sub_a.id) is True
+    assert repo.delete_submission("course-a", sub_a.id) is False
+    assert repo.has_submitted("course-a", "final_exam", "elodie martin") is False
+
+    retried = repo.create_submission(
+        course_slug="course-a",
+        student_name="Élodie Martin",
+        quiz_id="final_exam",
+        score=16.0,
+        total=20.0,
+        percentage=80.0,
+        answers_json={"selected": {"1": "A"}, "correct": {"1": True}},
+        is_single_attempt=True,
+    )
+    assert retried.id != sub_a.id
+    assert repo.has_submitted("course-a", "final_exam", "elodie martin") is True
