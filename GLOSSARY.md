@@ -32,6 +32,8 @@ Canonical vocabulary for **PolyMD**. Use these terms consistently across code, t
 - **Content Type**: The 5 toggleable elements of a Session controlled by **Drip Content**: `lesson`, `slides`, `lab`, `quiz`, and `solution`.
 - **Collection**: A directory of Markdown items sharing a YAML frontmatter schema (`id`, `title`, `category`, `tags`, `summary`, optional `metadata`), exposed with full-text search and category/tag filtering in the Course's Resources area.
   - _Avoid_: syllabus bank, item database.
+- **Course Search**: Full-text search within a single **Course** (`GET /api/c/{slug}/search`, keyboard-driven `Ctrl+K` / `Cmd+K` palette) strictly scoped by **Access Mode**, **Role**, and **Drip Content** so locked **Sessions**, solutions, quizzes, and hidden items never leak to `student` callers.
+  - _Avoid_: global search, site-wide search.
 - **Cohort Report**: A folder containing a cohort summary (`README.md`) and individual team/student report files (`report_*.md`) driven by YAML frontmatter scores and criteria, displayed under Assessments.
   - _Avoid_: evaluation dump, gradebook sheet.
 - **Slide Presenter**: The standalone, full-viewport (`100dvh × 100vw`) teacher-only presentation stage at `/c/{slug}/slides/{session_id}` wrapping precompiled Marp Bespoke or static `<section class="slide">` decks behind a same-origin bridge and unified auto-hiding HUD. Restricted to `teacher` and `super-admin` **Roles** (`can_manage_course`); students receive a clean inline `16:9` preview on the **Session** `Slides` tab without presenter launch controls or `allowfullscreen`.

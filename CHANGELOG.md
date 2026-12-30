@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Drip-aware Course Search (`Ctrl+K` / `Cmd+K`)** (`src/polymd/web/routes/search.py`, `src/polymd/web/templates/partials/course_search.html`, `src/polymd/web/static/js/course-search.js`, `src/polymd/web/templates/base.html`, `layout.css`, `components.css`, `en.yaml`, `fr.yaml`, `GLOSSARY.md`, `docs/architecture.md`):
+  - Added `GET /api/c/{slug}/search?q=...` enforcing the **Course**'s **Access Mode**, **Role**, and **Drip Content** matrix: `student` callers only search and receive unlocked **Session** `lesson`, `lab`, `solution`, `slides` titles, unlocked `quiz` titles (never locked items, quiz answers/explanations, or speaker notes), Resource `page`s, and **Collection** items; `demo`, `teacher`, and `super-admin` bypass Drip per role rules. Returns grouped JSON matches with accent-folded multi-token matching, deep-linked URLs, type badges, and plain-text excerpts.
+  - Added pure UMD module `course-search.js` (tested in `tests/js/course-search.test.js`) and wired the search trigger and accessible `Ctrl+K` / `Cmd+K` dialog palette into `base.html`'s `topbar_search` block for every migrated **Course** page (debounced fetch with `AbortController`, `ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter`/`Escape` keyboard nav, Tab focus trap, focus restoration, polite live count announcements, and safe DOM `<mark>` highlighting without raw HTML injection).
+  - Added **Course Search** to `GLOSSARY.md` and documented `GET /api/c/{slug}/search` in `docs/architecture.md`.
+
 - **Collapsible Course sidebar, mobile drawer, and browser-local study tracking** (`partials/course_sidebar.html`, `src/polymd/web/static/js/course-shell.js`, `src/polymd/web/deps.py`, `layout.css`, `components.css`, `en.yaml`, `fr.yaml`):
   - Added `SidebarSessionItem` and `sidebar_sessions` / `sidebar_default_collapsed` to `build_course_context()` so **Course** routes using the Swiss Academic Studio shell (`use_legacy_css=False`) share a persistent Drip-aware left navigation sidebar listing Course Home, every **Session** (with open/locked icon and accessible status), optional **Resources** and **Assessments**, and **Role**-gated **Course Admin**.
   - Desktop sidebar collapses/expands via a toggle button persisted in `localStorage["polymd-sidebar-collapsed"]`, defaulting to `layout.sidebar_collapsed` (retaining full accessible names via screen-reader clipping when collapsed). Below desktop width (`< 1024px`), renders as an accessible slide-over drawer with backdrop, `Tab`/`Shift+Tab` focus trapping, `Escape` dismissal, and focus restoration.
@@ -33,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Canonical **Slide Presenter** definition in `GLOSSARY.md` and **[ADR-0010](docs/adr/0010-slide-presenter-role-boundary-and-marp-bridge.md)** documenting the teacher-only role boundary and Marp bridge architecture; updated `docs/architecture.md`, `docs/specs/document-formats.md`, `README.md`, and EN/FR i18n catalogs (`en.yaml`, `fr.yaml`).
 
 ### Changed
+
+- **Deep-linked Resources explorer migration** (`src/polymd/web/routes/resources.py`, `src/polymd/web/templates/resources.html`, `src/polymd/web/static/js/resources-explorer.js`, `components.css`, `en.yaml`, `fr.yaml`):
+  - Migrated `GET /c/{slug}/resources` to `use_legacy_css=False` (Swiss Academic Studio layered CSS, zero Tailwind/Alpine payloads, conditional KaTeX/Mermaid inspection across all **Collection** items).
+  - Added pure UMD module `resources-explorer.js` synchronizing the active tab and selected **Collection** item with URL query parameters (`?tab=...&item=...`), History API (`pushState`/`replaceState`/`popstate`), and direct server-side reload restoration, with clean mobile master-to-detail transitions and an explicit **Back to list** button (`resources.back_to_list`).
 
 - **Course Home "Syllabus & Resume" overhaul** (`course_home.html`, `src/polymd/web/routes/course.py`, `src/polymd/web/templates/base.html`):
   - Migrated `GET /c/{slug}` to `use_legacy_css=False` (single compact `56px` `.sas-topbar` + collapsible **Course** sidebar, zero Tailwind/Alpine/Mermaid/KaTeX payloads on Course Home).
