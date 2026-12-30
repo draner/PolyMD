@@ -172,6 +172,7 @@ session:
   locked_body: "Your instructor has not released this section yet. Check back later."
   download_markdown: "Download Markdown (.md)"
   toc_heading: "On this page"
+  toc_mobile_label: "On this page (mobile)"
   previous_session: "Previous session"
   next_session: "Next session"
   no_content: "No content is configured for this session."
@@ -286,6 +287,11 @@ slides:
   pw_curtain_white_badge: "Whiteout"
 
 lab:
+  starter_kit_title: "Lab Starter Kit"
+  starter_kit_subtitle: "Quick commands and downloadable files for this lab."
+  starter_kit_count_one: "1 item"
+  starter_kit_count_many: "{count} items"
+  command_copied_toast: "Command copied: {label}"
   commands_heading: "Quick commands"
   downloads_heading: "Downloads"
   download_file: "Download file"
