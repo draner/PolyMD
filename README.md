@@ -18,7 +18,9 @@ PolyMD turns standalone Git repositories of Markdown files into a polished, acce
 - **Server-graded Markdown quizzes**: Formative session quizzes and summative final exams (with optional sections, bonus questions, score caps, and single-attempt enforcement), persisted via SQLAlchemy 2.x + Alembic with CSV export.
 - **SQLite by default, PostgreSQL-ready**: Configured via a single `DATABASE_URL` environment variable (`sqlite:///...` by default, `postgresql+psycopg://...` for production scaling).
 - **Zero-registration access control**: Platform Super-Admin (`POLYMD_ADMIN_KEY`), per-course `public` or `password` access modes (`student`, `demo`, `teacher` passwords via env vars), `listed`/`unlisted` portal visibility, HMAC-SHA256 signed cookies, anti-bruteforce lockout, and rate limiting.
-- **Accessible & 100% offline UI**: Bilingual French/English interface (configured per course via `language: fr | en`), WCAG-conscious keyboard navigation/ARIA/contrast, and zero external runtime CDN dependencies.
+- **Swiss Academic Studio design system & adaptive App Shell**: Pure layered CSS (zero build step, zero Tailwind/Alpine) with vendored OFL-1.1 variable WOFF2 typography (`Newsreader`, `Inter`, `JetBrains Mono`), warm light/dark mode, a single compact `56px` topbar, a persistent collapsible **Course** sidebar (`layout.sidebar_collapsed`) / mobile slide-over drawer, conditional Mermaid and KaTeX loading, and WCAG 2.1/2.2 AA contrast verified automatically ([`docs/design-system.md`](docs/design-system.md), [ADR-0011](docs/adr/0011-swiss-academic-studio-design-system.md)).
+- **Drip-aware Course Search (`Ctrl+K` / `Cmd+K`)**: Instant accent-folded multi-token search across unlocked session content, quizzes (titles only, never answers or speaker notes), resource pages, and collection items via `GET /api/c/{slug}/search`, strictly enforcing **Access Mode**, **Role**, and **Drip Content**.
+- **Accessible & 100% offline UI**: Bilingual French/English interface (configured per course via `language: fr | en`), keyboard-accessible tabs/modals/sort controls, URL deep-linking on Resources/Assessments/Course Admin, two-tier toast + alert feedback, and zero external runtime CDN dependencies.
 - **Unified CLI (`polymd`)**: `polymd init`, `polymd validate`, `polymd serve` (multi-course or single-course preview), and `polymd build-slides`.
 
 ---
@@ -131,6 +133,7 @@ PolyMD enforces a strict documentation-first policy: **code must never get ahead
 - **[Roadmap](ROADMAP.md)** — Public product milestones, current status, and upcoming releases.
 - **[Docker & Coolify Deployment Guide](docs/deployment/coolify.md)** — Production container setup, persistent storage, webhooks, reverse proxy headers, and PostgreSQL switch.
 - **[Contributing Guide](CONTRIBUTING.md)** — Community participation, local setup, quality gates, and the Public Mirror contribution workflow.
+- **[Design System (`docs/design-system.md`)](docs/design-system.md)** — Swiss Academic Studio tokens, vendored offline variable typography, spacing/motion scales, and component accessibility contracts.
 - **[Architecture Blueprint](docs/architecture.md)** — Component overview, routing map, security, persistence, offline assets, and i18n.
 - **[Platform Config Spec (`polymd.yaml`)](docs/specs/polymd-yaml.md)** — Multi-course declaration, Git/local sources, access modes, and webhooks.
 - **[Course Manifest Spec (`course.yaml`)](docs/specs/course-yaml.md)** — Course metadata, sessions, resources, assessments, and Drip Content defaults.

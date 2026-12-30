@@ -8,7 +8,7 @@ Canonical design specification for PolyMD's offline-first web interface. Recorde
 
 - **Offline-first**: Zero external CDNs, zero runtime Google Fonts, zero Node.js frontend build pipeline.
 - **Swiss hairline precision**: Calm editorial hierarchy driven by `1px solid var(--border)` hairlines, generous whitespace, and clear typographic scale over heavy drop shadows.
-- **Pure layered CSS**: All migrated views load modular stylesheets using CSS cascade layers (`@layer tokens, base, layout, components, prose, admin;`) with zero hardcoded hex colors outside `tokens.css`.
+- **Pure layered CSS**: All views load modular stylesheets using CSS cascade layers (`@layer tokens, base, layout, components, prose, admin;`) with zero hardcoded hex colors outside `tokens.css`. Legacy monolithic CSS, vendored Tailwind CSS, and unused Alpine.js have been removed.
 - **WCAG 2.1/2.2 AA baseline**: Every text/surface token pair passes `>= 4.5:1` contrast in both light and dark modes (verified directly from `src/polymd/web/static/css/tokens.css`).
 
 ---

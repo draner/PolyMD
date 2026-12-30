@@ -103,7 +103,6 @@ def _register_error_handlers(app: FastAPI) -> None:
                 ),
             },
             status_code=status_code,
-            use_legacy_css=False,
         )
 
     @app.exception_handler(Exception)
@@ -126,7 +125,6 @@ def _register_error_handlers(app: FastAPI) -> None:
                     "error_message": t(lang, "errors.message_500"),
                 },
                 status_code=500,
-                use_legacy_css=False,
             ).body,
             status_code=500,
         )

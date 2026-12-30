@@ -528,8 +528,10 @@ courses:
 
 
 def test_static_css_and_js_contain_studio_tokens_and_zero_external_urls() -> None:
-    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
-    js = Path("src/polymd/web/static/js/polymd.js").read_text(encoding="utf-8")
+    tokens_css = Path("src/polymd/web/static/css/tokens.css").read_text(encoding="utf-8")
+    base_css = Path("src/polymd/web/static/css/base.css").read_text(encoding="utf-8")
+    layout_css = Path("src/polymd/web/static/css/layout.css").read_text(encoding="utf-8")
+    topbar_js = Path("src/polymd/web/static/js/topbar.js").read_text(encoding="utf-8")
     init_js = Path("src/polymd/web/static/js/theme-init.js").read_text(encoding="utf-8")
 
     for token in (
@@ -548,136 +550,97 @@ def test_static_css_and_js_contain_studio_tokens_and_zero_external_urls() -> Non
         "--green: #6ee7b7;",
         "--ochre: #fcd34d;",
         "--crimson: #fda4af;",
-        'data-font="editorial"',
-        'data-font="serif"',
-        'data-font="sans"',
-        ".studio-top",
-        ".studio-subbar",
-        ".studio-course-pill",
-        ".drip-pill",
-        ".segmented-tabs",
-        ".pill-tabs",
-        ".split-5-7",
     ):
-        assert token in css, f"Missing CSS token/rule: {token}"
+        assert token in tokens_css, f"Missing CSS token: {token}"
 
-    assert "http://" not in css and "https://" not in css
-    assert "http://" not in js and "https://" not in js
-    assert "http://" not in init_js and "https://" not in init_js
+    for preset in ('data-font="editorial"', 'data-font="serif"', 'data-font="sans"'):
+        assert preset in base_css, f"Missing font preset: {preset}"
+
+    assert ".sas-topbar" in layout_css
+
+    for label, content in (
+        ("tokens.css", tokens_css),
+        ("base.css", base_css),
+        ("layout.css", layout_css),
+        ("topbar.js", topbar_js),
+        ("theme-init.js", init_js),
+    ):
+        assert "http://" not in content and "https://" not in content, f"External URL in {label}"
+
     assert "polymd-theme" in init_js
-    assert "polymd-theme" in js
-    assert "data-theme-toggle" in js
+    assert "polymd-theme" in topbar_js
+    assert "data-theme-toggle" in topbar_js
 
 
-def test_legacy_css_primitives_use_theme_variables_and_icon_sizes_exist() -> None:
-    import re
-
-    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
-
-    # Missing Tailwind icon utility classes must be defined in polymd.css.
-    assert re.search(r"\.w-3\s*\{[^}]*width:\s*0\.75rem", css)
-    assert re.search(r"\.w-3\\\.5\s*\{[^}]*width:\s*0\.875rem", css)
-    assert re.search(r"\.h-3\\\.5\s*\{[^}]*height:\s*0\.875rem", css)
+def test_legacy_css_and_vendor_bundles_are_removed_and_layered_css_has_no_ticket_comments() -> None:
+    for removed in (
+        Path("src/polymd/web/static/css/polymd.css"),
+        Path("src/polymd/web/static/js/polymd.js"),
+        Path("src/polymd/web/static/vendor/tailwind"),
+        Path("src/polymd/web/static/vendor/alpine"),
+        Path("src/polymd/web/templates/partials/course_nav.html"),
+    ):
+        assert not removed.exists(), f"Legacy asset must be deleted: {removed}"
 
     # No internal Forgejo ticket labels in public CSS section comments.
-    assert "Ticket #" not in css
-
-    # Extract every rule block for a selector and ensure no dark-mode-breaking hardcoded light colors.
-    def blocks_for(selector: str) -> str:
-        pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
-        return "\n".join(re.findall(pattern, css))
-
-    input_rules = blocks_for(".polymd-input")
-    assert "background-color: var(--bg-card)" in input_rules
-    assert "#ffffff" not in input_rules.lower()
-
-    btn_sec_rules = blocks_for(".polymd-btn-secondary")
-    assert "background-color: var(--bg-card)" in btn_sec_rules
-    assert "#ffffff" not in btn_sec_rules.lower()
-
-    btn_pri_rules = blocks_for(".polymd-btn-primary")
-    assert "#ffffff" not in btn_pri_rules.lower()
-    assert "var(--polymd-accent-active)" in btn_pri_rules
-    assert "var(--polymd-accent-ink-active)" in btn_pri_rules
-
-    breadcrumb_rules = blocks_for(".polymd-breadcrumb-bar")
-    assert "background-color: var(--bg-card)" in breadcrumb_rules
-    assert "#ffffff" not in breadcrumb_rules.lower()
-
-    table_head_rules = blocks_for(".polymd-table thead th") + "\n" + blocks_for(".polymd-table th")
-    assert "var(--bg-page)" in table_head_rules
-    assert "#f8fafc" not in table_head_rules.lower()
-
-    # Studio-harmonized surfaces used by login.html and admin_platform.html.
-    card_rules = blocks_for(".polymd-card")
-    assert "var(--border)" in card_rules
-    assert "#e2e8f0" not in card_rules.lower()
-
-    alert_caution = blocks_for(".polymd-alert-caution")
-    assert "#fef2f2" not in alert_caution.lower()
-    assert "var(--crimson-bg-soft)" in alert_caution
-
-    badge_muted = blocks_for(".polymd-badge-muted")
-    assert "#f1f5f9" not in badge_muted.lower()
-    assert "var(--bg-paper-2)" in badge_muted
+    for css_path in sorted(Path("src/polymd/web/static/css").glob("*.css")):
+        css_text = css_path.read_text(encoding="utf-8")
+        assert "Ticket #" not in css_text, f"Internal ticket label found in {css_path.name}"
 
 
 def test_icon_tabs_and_controls_align_inline_without_wrapping() -> None:
     import re
 
-    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+    css = Path("src/polymd/web/static/css/components.css").read_text(encoding="utf-8")
 
     def blocks_for(selector: str) -> str:
         pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
         return "\n".join(re.findall(pattern, css))
 
-    for selector in (".pill-tab", ".seg-tab"):
+    for selector in (".sas-pill-tab", ".sas-seg-tab"):
         rules = blocks_for(selector)
         assert "display: inline-flex" in rules, f"{selector} must use display: inline-flex"
         assert "align-items: center" in rules, f"{selector} must vertically center icons"
         assert "white-space: nowrap" in rules, f"{selector} must keep icon and label on one line"
         assert "gap:" in rules, f"{selector} must define icon-to-label gap"
 
-    for selector in (".polymd-btn", ".polymd-badge", ".polymd-tab", ".polymd-chip-link"):
+    for selector in (".sas-btn", ".sas-badge"):
         rules = blocks_for(selector)
         assert "white-space: nowrap" in rules, f"{selector} must keep content on one line"
 
     # Lucide SVGs inside inline-flex controls must not shrink when space is tight.
-    assert re.search(r"\.pill-tab\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
-    assert re.search(r"\.seg-tab\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
-    assert re.search(r"\.btn\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
-    assert re.search(r"\.badge\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.sas-pill-tab\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.sas-seg-tab\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.sas-btn\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
+    assert re.search(r"\.sas-badge\s+svg[^{]*\{[^}]*flex-shrink:\s*0", css)
 
 
 def test_code_block_wrapper_and_nested_pre_share_seamless_container() -> None:
     import re
 
-    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+    css = Path("src/polymd/web/static/css/prose.css").read_text(encoding="utf-8")
 
     def blocks_for(selector: str) -> str:
         pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
         return "\n".join(re.findall(pattern, css))
 
-    wrapper = blocks_for(".polymd-code-block")
+    wrapper = blocks_for(".sas-prose .polymd-code-block")
     assert "border: 1px solid var(--code-border)" in wrapper
     assert "background-color: var(--code-bg)" in wrapper
     assert "overflow: hidden" in wrapper
-    assert "#334155" not in wrapper.lower()
 
-    header = blocks_for(".polymd-code-header")
+    header = blocks_for(".sas-prose .polymd-code-header")
     assert "var(--code-header-bg)" in header
     assert "var(--code-ink)" in header
     assert "border-bottom: 1px solid var(--code-border)" in header
-    assert "#1e293b" not in header.lower()
 
-    copy_btn = blocks_for(".polymd-copy-btn")
+    copy_btn = blocks_for(".sas-prose .polymd-copy-btn")
     assert "var(--code-btn-bg)" in copy_btn
     assert "var(--code-btn-border)" in copy_btn
     assert "var(--code-btn-ink)" in copy_btn
-    assert "#0f172a" not in copy_btn.lower()
 
     nested_pre_match = re.search(
-        r"\.polymd-prose\s+\.polymd-code-block\s+pre[^{]*\{([^}]*)\}", css
+        r"\.sas-prose\s+\.polymd-code-block\s+pre[^{]*\{([^}]*)\}", css
     )
     assert nested_pre_match is not None, "Nested .polymd-code-block pre must override prose pre"
     nested_pre = nested_pre_match.group(1)
@@ -685,7 +648,9 @@ def test_code_block_wrapper_and_nested_pre_share_seamless_container() -> None:
     assert "border: 0" in nested_pre
     assert "border-radius: 0" in nested_pre
 
-    highlight_match = re.search(r"\.polymd-code-block\s+\.highlight\s*\{([^}]*)\}", css)
+    highlight_match = re.search(
+        r"\.sas-prose\s+\.polymd-code-block\s+\.highlight\s*\{([^}]*)\}", css
+    )
     assert highlight_match is not None, "Nested Pygments .highlight wrapper must be reset"
     highlight_rules = highlight_match.group(1)
     assert "margin: 0" in highlight_rules
@@ -695,75 +660,15 @@ def test_code_block_wrapper_and_nested_pre_share_seamless_container() -> None:
 def test_dark_mode_tokens_cover_mermaid_prose_labs_quizzes_and_badges() -> None:
     import re
 
-    css = Path("src/polymd/web/static/css/polymd.css").read_text(encoding="utf-8")
+    hex_re = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+    for name in ("base.css", "layout.css", "components.css", "prose.css", "admin.css"):
+        raw = Path("src/polymd/web/static/css", name).read_text(encoding="utf-8")
+        no_comments = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+        assert not hex_re.findall(no_comments), f"{name} contains hardcoded hex colors"
 
-    def blocks_for(selector: str) -> str:
-        pattern = re.escape(selector) + r"\s*\{([^}]*)\}"
-        return "\n".join(re.findall(pattern, css))
-
-    light_hex_pattern = re.compile(
-        r"#(?:ffffff|f8fafc|f1f5f9|e2e8f0|cbd5e1|94a3b8|eff6ff|93c5fd|"
-        r"ecfdf5|d1fae5|fef2f2|fee2e2|fef3c7|fffbeb|fde68a|fcd34d|"
-        r"065f46|047857|92400e|b91c1c|991b1b|475569|1e293b|0f172a|334155|6ee7b7)",
-        re.IGNORECASE,
-    )
-
-    selectors = (
-        ".polymd-prose h2",
-        ".polymd-mermaid",
-        ".polymd-badge-accent",
-        ".polymd-progress-track",
-        ".polymd-chip",
-        ".polymd-chip-open",
-        ".polymd-chip-locked",
-        ".polymd-tablist",
-        ".polymd-tab:hover",
-        ".polymd-tab-active",
-        ".polymd-tab-lock-badge",
-        ".polymd-doc-toolbar",
-        ".polymd-session-pager",
-        ".polymd-lab-section",
-        ".polymd-lab-command-item",
-        ".polymd-lab-command-meta",
-        ".polymd-lab-command-pre",
-        ".polymd-lab-download-item",
-        ".polymd-quiz-header",
-        ".polymd-quiz-section-heading",
-        ".polymd-quiz-question",
-        ".polymd-badge-bonus",
-        ".polymd-quiz-option",
-        ".polymd-quiz-option:hover",
-        ".polymd-quiz-option:has(input:checked)",
-        ".polymd-quiz-feedback",
-        ".polymd-quiz-summary",
-        ".polymd-quiz-review-item",
-        ".polymd-quiz-review-correct",
-        ".polymd-quiz-review-incorrect",
-        ".polymd-quiz-review-correct .polymd-quiz-review-badge",
-        ".polymd-quiz-review-incorrect .polymd-quiz-review-badge",
-        ".polymd-section-title",
-        ".polymd-collection-controls",
-        ".polymd-select",
-        ".polymd-collection-item",
-        ".polymd-tag",
-        ".polymd-criteria-item",
-        ".polymd-criteria-bonus",
-        ".polymd-check-item",
-        ".polymd-score-bar",
-        ".polymd-report-card-header",
-        ".polymd-report-prose",
-    )
-
-    for selector in selectors:
-        rules = blocks_for(selector)
-        assert rules, f"Selector {selector} not found"
-        match = light_hex_pattern.search(rules)
-        assert match is None, f"{selector} retains hardcoded color {match.group(0)}"
-
-    # Ensure dark-mode accent badge ink uses contrast-safe variable.
-    assert "var(--polymd-accent-ink-active)" in blocks_for(".polymd-badge-accent")
-    assert "var(--bg-card)" in blocks_for(".polymd-mermaid")
-    assert "var(--border)" in blocks_for(".polymd-progress-track")
+    prose_css = Path("src/polymd/web/static/css/prose.css").read_text(encoding="utf-8")
+    assert "var(--bg-card)" in prose_css
+    assert ".sas-prose .polymd-mermaid" in prose_css
 
 
 def test_course_logo_uses_course_title_as_alt_text(tmp_path: Path) -> None:

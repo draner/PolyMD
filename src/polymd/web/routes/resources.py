@@ -367,7 +367,6 @@ async def course_resources(
         request,
         "resources.html",
         context,
-        use_legacy_css=False,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
     )
@@ -549,7 +548,6 @@ async def course_assessments(
         request,
         "assessments.html",
         context,
-        use_legacy_css=False,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
     )

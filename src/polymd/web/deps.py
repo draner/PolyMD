@@ -498,7 +498,6 @@ def render_template(
     context: dict[str, Any],
     *,
     status_code: int = 200,
-    use_legacy_css: bool = True,
     needs_mermaid: bool = False,
     needs_katex: bool = False,
 ) -> HTMLResponse:
@@ -527,7 +526,6 @@ def render_template(
         "course_title": None,
         "drip_summary": None,
         "current_path": request.url.path,
-        "use_legacy_css": use_legacy_css,
         "needs_mermaid": needs_mermaid,
         "needs_katex": needs_katex,
         **context,

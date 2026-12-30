@@ -1110,18 +1110,14 @@ def test_admin_tablist_skips_global_keyboard_handler_and_dead_drip_handlers_remo
         assert 'href="/api/c/tab-course/admin/export/quiz.csv?quiz_id=' not in resp.text
         assert 'aria-disabled="true"' in resp.text
 
-    # Dead legacy Drip handlers must be removed from polymd.js.
-    polymd_js = Path("src/polymd/web/static/js/polymd.js").read_text(encoding="utf-8")
-    assert "applyDripMatrixToDom" not in polymd_js
-    assert "data-drip-bulk" not in polymd_js
-    assert "data-drip-import-form" not in polymd_js
-    assert 'querySelectorAll("[data-drip-toggle]")' not in polymd_js
+    # Legacy polymd.js has been removed; session-reader.js owns non-custom tablists.
+    assert not Path("src/polymd/web/static/js/polymd.js").exists()
 
-    # Verify initAccessibleTabs skips [data-custom-tablist] / [data-course-admin] tablists.
+    # Verify session-reader.js initAccessibleTabs skips [data-custom-tablist].
     node_script = """
 const fs = require('fs');
 const vm = require('vm');
-const code = fs.readFileSync('src/polymd/web/static/js/polymd.js', 'utf8');
+const code = fs.readFileSync('src/polymd/web/static/js/session-reader.js', 'utf8');
 
 function makeTablist(opts) {
   const listeners = [];
@@ -1130,21 +1126,17 @@ function makeTablist(opts) {
     tabs,
     listeners,
     hasAttribute(name) { return Boolean(opts.attrs && opts.attrs[name]); },
-    closest(sel) {
-      if (opts.insideCourseAdmin && sel.includes('data-course-admin')) return {};
-      if (opts.insideAdminAnalytics && sel.includes('data-admin-analytics')) return {};
-      return null;
-    },
     querySelectorAll(sel) { return sel === '[role="tab"]' ? tabs : []; },
     addEventListener(type, fn) { listeners.push({ type, fn }); },
   };
 }
 
-const adminTablist = makeTablist({ attrs: { 'data-custom-tablist': true }, insideCourseAdmin: true });
+const adminTablist = makeTablist({ attrs: { 'data-custom-tablist': true } });
 const studentTablist = makeTablist({ attrs: {} });
 let domLoaded = null;
 
 const doc = {
+  readyState: 'loading',
   activeElement: studentTablist.tabs[0],
   documentElement: { setAttribute() {}, getAttribute() { return null; } },
   addEventListener(ev, fn) { if (ev === 'DOMContentLoaded') domLoaded = fn; },
@@ -1158,11 +1150,8 @@ const doc = {
 
 vm.runInNewContext(code, {
   document: doc,
-  window: { addEventListener() {}, matchMedia: () => ({ matches: false }), localStorage: { getItem() { return null; }, setItem() {} } },
+  window: { addEventListener() {}, matchMedia: () => ({ matches: false }), PolyMDReadingProgress: null },
   navigator: {},
-  CSS: { escape: (s) => s },
-  URL,
-  URLSearchParams,
   console,
   setTimeout,
   clearTimeout,
@@ -1170,7 +1159,7 @@ vm.runInNewContext(code, {
 domLoaded();
 
 if (adminTablist.listeners.length !== 0) {
-  console.error('FAIL: admin tablist got keydown listener from polymd.js');
+  console.error('FAIL: admin tablist got keydown listener from session-reader.js');
   process.exit(1);
 }
 if (studentTablist.listeners.length !== 1) {
