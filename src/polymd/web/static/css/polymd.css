@@ -1438,6 +1438,213 @@ html[data-font="sans"] h3 {
   margin: 0.15rem 0 0 0;
 }
 
+.polymd-quiz-draft-notice {
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--accent-border);
+  background-color: var(--accent-soft);
+  color: var(--polymd-accent);
+  font-size: 0.875rem;
+}
+
+.polymd-quiz-draft-notice[hidden],
+.polymd-quiz-error-summary[hidden],
+.polymd-quiz-field-error[hidden],
+.polymd-quiz-inline-review[hidden],
+.polymd-quiz-modal-backdrop[hidden] {
+  display: none;
+}
+
+.polymd-quiz-progress {
+  position: sticky;
+  top: 3.5rem;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  box-shadow: var(--shadow-xs);
+}
+
+.polymd-quiz-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.polymd-quiz-progress-text {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--polymd-accent);
+}
+
+.polymd-quiz-progress-track {
+  width: 100%;
+  height: 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.polymd-quiz-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--polymd-accent);
+  transition: width 180ms ease;
+}
+
+.polymd-quiz-error-summary {
+  padding: 0.85rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--crimson-border);
+  border-left-width: 4px;
+  border-left-color: var(--crimson);
+  background-color: var(--crimson-bg-soft);
+  color: var(--crimson);
+}
+
+.polymd-quiz-error-summary:focus {
+  outline: 2px solid var(--crimson);
+  outline-offset: 2px;
+}
+
+.polymd-quiz-error-summary-title {
+  margin: 0 0 0.35rem 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.polymd-quiz-error-summary-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+}
+
+.polymd-quiz-error-link {
+  color: var(--crimson);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.polymd-quiz-field-error {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--crimson);
+}
+
+.polymd-quiz-question.is-correct {
+  border-color: var(--green-border);
+  border-left-width: 4px;
+  border-left-color: var(--green);
+  background-color: var(--green-bg);
+}
+
+.polymd-quiz-question.is-incorrect {
+  border-color: var(--crimson-border);
+  border-left-width: 4px;
+  border-left-color: var(--crimson);
+  background-color: var(--crimson-bg-soft);
+}
+
+.polymd-quiz-inline-review {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.polymd-quiz-review-badge.is-correct {
+  background-color: var(--green-bg);
+  color: var(--green);
+  border: 1px solid var(--green-border);
+}
+
+.polymd-quiz-review-badge.is-incorrect {
+  background-color: var(--crimson-bg);
+  color: var(--crimson);
+  border: 1px solid var(--crimson-border);
+}
+
+.polymd-quiz-summary-stats {
+  margin: 0.2rem 0 0 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--polymd-ink-muted);
+}
+
+.polymd-quiz-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: var(--backdrop-bg, rgba(15, 23, 42, 0.48));
+}
+
+.polymd-quiz-modal-box {
+  width: 100%;
+  max-width: 28rem;
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--polymd-ink);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.polymd-quiz-modal-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.polymd-quiz-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.polymd-quiz-modal-body p {
+  margin: 0;
+}
+
+.polymd-quiz-modal-unanswered.is-warning {
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--amber-border);
+  background-color: var(--amber-bg);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.polymd-quiz-modal-notice {
+  color: var(--polymd-ink-muted);
+}
+
+.polymd-quiz-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 /* Admin consoles (super-admin & course teacher). */
 .polymd-admin-shell {
   display: flex;

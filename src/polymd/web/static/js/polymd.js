@@ -393,7 +393,13 @@
   }
 
   function initQuizForms() {
+    if (typeof window !== "undefined" && window.PolyMDQuizEngine) {
+      return;
+    }
     document.querySelectorAll("form[data-quiz-form]").forEach(function (form) {
+      if (form.getAttribute("data-quiz-initialized") === "true") {
+        return;
+      }
       form.addEventListener("submit", async function (event) {
         event.preventDefault();
         const card = form.closest(".polymd-quiz-card");

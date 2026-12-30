@@ -618,3 +618,82 @@ def test_session_quiz_tab_renders_accessible_form_without_leaking_answers(
             "cdnjs.cloudflare.com",
         ):
             assert cdn not in html
+
+
+def test_quiz_form_renders_ux_overhaul_hooks_and_gates_confirmation_modal_by_single_attempt(
+    tmp_path: Path,
+) -> None:
+    single_exam = (
+        "---\n"
+        'title: "Final Single"\n'
+        "single_attempt: true\n"
+        "---\n\n"
+        "#### Question 1: Alpha\n"
+        "**Pick A?**\n"
+        "- [ ] A) One\n"
+        "- [ ] B) Two\n\n"
+        "> **Answer: A**\n"
+        "> *Explanation:* FINAL-SECRET-999.\n"
+    )
+    course_dir = _write_quiz_course(
+        tmp_path,
+        "ux-quiz",
+        language="en",
+        first_session_open=True,
+        final_exam_md=single_exam,
+    )
+    course = CourseEntry(
+        slug="ux-quiz",
+        source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir),
+        listed=True,
+    )
+    app = create_app(_build_config(tmp_path, [course]), _dev_settings(tmp_path))
+
+    with TestClient(app) as client:
+        # Multi-attempt session quiz: sticky progress, draft/name hooks, error summary,
+        # inline review slots, quiz-engine.js loaded, NO single-attempt confirmation modal.
+        session_resp = client.get("/c/ux-quiz/session/s1?tab=quiz")
+        assert session_resp.status_code == 200
+        s_html = session_resp.text
+        assert 'src="/static/js/quiz-engine.js"' in s_html
+        assert 'data-course-slug="ux-quiz"' in s_html
+        assert 'data-quiz-id="s1"' in s_html
+        assert 'data-single-attempt="false"' in s_html
+        assert "data-quiz-progress" in s_html
+        assert 'role="progressbar"' in s_html
+        assert "data-quiz-progress-text" in s_html
+        assert "data-quiz-error-summary" in s_html
+        assert 'role="alert"' in s_html
+        assert 'tabindex="-1"' in s_html
+        assert "data-quiz-name-error" in s_html
+        assert "data-quiz-draft-notice" in s_html
+        assert 'data-quiz-question="1"' in s_html
+        assert 'data-quiz-inline-review="1"' in s_html
+        assert "data-quiz-confirm-modal" not in s_html
+        assert "onpaste" not in s_html.lower()
+        assert "HTTP 404 signals" not in s_html
+        assert "correct_answer" not in s_html
+
+        # Single-attempt final exam: renders accessible confirmation modal markup.
+        assess_resp = client.get("/c/ux-quiz/assessments")
+        assert assess_resp.status_code == 200
+        a_html = assess_resp.text
+        assert 'src="/static/js/quiz-engine.js"' in a_html
+        assert 'data-course-slug="ux-quiz"' in a_html
+        assert 'data-quiz-id="final_exam"' in a_html
+        assert 'data-single-attempt="true"' in a_html
+        assert "data-quiz-session-id" not in a_html
+        assert "data-quiz-confirm-modal" in a_html
+        assert 'role="dialog"' in a_html
+        assert 'aria-modal="true"' in a_html
+        assert "data-quiz-modal-cancel" in a_html
+        assert "data-quiz-modal-confirm" in a_html
+        assert "data-quiz-modal-summary" in a_html
+        assert "data-quiz-modal-unanswered" in a_html
+        assert "FINAL-SECRET-999" not in a_html
+        assert "correct_answer" not in a_html
+
+        # Verify quiz-engine.js asset serves cleanly.
+        js_resp = client.get("/static/js/quiz-engine.js")
+        assert js_resp.status_code == 200
+        assert "PolyMDQuizEngine" in js_resp.text
