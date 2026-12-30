@@ -98,7 +98,12 @@ src/polymd/
 | `GET /api/c/{slug}/admin/drip/export` | `teacher` or `super-admin` | Export Course Drip Content matrix as a JSON attachment (`{slug}-drip-state.json`). |
 | `POST /api/c/{slug}/admin/drip/import` | `teacher` or `super-admin` | Validate and import a Drip Content JSON matrix strictly scoped to `{slug}`. |
 | `POST /api/c/{slug}/admin/sync` | `teacher` or `super-admin` | Trigger serialized Course sync and invalidate cached manifest. |
-| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as UTF-8 RFC-4180 CSV (optional `?quiz_id=` filter). |
+| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as UTF-8 RFC-4180 CSV (optional `?quiz_id=` filter; backward-compatible `v0.1.0` format). |
+| `GET /api/c/{slug}/admin/analytics` | `teacher` or `super-admin` | Return structured JSON per-quiz statistics, archived flags, score distribution buckets, per-question accuracy and distractor counts, **Gradebook** matrix, and submissions (`?aggregation=best\|latest\|first&quiz_id=`). Returns `401` unauthenticated, `403` for `student`/`demo`/cross-course `teacher`, `400` on invalid `aggregation`. |
+| `GET /api/c/{slug}/admin/export/gradebook.csv` | `teacher` or `super-admin` | Export **Gradebook** CSV (one row per student with per-quiz score/`%` columns, `completed`, `total_active`, `avg_attempted_pct`, `avg_all_pct`, and optional informational `cohort_report_score`; `?aggregation=best\|latest\|first&delimiter=comma\|semicolon&bom=true\|false`). |
+| `GET /api/c/{slug}/admin/export/quiz.csv` | `teacher` or `super-admin` | Export per-quiz detailed CSV (one row per submission or per retained student when `aggregation` is supplied, with `Q<n>_answer`/`Q<n>_correct` columns instead of raw `answers_json`; `?quiz_id=<id>&aggregation=&delimiter=comma\|semicolon&bom=true\|false`). |
+| `GET /api/c/{slug}/admin/export/analytics.json` | `teacher` or `super-admin` | Export structured analytical JSON attachment (`{slug}-analytics.json`) matching `/api/c/{slug}/admin/analytics` (`?aggregation=best\|latest\|first&quiz_id=`). |
+| `DELETE /api/c/{slug}/admin/submissions/{submission_id}` | `teacher` or `super-admin` | Delete a single **Quiz Submission** strictly scoped to `{slug}` (`404` when missing or belonging to another **Course**; `200` JSON confirmation on success; no score editing or bulk wipe). |
 
 ---
 
