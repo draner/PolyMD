@@ -103,7 +103,7 @@ class TestLoadCourseManifestHappyPath:
         assert manifest.theme.logo is None
         assert manifest.theme.favicon is None
         assert manifest.theme.font == "editorial"
-        assert manifest.layout.sessions_view == "timeline"
+        assert manifest.layout.sidebar_collapsed is False
         assert manifest.layout.show_toc is True
         assert manifest.layout.show_durations is True
         assert manifest.layout.default_tab is None
@@ -180,7 +180,7 @@ class TestLoadCourseManifestHappyPath:
         assert manifest.theme.logo is None
         assert manifest.theme.favicon is None
         assert manifest.theme.font == "editorial"
-        assert manifest.layout.sessions_view == "timeline"
+        assert manifest.layout.sidebar_collapsed is False
         assert manifest.layout.show_toc is True
         assert manifest.layout.show_durations is True
         assert manifest.layout.default_tab is None
@@ -248,7 +248,7 @@ theme:
   favicon: "assets\\\\favicon.svg"
   font: "serif"
 layout:
-  sessions_view: "grid"
+  sidebar_collapsed: true
   show_toc: false
   show_durations: false
   default_tab: "lab"
@@ -265,7 +265,7 @@ layout:
         assert manifest.theme.logo == "assets/logo.svg"
         assert manifest.theme.favicon == "assets/favicon.svg"
         assert manifest.theme.font == "serif"
-        assert manifest.layout.sessions_view == "grid"
+        assert manifest.layout.sidebar_collapsed is True
         assert manifest.layout.show_toc is False
         assert manifest.layout.show_durations is False
         assert manifest.layout.default_tab == "lab"
@@ -610,7 +610,33 @@ theme:
         with pytest.raises(ConfigValidationError, match=r"(?s)custom_js.*ADR-0008"):
             load_course_manifest(manifest_file)
 
-    @pytest.mark.parametrize("field_name", ["sessions_view", "default_tab", "content_width"])
+    def test_rejects_removed_sessions_view_referencing_adr_0008(self, tmp_path: Path) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            """\
+title: "Course"
+layout:
+  sessions_view: "timeline"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match=r"(?s)sessions_view.*ADR-0008"):
+            load_course_manifest(manifest_file)
+
+    def test_rejects_extra_layout_keys_referencing_adr_0008(self, tmp_path: Path) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            """\
+title: "Course"
+layout:
+  unknown_layout_option: true
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match=r"(?s)unknown_layout_option.*ADR-0008"):
+            load_course_manifest(manifest_file)
+
+    @pytest.mark.parametrize("field_name", ["default_tab", "content_width"])
     def test_rejects_invalid_layout_enums(self, tmp_path: Path, field_name: str) -> None:
         manifest_file = tmp_path / "course.yaml"
         manifest_file.write_text(

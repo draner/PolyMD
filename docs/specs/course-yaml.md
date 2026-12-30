@@ -30,8 +30,8 @@ theme:
   favicon: "assets/favicon.svg" # (v0.2.0) Optional course-confined relative icon path
   font: "editorial" # (v0.2.0) "sans" | "serif" | "editorial" (100% offline font stacks)
 
-layout: # (v0.2.0) Optional declarative Course Layout settings
-  sessions_view: "timeline" # "timeline" | "grid" | "compact"
+layout: # (v0.2.0 / evolved) Optional declarative Course Layout settings
+  sidebar_collapsed: false # Default desktop state of the collapsible Course sidebar
   show_toc: true # Show sticky scrollspy table of contents on lesson/solution views
   show_durations: true # Show duration badges on course and session views
   default_tab: null # Optional initial tab: "lesson" | "slides" | "lab" | "quiz" | "solution"
@@ -110,7 +110,7 @@ assessments:
 | `theme.logo` | `string \| null` | No (`null`) | `(v0.2.0)` Optional relative path to a local course logo asset (confined to the course root). |
 | `theme.favicon` | `string \| null` | No (`null`) | `(v0.2.0)` Optional relative path to a local course favicon asset (confined to the course root). |
 | `theme.font` | `"sans" \| "serif" \| "editorial"` | No (`"editorial"`) | `(v0.2.0)` Offline-first typography preset (zero external font CDNs). |
-| `layout.sessions_view` | `"timeline" \| "grid" \| "compact"` | No (`"timeline"`) | `(v0.2.0)` Default display mode for the course Sessions list. |
+| `layout.sidebar_collapsed` | `bool` | No (`false`) | Default collapsed state of the collapsible Course navigation sidebar on desktop (learners can toggle and persist their preference in `localStorage`). |
 | `layout.show_toc` | `bool` | No (`true`) | `(v0.2.0)` Display the sticky scrollspy table of contents on `lesson` and `solution` views. |
 | `layout.show_durations` | `bool` | No (`true`) | `(v0.2.0)` Display duration metadata on course and session views. |
 | `layout.default_tab` | `"lesson" \| "slides" \| "lab" \| "quiz" \| "solution" \| null` | No (`null`) | `(v0.2.0)` Optional default tab opened on a session view when configured and unlocked. |
@@ -151,7 +151,7 @@ All declared file and directory paths (`theme.logo`, `theme.favicon`, `sessions[
 
 ### Declarative Theming Constraints (`v0.2.0`)
 
-All `theme` and `layout` keys remain optional under `schema_version: "1"` for full backward compatibility with `v0.1.0` manifests. Arbitrary `custom_css`, custom JavaScript, and Jinja2 template overrides inside course repositories are intentionally disallowed (see [ADR-0008](../adr/0008-declarative-course-theming-and-layout.md)); declaring `custom_css` or any unsupported key inside `theme` fails validation immediately with a reference to ADR-0008. `theme.logo` and `theme.favicon` must point to relative file paths (`.` is rejected).
+All `theme` and `layout` keys remain optional under `schema_version: "1"` for backward compatibility with `v0.1.0` manifests, except `layout.sessions_view`, which was removed in favor of the unified editorial syllabus and `layout.sidebar_collapsed`. Declaring `layout.sessions_view` or any unknown key inside `layout` or `theme` fails validation immediately with a reference to [ADR-0008](../adr/0008-declarative-course-theming-and-layout.md). Arbitrary `custom_css`, custom JavaScript, and Jinja2 template overrides inside course repositories are intentionally disallowed (see ADR-0008). `theme.logo` and `theme.favicon` must point to relative file paths (`.` is rejected).
 
 `polymd validate <course_dir>` enforces these authoring rules offline (with optional `--strict` and `--format text|json`, plus `--course` override):
 - **Theme assets**: Verifies declared `theme.logo` and `theme.favicon` exist as files inside the course root (`missing_theme_asset` / `path_traversal` errors with hints).

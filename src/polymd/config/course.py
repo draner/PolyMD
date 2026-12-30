@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from polymd.config.exceptions import (
     ConfigFileNotFoundError,
@@ -25,7 +25,6 @@ from polymd.config.platform import (
 
 ContentType = Literal["lesson", "slides", "lab", "quiz", "solution"]
 ThemeFont = Literal["sans", "serif", "editorial"]
-SessionsView = Literal["timeline", "grid", "compact"]
 ContentWidth = Literal["standard", "wide"]
 
 _SESSION_ID_RE = re.compile(SESSION_ID_PATTERN)
@@ -66,11 +65,35 @@ class ThemeConfig(PlatformThemeConfig):
 class LayoutConfig(BaseModel):
     """Optional declarative Course Layout settings."""
 
-    sessions_view: SessionsView = "timeline"
+    model_config = ConfigDict(extra="forbid")
+
+    sidebar_collapsed: bool = False
     show_toc: bool = True
     show_durations: bool = True
     default_tab: ContentType | None = None
     content_width: ContentWidth = "standard"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_disallowed_keys(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        allowed = set(cls.model_fields)
+        extras = sorted(set(data) - allowed)
+        if not extras:
+            return data
+        if "sessions_view" in extras:
+            raise ValueError(
+                "'sessions_view' has been removed from Course Layout "
+                "(see ADR-0008: Course Home now renders a single editorial syllabus; "
+                "use 'sidebar_collapsed' to control the default Course sidebar state)."
+            )
+        extra_list = ", ".join(extras)
+        allowed_list = ", ".join(sorted(allowed))
+        raise ValueError(
+            f"Unsupported layout key(s): {extra_list}. "
+            f"Declarative layouts only allow: {allowed_list} (see ADR-0008)."
+        )
 
 
 class DripDefaultsConfig(BaseModel):

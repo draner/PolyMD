@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from polymd.config import (
+    CourseAccessConfig,
     CourseEntry,
     LocalCourseSource,
     PlatformConfig,
@@ -318,48 +319,146 @@ def _assert_offline_and_no_inline_scripts(html: str) -> None:
     assert "<script>" not in html
 
 
-@pytest.mark.parametrize("sessions_view", ["timeline", "grid", "compact"])
-def test_course_home_workbench_and_sessions_view_presets(
-    tmp_path: Path,
-    sessions_view: str,
-) -> None:
+def test_course_home_syllabus_resume_and_sidebar_contract(tmp_path: Path) -> None:
     course_dir = _write_studio_course(
         tmp_path,
-        f"home-{sessions_view}",
-        layout_yaml=f'layout:\n  sessions_view: "{sessions_view}"\n  show_durations: true\n',
+        "home-studio",
+        layout_yaml="layout:\n  sidebar_collapsed: false\n  show_durations: true\n",
         include_resources=True,
         include_assessments=True,
     )
     config = _make_config(
         tmp_path,
-        [CourseEntry(slug=f"home-{sessions_view}", source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir))],
+        [CourseEntry(slug="home-studio", source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir))],
     )
     app = create_app(config, _make_settings(tmp_path), run_startup_sync=False)
     with TestClient(app) as client:
-        resp = client.get(f"/c/home-{sessions_view}")
+        resp = client.get("/c/home-studio")
         assert resp.status_code == 200
         html = resp.text
         _assert_offline_and_no_inline_scripts(html)
 
+        # Migrated Swiss Academic Studio shell (no legacy CSS or heavy runtimes)
+        assert "sas-topbar" in html
+        assert "studio-subbar" not in html
+        assert "polymd.css" not in html
+        assert "tailwind.min.css" not in html
+        assert "alpine.min.js" not in html
+        assert "mermaid.min.js" not in html
+        assert "katex.min.js" not in html
+        assert "/static/js/course-shell.js" in html
+
+        # Single main landmark, collapsible Course sidebar & mobile drawer hooks
         assert '<main id="main-content"' in html
-        assert "workbench-home" in html
-        assert f'data-sessions-view="{sessions_view}"' in html
-        # One-click Content Type launch chips (solution starts locked until unlocked)
+        assert 'data-course-shell' in html
+        assert 'data-course-slug="home-studio"' in html
+        assert 'data-sidebar-default-collapsed="false"' in html
+        assert 'data-course-sidebar' in html
+        assert 'data-sidebar-toggle' in html
+        assert 'data-drawer-open' in html
+        assert 'data-drawer-backdrop' in html
+        assert '/c/home-studio/resources' in html
+        assert '/c/home-studio/assessments' in html
+        assert '/c/home-studio/session/s1' in html
+        assert '/c/home-studio/session/s2' in html
+        # Course Admin hidden for students
+        assert '/c/home-studio/admin' not in html
+        # Drip status reflected in sidebar for open s1 and locked s2
+        assert 'data-sidebar-session-state="open"' in html
+        assert 'data-sidebar-session-state="locked"' in html
+
+        # No duplicated Drip progress pill in header, no 3-view switcher
+        assert "data-drip-progress-pill" not in html
+        assert "data-sessions-view-switcher" not in html
+        assert "data-sessions-view=" not in html
+        assert "workbench-home" not in html
+
+        # Single primary Start/Resume CTA
+        assert 'data-primary-cta' in html
+        assert '/c/home-studio/session/s1' in html
+
+        # Editorial syllabus with one-click Content Type launch chips
         for ct in ("lesson", "slides", "lab", "quiz", "solution"):
-            assert f"/c/home-{sessions_view}/session/s1?tab={ct}" in html
-        assert "badge-crimson" not in html
+            assert f"/c/home-studio/session/s1?tab={ct}" in html
+        assert "sas-badge-danger" not in html
+        # Students must NOT see teacher-only Slide Presenter launch action
+        assert "/c/home-studio/slides/s1" not in html
+
         # Durations visible when show_durations is true
         assert "8h" in html
         assert "3h" in html
         assert "5h" in html
-        # Progressbar and sticky quick-links sidebar
+
+        # Clear separation: Instructor-published Drip progressbar vs browser-local study tracker
         assert 'role="progressbar"' in html
+        assert "Instructor-published" in html
+        assert "this browser" in html
+        assert "data-study-summary" in html
+        assert 'data-study-session-id="s1"' in html
+        assert "data-study-toggle" in html
         assert "Quick links" in html
 
-        # Unlocking solution turns its launch chip crimson
-        app.state.polymd.drip_repo.set_visibility(f"home-{sessions_view}", "s1", "solution", True)
-        unlocked_html = client.get(f"/c/home-{sessions_view}").text
-        assert "badge-crimson" in unlocked_html
+        # Unlocking solution turns its launch chip crimson (sas-badge-danger)
+        app.state.polymd.drip_repo.set_visibility("home-studio", "s1", "solution", True)
+        unlocked_html = client.get("/c/home-studio").text
+        assert "sas-badge-danger" in unlocked_html
+
+
+def test_course_home_sidebar_collapsed_default_and_teacher_presenter_cta(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("S_PASS", "stud-secret")
+    monkeypatch.setenv("T_PASS", "teach-secret")
+    course_dir = _write_studio_course(
+        tmp_path,
+        "home-collapsed",
+        layout_yaml="layout:\n  sidebar_collapsed: true\n  show_durations: true\n",
+        include_resources=False,
+        include_assessments=False,
+    )
+    config = _make_config(
+        tmp_path,
+        [
+            CourseEntry(
+                slug="home-collapsed",
+                source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir),
+                access=CourseAccessConfig(
+                    mode="password",
+                    student_password_env="S_PASS",
+                    teacher_password_env="T_PASS",
+                ),
+            )
+        ],
+    )
+    app = create_app(config, _make_settings(tmp_path), run_startup_sync=False)
+    with TestClient(app) as client:
+        login = client.post(
+            "/c/home-collapsed/login",
+            data={"password": "teach-secret"},
+            follow_redirects=False,
+        )
+        assert login.status_code == 303
+        # Open session 2 so Resume CTA targets the latest open session (s2)
+        app.state.polymd.drip_repo.set_visibility("home-collapsed", "s2", "lesson", True)
+        html = client.get("/c/home-collapsed").text
+
+        assert 'data-sidebar-default-collapsed="true"' in html
+        assert 'data-sidebar-collapsed="true"' in html
+        # Teacher sees Course Admin link in sidebar and Slide Presenter launch button on s1
+        assert "/c/home-collapsed/admin" in html
+        assert "/c/home-collapsed/slides/s1" in html
+        # Role banner shown softly
+        assert "Teacher mode" in html
+        # Primary CTA resumes latest open session (s2)
+        assert re.search(
+            r'data-primary-cta\s+href="/c/home-collapsed/session/s2"',
+            html,
+        )
+        assert "Resume session" in html
+        # Optional Resources/Assessments stay absent when unconfigured
+        assert "/c/home-collapsed/resources" not in html
+        assert "/c/home-collapsed/assessments" not in html
 
 
 def test_course_home_hides_durations_when_disabled(tmp_path: Path) -> None:

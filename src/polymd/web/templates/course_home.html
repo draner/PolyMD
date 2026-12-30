@@ -3,237 +3,322 @@
 
 {% block title %}{{ t(lang, "course.page_title", title=manifest.title, platform=platform.title) }}{% endblock %}
 
-{% block header_nav %}{% include "partials/course_nav.html" %}{% endblock %}
-
 {% block breadcrumb %}
-<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="polymd-breadcrumb-bar">
-  <ol class="polymd-breadcrumb-list">
+<nav aria-label="{{ t(lang, 'nav.breadcrumb_label') }}" class="sas-breadcrumb">
+  <ol class="sas-breadcrumb-list">
     <li><a href="/">{{ t(lang, "nav.catalog") }}</a></li>
-    <li aria-current="page">{{ manifest.title }}</li>
+    <li aria-current="page">{{ manifest.code or manifest.title }}</li>
   </ol>
 </nav>
 {% endblock %}
 
 {% block content %}
-<section class="studio-course-hero">
-  <div class="studio-course-accent-bar" style="background: {{ course_accent }};" aria-hidden="true"></div>
-  <div class="studio-course-hero-body">
-    <div class="studio-meta-row">
-      {% if manifest.code %}
-      <span class="badge badge-accent polymd-mono">{{ manifest.code }}</span>
-      {% endif %}
-      {% if manifest.organization %}
-      <span class="badge">{{ manifest.organization }}</span>
-      {% endif %}
-      {% if layout.show_durations and manifest.duration %}
-      <span class="badge" data-duration-badge>{{ manifest.duration }}</span>
-      {% endif %}
+<div class="sas-course-home">
+  {% if role_banner %}
+  <div class="sas-alert sas-alert-info sas-course-role-banner" role="status" aria-live="polite">
+    <div class="sas-alert-content">
+      <i data-lucide="shield" aria-hidden="true"></i>
+      <span>{{ role_banner }}</span>
     </div>
-
-    <h1 class="studio-course-title">{{ manifest.title }}</h1>
-    {% if manifest.subtitle %}
-    <p class="studio-course-subtitle">{{ manifest.subtitle }}</p>
-    {% endif %}
-    {% if manifest.description %}
-    <p class="studio-course-description">{{ manifest.description }}</p>
-    {% endif %}
   </div>
-</section>
+  {% endif %}
 
-{% if role_banner %}
-<div class="polymd-alert polymd-alert-note polymd-role-banner" role="status" aria-live="polite">
-  {{ role_banner }}
-</div>
-{% endif %}
+  <section class="sas-card sas-course-hero" style="--card-accent: {{ course_accent }};">
+    <div class="sas-card-stripe" aria-hidden="true"></div>
+    <div class="sas-course-hero-body">
+      <div class="sas-course-hero-main">
+        <div class="sas-card-badges">
+          {% if manifest.code %}
+          <span class="sas-badge sas-badge-info sas-mono">{{ manifest.code }}</span>
+          {% endif %}
+          {% if manifest.organization %}
+          <span class="sas-badge">{{ manifest.organization }}</span>
+          {% endif %}
+          {% if layout.show_durations and manifest.duration %}
+          <span class="sas-badge" data-duration-badge>
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>{{ manifest.duration }}</span>
+          </span>
+          {% endif %}
+        </div>
 
-<div class="workbench-home studio-workbench">
-  <section class="studio-workbench-main" aria-labelledby="sessions-heading">
-    <div class="studio-section-bar">
-      <div class="studio-section-bar-title">
-        <h2 id="sessions-heading" class="studio-section-heading">{{ t(lang, "course.sessions_heading") }}</h2>
-        <span class="studio-section-hint">{{ t(lang, "course.session_chips_hint") }}</span>
+        <h1 class="sas-course-title">{{ manifest.title }}</h1>
+        {% if manifest.subtitle %}
+        <p class="sas-course-subtitle">{{ manifest.subtitle }}</p>
+        {% endif %}
+        {% if manifest.description %}
+        <p class="sas-course-description">{{ manifest.description }}</p>
+        {% endif %}
       </div>
-      {% if session_cards %}
-      <div class="studio-view-switcher" role="group" aria-label="{{ t(lang, 'course.view_switcher_label') }}" data-sessions-view-switcher>
-        {% for mode_key, mode_label_key in [("timeline", "course.view_timeline"), ("grid", "course.view_grid"), ("compact", "course.view_compact")] %}
-        <button
-          type="button"
-          class="btn btn-xs{% if layout.sessions_view == mode_key %} btn-dark{% endif %}"
-          data-sessions-view-btn="{{ mode_key }}"
-          aria-pressed="{{ 'true' if layout.sessions_view == mode_key else 'false' }}"
-        >{{ t(lang, mode_label_key) }}</button>
-        {% endfor %}
+
+      {% if primary_cta %}
+      <div class="sas-course-hero-cta">
+        <span class="sas-cta-eyebrow">
+          {{ t(lang, "course.cta_eyebrow_resume" if primary_cta.is_resume else "course.cta_eyebrow_start") }}
+        </span>
+        <a
+          data-primary-cta
+          href="/c/{{ course_slug }}/session/{{ primary_cta.session_id }}"
+          class="sas-btn sas-btn-primary sas-course-primary-btn"
+        >
+          <span>{{ t(lang, "course.resume_session" if primary_cta.is_resume else "course.start_course") }}</span>
+          <i data-lucide="arrow-right" aria-hidden="true"></i>
+        </a>
+        <span class="sas-cta-target sas-mono">{{ primary_cta.badge }} — {{ primary_cta.title }}</span>
       </div>
       {% endif %}
     </div>
+  </section>
 
-    {% if session_cards %}
-    <ol class="studio-sessions-list" data-sessions-view="{{ layout.sessions_view }}" data-sessions-container>
-      {% for card in session_cards %}
-      {% set open_items = card.items | selectattr('is_visible') | list %}
-      {% set any_open = open_items | length > 0 %}
-      {% set slides_configured = (card.items | selectattr('content_type', 'equalto', 'slides') | list | length) > 0 %}
-      <li class="studio-session-card{% if not any_open %} is-locked{% endif %}">
-        <div class="studio-session-card-main">
-          <div class="studio-session-card-meta">
-            <span class="badge badge-accent polymd-mono">{{ card.badge }}</span>
-            {% if layout.show_durations and card.duration %}
-            <span class="studio-meta-text" data-duration-badge>{{ card.duration }}</span>
-            {% endif %}
-            {% if any_open %}
-            <span class="studio-status-open">
-              <i data-lucide="check" class="w-3.5 h-3.5" aria-hidden="true"></i>
-              <span>{{ t(lang, "course.status_open") }}</span>
-            </span>
+  <div class="sas-course-grid-layout">
+    <section class="sas-syllabus-section" aria-labelledby="syllabus-heading">
+      <div class="sas-section-header">
+        <div class="sas-section-title-group">
+          <h2 id="syllabus-heading" class="sas-section-title">{{ t(lang, "course.syllabus_heading") }}</h2>
+          {% if session_cards %}
+          <span class="sas-badge sas-mono tabular-nums">
+            {% if session_cards | length == 1 %}
+            {{ t(lang, "course.syllabus_count_one") }}
             {% else %}
-            <span class="studio-status-locked">
-              <i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>
-              <span>{{ t(lang, "course.status_waiting") }}</span>
-            </span>
+            {{ t(lang, "course.syllabus_count_many", count=session_cards | length) }}
+            {% endif %}
+          </span>
+          {% endif %}
+        </div>
+        {% if session_cards %}
+        <p class="sas-section-hint">{{ t(lang, "course.session_chips_hint") }}</p>
+        {% endif %}
+      </div>
+
+      {% if session_cards %}
+      <ol class="sas-syllabus-list">
+        {% for card in session_cards %}
+        {% set open_items = card.items | selectattr('is_visible') | list %}
+        {% set any_open = open_items | length > 0 %}
+        {% set slides_configured = (card.items | selectattr('content_type', 'equalto', 'slides') | list | length) > 0 %}
+        <li
+          class="sas-syllabus-item{% if not any_open %} is-locked{% endif %}"
+          data-study-session-id="{{ card.id }}"
+        >
+          <div class="sas-syllabus-item-main">
+            <div class="sas-syllabus-meta">
+              <span class="sas-badge sas-badge-info sas-mono">{{ card.badge }}</span>
+              {% if layout.show_durations and card.duration %}
+              <span class="sas-meta-inline" data-duration-badge>
+                <i data-lucide="clock" aria-hidden="true"></i>
+                <span>{{ card.duration }}</span>
+              </span>
+              {% endif %}
+              {% if any_open %}
+              <span class="sas-badge sas-badge-success sas-badge-pill">
+                <i data-lucide="check-circle-2" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.status_open") }}</span>
+              </span>
+              {% elif card.items %}
+              <span class="sas-badge sas-badge-pill">
+                <i data-lucide="lock" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.status_waiting") }}</span>
+              </span>
+              {% else %}
+              <span class="sas-badge sas-badge-pill">{{ t(lang, "course.session_no_items") }}</span>
+              {% endif %}
+              <span
+                class="sas-study-badge"
+                data-study-badge
+                data-label-visited="{{ t(lang, 'course.study_visited') }}"
+                data-label-completed="{{ t(lang, 'course.study_completed') }}"
+                hidden
+              ></span>
+            </div>
+
+            <h3 class="sas-syllabus-title">
+              <a href="/c/{{ course_slug }}/session/{{ card.id }}">{{ card.title }}</a>
+            </h3>
+            {% if card.subtitle %}
+            <p class="sas-syllabus-subtitle">{{ card.subtitle }}</p>
+            {% endif %}
+
+            {% if card.items %}
+            <ul class="sas-chip-row">
+              {% for item in card.items %}
+              <li>
+                <a
+                  href="/c/{{ course_slug }}/session/{{ card.id }}?tab={{ item.content_type }}"
+                  class="sas-badge sas-chip-link{% if item.content_type == 'solution' and item.is_visible %} sas-badge-danger{% elif item.is_visible %} sas-badge-info{% else %} is-locked{% endif %}"
+                >
+                  {% if item.content_type == 'lesson' %}
+                  <i data-lucide="book-open" aria-hidden="true"></i>
+                  {% elif item.content_type == 'slides' %}
+                  <i data-lucide="presentation" aria-hidden="true"></i>
+                  {% elif item.content_type == 'lab' %}
+                  <i data-lucide="terminal" aria-hidden="true"></i>
+                  {% elif item.content_type == 'quiz' %}
+                  <i data-lucide="help-circle" aria-hidden="true"></i>
+                  {% elif item.content_type == 'solution' %}
+                  <i data-lucide="key-round" aria-hidden="true"></i>
+                  {% endif %}
+                  <span>{{ item.label }}</span>
+                  {% if not item.is_visible %}
+                  <i data-lucide="lock" aria-hidden="true"></i>
+                  <span class="sr-only"> — {{ t(lang, "course.locked_badge") }}</span>
+                  {% else %}
+                  <span class="sr-only"> — {{ t(lang, "course.available_badge") }}</span>
+                  {% endif %}
+                </a>
+              </li>
+              {% endfor %}
+            </ul>
             {% endif %}
           </div>
 
-          <h3 class="studio-session-title">
-            <a href="/c/{{ course_slug }}/session/{{ card.id }}">{{ card.title }}</a>
-          </h3>
-          {% if card.subtitle %}
-          <p class="studio-session-subtitle">{{ card.subtitle }}</p>
-          {% endif %}
-
-          {% if card.items %}
-          <ul class="studio-chip-row">
-            {% for item in card.items %}
-            <li>
-              <a
-                href="/c/{{ course_slug }}/session/{{ card.id }}?tab={{ item.content_type }}"
-                class="badge studio-launch-chip {% if item.content_type == 'solution' and item.is_visible %}badge-crimson{% elif item.is_visible %}badge-accent{% else %}studio-chip-locked{% endif %}"
-              >
-                {% if item.content_type == 'lesson' %}
-                <i data-lucide="book-open" class="w-3 h-3" aria-hidden="true"></i>
-                {% elif item.content_type == 'slides' %}
-                <i data-lucide="presentation" class="w-3 h-3" aria-hidden="true"></i>
-                {% elif item.content_type == 'lab' %}
-                <i data-lucide="terminal" class="w-3 h-3" aria-hidden="true"></i>
-                {% elif item.content_type == 'quiz' %}
-                <i data-lucide="help-circle" class="w-3 h-3" aria-hidden="true"></i>
-                {% elif item.content_type == 'solution' %}
-                <i data-lucide="key-round" class="w-3 h-3" aria-hidden="true"></i>
-                {% endif %}
-                <span>{{ item.label }}</span>
-                {% if not item.is_visible %}
-                <i data-lucide="lock" class="w-3 h-3" aria-hidden="true"></i>
-                <span class="sr-only"> — {{ t(lang, "course.locked_badge") }}</span>
-                {% else %}
-                <span class="sr-only"> — {{ t(lang, "course.available_badge") }}</span>
-                {% endif %}
-              </a>
-            </li>
-            {% endfor %}
-          </ul>
-          {% endif %}
-        </div>
-
-        <div class="studio-session-card-actions">
-          <a href="/c/{{ course_slug }}/session/{{ card.id }}" class="btn btn-xs btn-dark">
-            <span>{{ t(lang, "course.open_session") }}</span>
-            <i data-lucide="arrow-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
-          </a>
-          {% if slides_configured and course_perms.can_manage_course %}
-          <a href="/c/{{ course_slug }}/slides/{{ card.id }}" class="btn btn-xs btn-ghost">
-            <i data-lucide="presentation" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            <span>{{ t(lang, "course.open_slides_mode") }}</span>
-          </a>
-          {% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ol>
-    {% else %}
-    <div class="studio-panel-card studio-empty-state">
-      <p class="studio-muted">{{ t(lang, "course.no_sessions") }}</p>
-    </div>
-    {% endif %}
-  </section>
-
-  <aside class="studio-workbench-aside" aria-label="{{ t(lang, 'course.progress_heading') }}">
-    <section class="studio-panel-card studio-panel-soft" aria-labelledby="progress-heading">
-      <div class="studio-aside-header">
-        <span id="progress-heading" class="eyebrow">{{ t(lang, "course.progress_heading") }}</span>
-        <span class="studio-mono studio-meta-text">{{ drip_summary.unlocked }} / {{ drip_summary.total }}</span>
+          <div class="sas-syllabus-actions">
+            <a href="/c/{{ course_slug }}/session/{{ card.id }}" class="sas-btn">
+              <span>{{ t(lang, "course.open_session") }}</span>
+              <i data-lucide="arrow-right" aria-hidden="true"></i>
+            </a>
+            {% if slides_configured and course_perms.can_manage_course %}
+            <a
+              href="/c/{{ course_slug }}/slides/{{ card.id }}"
+              class="sas-btn sas-btn-ghost"
+              aria-label="{{ t(lang, 'course.slides_presenter_label', title=card.title) }}"
+            >
+              <i data-lucide="presentation" aria-hidden="true"></i>
+              <span>{{ t(lang, "course.open_presenter") }}</span>
+            </a>
+            {% endif %}
+            <button
+              type="button"
+              class="sas-btn sas-btn-ghost sas-study-toggle"
+              data-study-toggle
+              aria-pressed="false"
+              data-label-mark="{{ t(lang, 'course.study_mark_complete') }}"
+              data-label-unmark="{{ t(lang, 'course.study_unmark_complete') }}"
+            >
+              <i data-lucide="check" aria-hidden="true"></i>
+              <span data-study-toggle-text>{{ t(lang, "course.study_mark_complete") }}</span>
+            </button>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="sas-card sas-empty-state">
+        <p class="sas-card-desc">{{ t(lang, "course.no_sessions") }}</p>
       </div>
-      <div class="studio-progress-summary">
-        <span>{{ t(lang, "course.progress_summary", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}</span>
-      </div>
-      <div
-        class="polymd-progress-track studio-progress-track"
-        role="progressbar"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        aria-valuenow="{{ drip_summary.percentage }}"
-        aria-label="{{ t(lang, 'a11y.progress_label', unlocked=drip_summary.unlocked, total=drip_summary.total) }}"
-      >
-        <div class="polymd-progress-fill" style="width: {{ drip_summary.percentage }}%;"></div>
-      </div>
-      <p class="studio-aside-note">{{ t(lang, "course.progress_note") }}</p>
-      {% if course_perms.can_manage_course %}
-      <a href="/c/{{ course_slug }}/admin" class="btn btn-dark studio-aside-cta">
-        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
-        <span>{{ t(lang, "course.admin_link") }}</span>
-      </a>
       {% endif %}
     </section>
 
-    <section class="studio-panel-card" aria-labelledby="quick-links-heading">
-      <h2 id="quick-links-heading" class="eyebrow">{{ t(lang, "course.quick_links_heading") }}</h2>
-      <div class="studio-quick-links">
-        {% if has_resources %}
-        <a href="/c/{{ course_slug }}/resources" class="btn studio-quick-link">
-          <span class="studio-quick-link-label">
-            <i data-lucide="book-open" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            <span>{{ t(lang, "course.resources_link") }}</span>
-          </span>
-          <span aria-hidden="true">&rarr;</span>
-        </a>
-        {% endif %}
-        {% if has_assessments %}
-        <a href="/c/{{ course_slug }}/assessments" class="btn studio-quick-link">
-          <span class="studio-quick-link-label">
-            <i data-lucide="check-square" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            <span>{{ t(lang, "course.assessments_link") }}</span>
-          </span>
-          <span aria-hidden="true">&rarr;</span>
-        </a>
-        {% endif %}
-        {% set first_open_quiz = namespace(session_id=None, badge=None) %}
-        {% for card in session_cards %}
-          {% if not first_open_quiz.session_id %}
-            {% if (card.items | selectattr('content_type', 'equalto', 'quiz') | selectattr('is_visible') | list | length) > 0 %}
-              {% set first_open_quiz.session_id = card.id %}
-              {% set first_open_quiz.badge = card.badge %}
-            {% endif %}
+    <aside class="sas-course-aside" aria-label="{{ t(lang, 'course.progress_heading') }}">
+      {% if drip_summary %}
+      <section class="sas-card sas-aside-card" aria-labelledby="published-heading">
+        <div class="sas-card-body">
+          <div class="sas-aside-row">
+            <h2 id="published-heading" class="sas-eyebrow">{{ t(lang, "course.published_heading") }}</h2>
+            <span class="sas-mono tabular-nums sas-aside-stat">{{ drip_summary.unlocked }} / {{ drip_summary.total }}</span>
+          </div>
+          <p class="sas-aside-summary">
+            {{ t(lang, "course.progress_summary", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}
+          </p>
+          <div
+            class="sas-progress-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="{{ drip_summary.percentage }}"
+            aria-label="{{ t(lang, 'a11y.progress_label', unlocked=drip_summary.unlocked, total=drip_summary.total) }}"
+          >
+            <div class="sas-progress-fill" style="width: {{ drip_summary.percentage }}%;"></div>
+          </div>
+          <p class="sas-aside-note">{{ t(lang, "course.published_note") }}</p>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if session_cards %}
+      <section class="sas-card sas-aside-card sas-aside-card-subtle" aria-labelledby="local-study-heading">
+        <div class="sas-card-body">
+          <div class="sas-aside-row">
+            <h2 id="local-study-heading" class="sas-eyebrow">{{ t(lang, "course.local_study_heading") }}</h2>
+            <i data-lucide="laptop" class="sas-aside-icon" aria-hidden="true"></i>
+          </div>
+          <p
+            class="sas-aside-summary tabular-nums"
+            data-study-summary
+            data-summary-template="{{ t(lang, 'course.local_study_summary') }}"
+          >
+            {{ t(lang, "course.local_study_summary", completed=0, visited=0, total=session_cards | length) }}
+          </p>
+          <p class="sas-aside-note">{{ t(lang, "course.local_study_note") }}</p>
+        </div>
+      </section>
+      {% endif %}
+
+      {% set first_open_quiz = namespace(session_id=None, badge=None) %}
+      {% for card in session_cards %}
+        {% if not first_open_quiz.session_id %}
+          {% if (card.items | selectattr('content_type', 'equalto', 'quiz') | selectattr('is_visible') | list | length) > 0 %}
+            {% set first_open_quiz.session_id = card.id %}
+            {% set first_open_quiz.badge = card.badge %}
           {% endif %}
-        {% endfor %}
-        {% if first_open_quiz.session_id %}
-        <a href="/c/{{ course_slug }}/session/{{ first_open_quiz.session_id }}?tab=quiz" class="btn studio-quick-link">
-          <span class="studio-quick-link-label">
-            <i data-lucide="help-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            <span>{{ t(lang, "course.quick_quiz_link") }} ({{ first_open_quiz.badge }})</span>
-          </span>
-          <span aria-hidden="true">&rarr;</span>
-        </a>
         {% endif %}
-        {% if manifest.repo_url %}
-        <a href="{{ manifest.repo_url }}" class="btn studio-quick-link" target="_blank" rel="noopener noreferrer">
-          <span class="studio-quick-link-label">
-            <i data-lucide="git-branch" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            <span>{{ t(lang, "course.repo_link") }}</span>
-            <span class="sr-only"> ({{ t(lang, "a11y.external_link") }})</span>
-          </span>
-          <span aria-hidden="true">&#8599;</span>
-        </a>
-        {% endif %}
-      </div>
-    </section>
-  </aside>
+      {% endfor %}
+
+      {% if has_resources or has_assessments or first_open_quiz.session_id or manifest.repo_url or course_perms.can_manage_course %}
+      <section class="sas-card sas-aside-card" aria-labelledby="quick-links-heading">
+        <div class="sas-card-body">
+          <h2 id="quick-links-heading" class="sas-eyebrow">{{ t(lang, "course.quick_links_heading") }}</h2>
+          <div class="sas-quick-links">
+            {% if course_perms.can_manage_course %}
+            <a href="/c/{{ course_slug }}/admin" class="sas-quick-link sas-quick-link-admin">
+              <span class="sas-quick-link-label">
+                <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.admin_link") }}</span>
+              </span>
+              <i data-lucide="arrow-right" aria-hidden="true"></i>
+            </a>
+            {% endif %}
+            {% if has_resources %}
+            <a href="/c/{{ course_slug }}/resources" class="sas-quick-link">
+              <span class="sas-quick-link-label">
+                <i data-lucide="library" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.resources_link") }}</span>
+              </span>
+              <i data-lucide="arrow-right" aria-hidden="true"></i>
+            </a>
+            {% endif %}
+            {% if has_assessments %}
+            <a href="/c/{{ course_slug }}/assessments" class="sas-quick-link">
+              <span class="sas-quick-link-label">
+                <i data-lucide="clipboard-check" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.assessments_link") }}</span>
+              </span>
+              <i data-lucide="arrow-right" aria-hidden="true"></i>
+            </a>
+            {% endif %}
+            {% if first_open_quiz.session_id %}
+            <a href="/c/{{ course_slug }}/session/{{ first_open_quiz.session_id }}?tab=quiz" class="sas-quick-link">
+              <span class="sas-quick-link-label">
+                <i data-lucide="help-circle" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.quick_quiz_link") }} ({{ first_open_quiz.badge }})</span>
+              </span>
+              <i data-lucide="arrow-right" aria-hidden="true"></i>
+            </a>
+            {% endif %}
+            {% if manifest.repo_url %}
+            <a href="{{ manifest.repo_url }}" class="sas-quick-link" target="_blank" rel="noopener noreferrer">
+              <span class="sas-quick-link-label">
+                <i data-lucide="git-branch" aria-hidden="true"></i>
+                <span>{{ t(lang, "course.repo_link") }}</span>
+                <span class="sr-only"> ({{ t(lang, "a11y.external_link") }})</span>
+              </span>
+              <i data-lucide="external-link" aria-hidden="true"></i>
+            </a>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
 </div>
 {% endblock %}

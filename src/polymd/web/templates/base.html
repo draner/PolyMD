@@ -130,9 +130,22 @@
 
   <main id="main-content" tabindex="-1" class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 focus:outline-none">
   {% else %}
+  {% set show_course_sidebar = course_slug and sidebar_sessions is defined %}
   <header class="sas-topbar">
     <div class="sas-container sas-topbar-inner">
       <div class="sas-topbar-left">
+        {% if show_course_sidebar %}
+        <button
+          type="button"
+          class="sas-topbar-btn sas-topbar-btn-outlined sas-drawer-trigger"
+          data-drawer-open
+          aria-expanded="false"
+          aria-controls="sas-course-sidebar"
+          aria-label="{{ t(lang, 'nav.sidebar_open_drawer') }}"
+        >
+          <i data-lucide="panel-left" aria-hidden="true"></i>
+        </button>
+        {% endif %}
         <a href="/" class="sas-brand">
           {% if theme.logo_url %}
           <img src="{{ theme.logo_url }}" alt="{{ course_title if theme.scope.startswith('course:') and course_title else platform.title }}" class="sas-brand-logo">
@@ -236,11 +249,29 @@
     </div>
   </header>
 
+  {% if show_course_sidebar %}
+  <div
+    class="sas-app-shell"
+    data-course-shell
+    data-course-slug="{{ course_slug }}"
+    data-sidebar-default-collapsed="{{ 'true' if sidebar_default_collapsed else 'false' }}"
+    data-sidebar-collapsed="{{ 'true' if sidebar_default_collapsed else 'false' }}"
+    data-drawer-open="false"
+  >
+    {% include "partials/course_sidebar.html" %}
+    <div class="sas-sidebar-backdrop" data-drawer-backdrop hidden></div>
+    <main id="main-content" tabindex="-1" class="sas-main sas-app-main">
+      <div id="sas-alert-region" class="sas-alert-region"></div>
+  {% else %}
   <main id="main-content" tabindex="-1" class="sas-main sas-container">
     <div id="sas-alert-region" class="sas-alert-region"></div>
   {% endif %}
+  {% endif %}
     {% block content %}{% endblock %}
   </main>
+  {% if not use_legacy_css and course_slug and sidebar_sessions is defined %}
+  </div>
+  {% endif %}
 
   {% if use_legacy_css %}
   <footer class="studio-footer mt-auto">
@@ -281,6 +312,9 @@
   {% endif %}
   <script defer src="/static/js/ui-feedback.js"></script>
   <script defer src="/static/js/topbar.js"></script>
+  {% if course_slug and sidebar_sessions is defined %}
+  <script defer src="/static/js/course-shell.js"></script>
+  {% endif %}
   {% endif %}
   {% block scripts_extra %}{% endblock %}
 </body>

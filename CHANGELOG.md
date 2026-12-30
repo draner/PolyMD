@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Collapsible Course sidebar, mobile drawer, and browser-local study tracking** (`partials/course_sidebar.html`, `src/polymd/web/static/js/course-shell.js`, `src/polymd/web/deps.py`, `layout.css`, `components.css`, `en.yaml`, `fr.yaml`):
+  - Added `SidebarSessionItem` and `sidebar_sessions` / `sidebar_default_collapsed` to `build_course_context()` so **Course** routes using the Swiss Academic Studio shell (`use_legacy_css=False`) share a persistent Drip-aware left navigation sidebar listing Course Home, every **Session** (with open/locked icon and accessible status), optional **Resources** and **Assessments**, and **Role**-gated **Course Admin**.
+  - Desktop sidebar collapses/expands via a toggle button persisted in `localStorage["polymd-sidebar-collapsed"]`, defaulting to `layout.sidebar_collapsed` (retaining full accessible names via screen-reader clipping when collapsed). Below desktop width (`< 1024px`), renders as an accessible slide-over drawer with backdrop, `Tab`/`Shift+Tab` focus trapping, `Escape` dismissal, and focus restoration.
+  - Added pure UMD module `course-shell.js` (tested in `tests/js/course-shell.test.js`) providing sidebar state resolution, drawer focus-trap wrapping, and optional privacy-preserving browser-local study tracking (`localStorage["polymd-study:<course_slug>"]`) for visited and completed **Sessions**.
+  - Added `layout.sidebar_collapsed: bool = false` to `LayoutConfig` with `ConfigDict(extra="forbid")` rejecting unknown layout keys with a reference to [ADR-0008](docs/adr/0008-declarative-course-theming-and-layout.md).
 - **Swiss Academic Studio design system foundation** (`docs/design-system.md`, [ADR-0011](docs/adr/0011-swiss-academic-studio-design-system.md), `src/polymd/web/static/css/{fonts,tokens,base,layout,components,prose,admin}.css`, `src/polymd/web/static/fonts/*.woff2`, `src/polymd/web/static/js/{ui-feedback,topbar}.js`):
   - Vendored genuine OFL-1.1 Latin & Latin-ext variable WOFF2 fonts (`Newsreader`, `Inter`, `JetBrains Mono`) with license notices and `font-display: swap`, plus tabular numerals for counters, scores, timers, and tables.
   - Introduced pure layered CSS (`@layer tokens, base, layout, components, prose, admin;`) with zero hardcoded component hex colors, fixed WCAG 2.1 AA contrast across every light/dark text/surface pair (verified by automated parsing in `tests/test_design_system.py`), global `scroll-padding-top` (WCAG 2.2 AA Focus Not Obscured), `touch-action: manipulation`, and `>= 36px` desktop / `>= 44px` touch target sizing.
@@ -25,9 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Course Home "Syllabus & Resume" overhaul** (`course_home.html`, `src/polymd/web/routes/course.py`, `src/polymd/web/templates/base.html`):
+  - Migrated `GET /c/{slug}` to `use_legacy_css=False` (single compact `56px` `.sas-topbar` + collapsible **Course** sidebar, zero Tailwind/Alpine/Mermaid/KaTeX payloads on Course Home).
+  - Replaced the duplicated header Drip progress pill and three-view switcher with one editorial syllabus, a single primary Resume/Start CTA (`PrimaryCtaView`) targeting the latest open **Session**, clear visual and textual separation between instructor-published **Drip Content** availability and optional browser-local study tracking indicators, subtle **Role** banners, and teacher/super-admin-only **Slide Presenter** launch actions on **Sessions** with slides.
+  - Updated all packaged **Starter Templates** (`src/polymd/templates_scaffold/full/{en,fr}/course.yaml`) to declare `layout.sidebar_collapsed: false`, and updated `docs/specs/course-yaml.md`, [ADR-0008](docs/adr/0008-declarative-course-theming-and-layout.md) (in place), `GLOSSARY.md` (**Course Layout**), and `docs/architecture.md` in the same change.
 - Upgraded the demo **Course** (`examples/demo-course/slides/session_01.md`, `session_02.md`) and bilingual **Starter Template** (`src/polymd/templates_scaffold/full/{en,fr}/slides/session_01.md`) decks from static HTML placeholders to rich 6-slide Marp presentations with code blocks, tables, local SVG imagery, and speaker notes, precompiled offline with `@marp-team/marp-cli` v4.5.1 into real Bespoke `.html` (with embedded `.bespoke-marp-note` markup and zero external runtime CDN dependencies) and `.pdf` artifacts (demo **Course**). Updated `README.md`, `tests/test_cli.py`, and `tests/test_demo_course.py` while keeping [ADR-0003](docs/adr/0003-precompiled-marp-slides-with-ci-workflows.md) intact (no Node.js/Marp runtime dependency).
 - Restricted `GET /c/{slug}/slides/{session_id}` (**Slide Presenter**) strictly to `teacher` and `super-admin` **Roles** (`can_manage_course`): redirects unauthenticated requests on `password` **Courses** to login (`303`), returns localized `403 Forbidden` to `student`, `demo`, and anonymous visitors, and allows authorized managers to present drip-locked slides with a subtle localized indicator.
 - Hidden all **Slide Presenter** launch buttons on **Course** home (`course_home.html`) and **Session** (`session.html`) pages for non-managers (showing them to managers whenever `slides` is configured), and wrapped the **Session** `Slides` tab inline preview in a responsive `16:9` container using `?embed=preview` while omitting `allowfullscreen` for non-managers and keeping PDF downloads accessible.
+
+### Removed
+
+- **BREAKING (`schema_version: "1"`, pre-1.0)**: Removed `layout.sessions_view` (`timeline | grid | compact`) and the `SessionsView` literal from `LayoutConfig` (`src/polymd/config/course.py`). Declaring `sessions_view` in `course.yaml` now raises a `ConfigValidationError` referencing [ADR-0008](docs/adr/0008-declarative-course-theming-and-layout.md).
 
 ### Fixed
 

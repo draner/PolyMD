@@ -66,12 +66,25 @@ class ResolvedTheme:
 
 @dataclass(frozen=True)
 class CourseSwitcherItem:
-    """Compact course pill rendered in the Polytechnique Studio top command bar."""
+    """Compact course pill rendered in the top command bar."""
 
     slug: str
     label: str
     title: str
     is_active: bool
+
+
+@dataclass(frozen=True)
+class SidebarSessionItem:
+    """Drip-aware Session navigation item for the collapsible Course sidebar."""
+
+    id: str
+    badge: str
+    title: str
+    is_open: bool
+    unlocked_count: int
+    total_count: int
+    has_slides: bool
 
 
 def resolve_theme(
@@ -416,6 +429,8 @@ def build_course_context(
     course: CourseEntry,
     manifest: CourseManifest,
     perms: CoursePermissions,
+    *,
+    drip_matrix: dict[str, dict[str, bool]] | None = None,
 ) -> dict[str, Any]:
     """Return standard base-layout context values for course-scoped HTML pages."""
     state = get_state(request)
@@ -426,6 +441,33 @@ def build_course_context(
         if perms.can_view_course and specs
         else None
     )
+    matrix: dict[str, dict[str, bool]]
+    if drip_matrix is not None:
+        matrix = drip_matrix
+    elif perms.can_view_course and specs:
+        matrix = state.drip_repo.get_matrix(course.slug)
+    else:
+        matrix = {}
+
+    lang = manifest.language
+    sidebar_sessions: list[SidebarSessionItem] = []
+    for index, session in enumerate(manifest.sessions, start=1):
+        badge = session.label or t(lang, "session.badge", index=index)
+        configured = session.configured_content_types()
+        session_matrix = matrix.get(session.id, {})
+        unlocked_count = sum(1 for ct in configured if bool(session_matrix.get(ct, False)))
+        sidebar_sessions.append(
+            SidebarSessionItem(
+                id=session.id,
+                badge=badge,
+                title=session.title,
+                is_open=unlocked_count > 0,
+                unlocked_count=unlocked_count,
+                total_count=len(configured),
+                has_slides="slides" in configured,
+            )
+        )
+
     resolved_theme = resolve_theme(
         state.config.platform.theme,
         manifest.theme,
@@ -433,7 +475,7 @@ def build_course_context(
         can_view_course_branding=perms.can_view_course,
     )
     return {
-        "lang": manifest.language,
+        "lang": lang,
         "course": course,
         "manifest": manifest,
         "course_slug": course.slug,
@@ -443,6 +485,8 @@ def build_course_context(
         "course_perms": perms,
         "course_session": course_session,
         "drip_summary": drip_summary,
+        "sidebar_sessions": sidebar_sessions,
+        "sidebar_default_collapsed": manifest.layout.sidebar_collapsed,
         "has_resources": manifest.has_resources(),
         "has_assessments": manifest.has_assessments(),
     }

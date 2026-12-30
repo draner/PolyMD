@@ -87,7 +87,7 @@ def test_init_scaffolds_complete_english_course(tmp_path: Path) -> None:
     assert manifest.theme.font == "editorial"
     assert contrast_ratio(manifest.theme.accent, "#ffffff") >= 4.5
     assert contrast_ratio(manifest.theme.accent_dark, "#1c1b18") >= 4.5
-    assert manifest.layout.sessions_view == "timeline"
+    assert manifest.layout.sidebar_collapsed is False
     assert manifest.layout.show_toc is True
     assert manifest.layout.show_durations is True
     assert manifest.layout.content_width == "standard"
