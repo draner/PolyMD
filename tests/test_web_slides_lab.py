@@ -217,6 +217,82 @@ def test_slides_viewer_serves_precompiled_html_and_pdf_link(
         assert "/static/js/slide-presenter.js" in viewer.text
 
 
+def test_slide_presenter_mounts_classroom_tools_localized_offline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    _en_dir, entry_en = _create_slides_course(tmp_path, slug="tools-en", language="en")
+    _fr_dir, entry_fr = _create_slides_course(tmp_path, slug="tools-fr", language="fr")
+    config = _build_config(tmp_path, [entry_en, entry_fr])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        _login_teacher(client, monkeypatch, slug="tools-en")
+        en_resp = client.get("/c/tools-en/slides/s1")
+        assert en_resp.status_code == 200
+        en_html = en_resp.text
+
+        # Annotation & laser canvases, palette controls, curtains, timer, shortcuts modal
+        for marker in (
+            "data-presenter-annotation-canvas",
+            "data-presenter-laser-canvas",
+            "data-presenter-palette",
+            'data-presenter-tool="cursor"',
+            'data-presenter-tool="pen"',
+            'data-presenter-tool="highlighter"',
+            'data-presenter-tool="arrow"',
+            'data-presenter-tool="eraser"',
+            'data-presenter-tool="laser"',
+            "data-presenter-undo",
+            "data-presenter-redo",
+            "data-presenter-clear-slide",
+            "data-presenter-clear-all",
+            "data-presenter-curtain",
+            "data-presenter-blackout",
+            "data-presenter-whiteout",
+            "data-presenter-timer-display",
+            "data-presenter-timer-toggle",
+            "data-presenter-timer-reset",
+            "data-presenter-shortcuts",
+            "data-presenter-shortcuts-toggle",
+            'aria-modal="true"',
+            'role="dialog"',
+        ):
+            assert marker in en_html, f"Missing marker: {marker}"
+
+        # EN strings
+        assert "Classroom tools" in en_html
+        assert "Laser pointer" in en_html
+        assert "Blackout screen" in en_html
+        assert "Whiteout screen" in en_html
+        assert "Elapsed classroom timer" in en_html
+        assert "Slide Presenter keyboard shortcuts" in en_html
+
+        # Zero inline <script> blocks and zero external CDN references
+        for match in re.finditer(r"<script\b([^>]*)>(.*?)</script>", en_html, re.IGNORECASE | re.DOTALL):
+            attrs, body = match.group(1), match.group(2).strip()
+            assert "src=" in attrs.lower(), f"Inline script found: {body[:60]}"
+            assert "http://" not in attrs.lower() and "https://" not in attrs.lower()
+        assert "cdn.tailwindcss.com" not in en_html
+        assert "cdn.jsdelivr.net" not in en_html
+        assert "unpkg.com" not in en_html
+        assert "fonts.googleapis.com" not in en_html
+
+        # FR localization parity
+        _login_teacher(client, monkeypatch, slug="tools-fr")
+        fr_resp = client.get("/c/tools-fr/slides/s1")
+        assert fr_resp.status_code == 200
+        fr_html = fr_resp.text
+        assert "Outils de classe" in fr_html
+        assert "Pointeur laser" in fr_html
+        assert "Écran noir" in fr_html
+        assert "Écran blanc" in fr_html
+        assert "Chronomètre de cours" in fr_html
+        assert "Raccourcis clavier du présentateur" in fr_html
+
+
 def test_slides_uncompiled_source_renders_localized_fallback_never_500(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
