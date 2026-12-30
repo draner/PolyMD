@@ -1,0 +1,31 @@
+# Version control
+.git
+.gitignore
+.forgejo
+.github
+
+# Python environments and caches
+.venv
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.egg-info
+dist
+build
+
+# Tests and local examples (not needed inside the runtime image)
+tests
+examples
+
+# Local runtime state and secrets
+data_persist
+.env
+.env.*
+!.env.example
+polymd.yaml
+*.db
+*.db-shm
+*.db-wal

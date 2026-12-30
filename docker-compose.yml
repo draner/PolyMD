@@ -1,0 +1,65 @@
+# PolyMD Docker Compose stack
+#
+# Default (SQLite in ./data_persist):
+#   cp .env.example .env
+#   cp polymd.yaml.example polymd.yaml
+#   docker compose up -d --build
+#
+# Optional PostgreSQL profile (set INSTALL_POSTGRES=true and DATABASE_URL in .env):
+#   docker compose --profile postgres up -d --build
+
+services:
+  polymd:
+    build:
+      context: .
+      args:
+        INSTALL_POSTGRES: "${INSTALL_POSTGRES:-false}"
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POLYMD_CONFIG: /app/polymd.yaml
+      ENV: "${ENV:-production}"
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      # Default persistence is SQLite at /app/data_persist/polymd.db.
+      # To switch to the optional PostgreSQL service below, set in .env:
+      # DATABASE_URL=postgresql+psycopg://polymd:<password>@postgres:5432/polymd
+    volumes:
+      - ./data_persist:/app/data_persist
+      - ./polymd.yaml:/app/polymd.yaml:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).read()",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    profiles:
+      - postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-polymd}"
+      POSTGRES_USER: "${POSTGRES_USER:-polymd}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env when using the postgres profile}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-polymd} -d $${POSTGRES_DB:-polymd}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

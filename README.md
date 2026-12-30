@@ -81,6 +81,19 @@ uv run polymd validate --strict examples/demo-course
 uv run polymd serve --course examples/demo-course
 ```
 
+## Deploy with Docker & Coolify
+
+PolyMD ships a lightweight **Python-only** multi-stage `Dockerfile` (with `git`, no Node.js or Chromium), non-root `polymd` runtime user (via `entrypoint.sh`), `/healthz` healthcheck, and optional PostgreSQL profile (`INSTALL_POSTGRES=true` + `DATABASE_URL`):
+
+```bash
+cp .env.example .env
+cp polymd.yaml.example polymd.yaml
+# Set POLYMD_ADMIN_KEY and AUTH_SECRET_KEY (32+ chars) in .env
+docker compose up -d --build
+```
+
+For Coolify setup, persistent `/app/data_persist` volume, `X-Forwarded-Proto` proxy handling, Forgejo/GitHub push webhooks, and switching `DATABASE_URL` to PostgreSQL, see the **[Docker & Coolify Deployment Guide](docs/deployment/coolify.md)**.
+
 ## Quick Start (Development)
 
 Requires Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
@@ -100,6 +113,7 @@ uv run mypy src
 PolyMD enforces a strict documentation-first policy: **code must never get ahead of user-facing documentation**.
 
 - **[Roadmap](ROADMAP.md)** — Public product milestones, current status, and upcoming releases.
+- **[Docker & Coolify Deployment Guide](docs/deployment/coolify.md)** — Production container setup, persistent storage, webhooks, reverse proxy headers, and PostgreSQL switch.
 - **[Contributing Guide](CONTRIBUTING.md)** — Community participation, local setup, quality gates, and the Public Mirror contribution workflow.
 - **[Architecture Blueprint](docs/architecture.md)** — Component overview, routing map, security, persistence, offline assets, and i18n.
 - **[Platform Config Spec (`polymd.yaml`)](docs/specs/polymd-yaml.md)** — Multi-course declaration, Git/local sources, access modes, and webhooks.
