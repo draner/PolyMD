@@ -22,7 +22,7 @@ The first complete, self-hostable release of PolyMD capable of hosting multiple 
 | Area | Summary | Status |
 | --- | --- | --- |
 | Foundation & Specs | Architecture blueprint, ADRs, domain glossary, `polymd.yaml` / `course.yaml` / document format specs, and initial CLI package skeleton. | **Done** |
-| Configuration Schemas | Pydantic v2 validation and loader for `polymd.yaml` and `course.yaml`, environment variable settings, and safe path traversal guards. | **In Progress** |
+| Configuration Schemas | Pydantic v2 validation and loader for `polymd.yaml` and `course.yaml`, environment variable settings, and safe path traversal guards. | **Done** |
 | Persistence Layer | SQLAlchemy 2.x + Alembic database layer scoped by `course_slug` (SQLite default, PostgreSQL-ready via `DATABASE_URL`). | **In Progress** |
 | Markdown Engine | Renderer and parsers for all 8 document types: `lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, and `report`. | **Planned** |
 | Course Synchronization | Multi-course Git clone/pull service, local `path:` authoring loader, and secret-authenticated push webhooks. | **Planned** |
