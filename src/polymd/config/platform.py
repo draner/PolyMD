@@ -1,0 +1,233 @@
+"""Pydantic v2 schemas and loader for Platform Config (``polymd.yaml``)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+from polymd.config.exceptions import (
+    ConfigFileNotFoundError,
+    ConfigParseError,
+    ConfigValidationError,
+)
+from polymd.config.paths import validate_relative_path
+
+Language = Literal["en", "fr"]
+AccessMode = Literal["public", "password"]
+
+SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+SESSION_ID_PATTERN = r"^[a-z0-9_-]+$"
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+
+_SLUG_RE = re.compile(SLUG_PATTERN)
+
+
+def _validate_non_empty_str(value: str, field_name: str) -> str:
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError(f"{field_name} must not be empty or whitespace-only.")
+    return stripped
+
+
+def _validate_optional_env_name(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("Environment variable name must not be empty or whitespace-only.")
+    return stripped
+
+
+class PlatformConfig(BaseModel):
+    """Platform-level settings in ``polymd.yaml``."""
+
+    title: str = "PolyMD"
+    subtitle: str = ""
+    default_language: Language = "en"
+    data_dir: str = "./data_persist"
+    sync_on_startup: bool = True
+    sync_timeout_seconds: int = Field(default=120, ge=5)
+
+
+class GitCourseSource(BaseModel):
+    """Remote Git repository Course Source."""
+
+    type: Literal["git"] = "git"
+    url: str
+    branch: str = "main"
+    subdir: str = "."
+    token_env: str | None = None
+    ssh_key_env: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, value: str) -> str:
+        return _validate_non_empty_str(value, "url")
+
+    @field_validator("branch")
+    @classmethod
+    def _check_branch(cls, value: str) -> str:
+        return _validate_non_empty_str(value, "branch")
+
+    @field_validator("subdir")
+    @classmethod
+    def _check_subdir(cls, value: str) -> str:
+        return validate_relative_path(value)
+
+    @field_validator("token_env", "ssh_key_env")
+    @classmethod
+    def _check_env_vars(cls, value: str | None) -> str | None:
+        return _validate_optional_env_name(value)
+
+    @model_validator(mode="after")
+    def _check_exclusive_git_auth(self) -> GitCourseSource:
+        if self.token_env is not None and self.ssh_key_env is not None:
+            raise ValueError(
+                "Git source must not specify both 'token_env' and 'ssh_key_env' simultaneously."
+            )
+        return self
+
+
+class LocalCourseSource(BaseModel):
+    """Local filesystem directory Course Source for authoring."""
+
+    type: Literal["local"] = "local"
+    path: str
+    resolved_path: Path | None = None
+
+    @field_validator("path")
+    @classmethod
+    def _check_path(cls, value: str) -> str:
+        return _validate_non_empty_str(value, "path")
+
+
+CourseSource = Annotated[GitCourseSource | LocalCourseSource, Field(discriminator="type")]
+
+
+class CourseAccessConfig(BaseModel):
+    """Per-Course Access Mode and password environment variable references."""
+
+    mode: AccessMode = "public"
+    student_password_env: str | None = None
+    demo_password_env: str | None = None
+    teacher_password_env: str | None = None
+
+    @field_validator("student_password_env", "demo_password_env", "teacher_password_env")
+    @classmethod
+    def _check_env_vars(cls, value: str | None) -> str | None:
+        return _validate_optional_env_name(value)
+
+    @model_validator(mode="after")
+    def _check_password_mode_requirements(self) -> CourseAccessConfig:
+        if self.mode == "password" and self.student_password_env is None:
+            raise ValueError(
+                "Access mode 'password' requires a non-empty 'student_password_env'."
+            )
+        return self
+
+
+class CourseEntry(BaseModel):
+    """Single registered Course declaration inside ``polymd.yaml``."""
+
+    slug: str
+    source: CourseSource
+    listed: bool = True
+    access: CourseAccessConfig = Field(default_factory=CourseAccessConfig)
+    webhook_secret_env: str | None = None
+
+    @field_validator("slug")
+    @classmethod
+    def _check_slug(cls, value: str) -> str:
+        if not _SLUG_RE.fullmatch(value):
+            raise ValueError(
+                f"Invalid course slug {value!r}; must match {SLUG_PATTERN}."
+            )
+        return value
+
+    @field_validator("webhook_secret_env")
+    @classmethod
+    def _check_webhook_secret_env(cls, value: str | None) -> str | None:
+        return _validate_optional_env_name(value)
+
+
+class PolymdConfig(BaseModel):
+    """Top-level validated representation of ``polymd.yaml``."""
+
+    platform: PlatformConfig = Field(default_factory=PlatformConfig)
+    courses: list[CourseEntry] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_unique_slugs(self) -> PolymdConfig:
+        seen: set[str] = set()
+        duplicates: list[str] = []
+        for course in self.courses:
+            if course.slug in seen:
+                duplicates.append(course.slug)
+            seen.add(course.slug)
+        if duplicates:
+            dup_list = ", ".join(sorted(set(duplicates)))
+            raise ValueError(f"Duplicate course slug(s) found: {dup_list}.")
+        return self
+
+    def get_course(self, slug: str) -> CourseEntry | None:
+        """Return the ``CourseEntry`` matching ``slug``, or ``None`` if not found."""
+        for course in self.courses:
+            if course.slug == slug:
+                return course
+        return None
+
+    def listed_courses(self) -> list[CourseEntry]:
+        """Return all courses with ``listed=True`` preserving declaration order."""
+        return [course for course in self.courses if course.listed]
+
+
+def load_platform_config(config_path: str | Path) -> PolymdConfig:
+    """Read, safe-load YAML, validate ``PolymdConfig``, and resolve local paths.
+
+    Relative ``LocalCourseSource.path`` values are resolved against the parent
+    directory of ``config_path`` (stored in ``resolved_path`` while keeping
+    ``path`` clean). Absolute paths are preserved as resolved absolute paths.
+
+    Raises:
+        ConfigFileNotFoundError: If ``config_path`` does not exist or is not a file.
+        ConfigParseError: If YAML syntax is invalid or the root is not a mapping.
+        ConfigValidationError: If Pydantic validation fails.
+    """
+    path = Path(config_path)
+    if not path.exists() or not path.is_file():
+        raise ConfigFileNotFoundError(f"Platform config file not found: {path}")
+
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigParseError(f"Failed to read platform config file {path}: {exc}") from exc
+
+    try:
+        data = yaml.safe_load(raw_text)
+    except yaml.YAMLError as exc:
+        raise ConfigParseError(f"Malformed YAML in platform config {path}: {exc}") from exc
+
+    if not isinstance(data, dict):
+        raise ConfigParseError(
+            f"Platform config root in {path} must be a YAML mapping, got {type(data).__name__}."
+        )
+
+    try:
+        config = PolymdConfig.model_validate(data)
+    except ValidationError as exc:
+        raise ConfigValidationError(f"Invalid platform config in {path}: {exc}") from exc
+
+    base_dir = path.resolve().parent
+    for course in config.courses:
+        if isinstance(course.source, LocalCourseSource):
+            raw_local = Path(course.source.path)
+            if raw_local.is_absolute():
+                course.source.resolved_path = raw_local.resolve()
+            else:
+                course.source.resolved_path = (base_dir / raw_local).resolve()
+
+    return config

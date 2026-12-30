@@ -122,4 +122,17 @@ courses:
 | `COOKIE_SECURE` | `false` (`true` behind HTTPS) | Forces `Secure` flag on session cookies. |
 | `ENV` | `development` | `development` or `production`. |
 | `HOST` | `0.0.0.0` | Bind host for `polymd serve`. |
-| `PORT` | `8000` | Bind port for `polymd serve`. |
+| `PORT` | `8000` | Bind port for `polymd serve` (`1`–`65535`). |
+
+---
+
+## Validation Rules
+
+- The YAML root must be a mapping; malformed YAML or empty files fail with a parse error.
+- `courses[].slug` must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` (exact full match) and be unique across `courses`.
+- All `*_env` fields (`token_env`, `ssh_key_env`, `student_password_env`, `demo_password_env`, `teacher_password_env`, `webhook_secret_env`) reject empty or whitespace-only strings when specified.
+- `git` sources cannot set both `token_env` and `ssh_key_env` simultaneously, and `subdir` must be a relative path containing no `..` traversal segments, null bytes, or absolute/drive/UNC prefixes (`.` is allowed).
+- `local` sources allow relative paths (including `../...`), resolved against the parent directory of `polymd.yaml`; absolute paths are preserved as resolved absolute paths.
+- `access.mode: "password"` requires a non-empty `student_password_env`. Optional `demo_password_env` and `teacher_password_env` are accepted in both `"public"` and `"password"` modes.
+- Secret values referenced by `*_env` variables are resolved on demand from process environment variables without ever being logged; `build_default_database_url(data_dir)` produces a portable `sqlite:///<abs_posix_path>/polymd.db` URL.
+- Runtime filesystem access checks resolve candidate paths with `resolve_safe_path()` using canonical `Path.resolve()` and `is_relative_to()` containment, rejecting absolute paths, `..` traversal, null bytes, and symlinks pointing outside the trusted root.
