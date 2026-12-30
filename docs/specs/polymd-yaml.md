@@ -135,6 +135,8 @@ courses:
 | `HOST` | `0.0.0.0` | Bind host for `polymd serve`. |
 | `PORT` | `8000` | Bind port for `polymd serve` (`1`–`65535`). |
 
+When launched via `polymd serve`, PolyMD automatically loads `.env` files (UTF-8) into the process environment if present: first `<config_dir>/.env` when `--config` is passed, then `<cwd>/.env` (deduplicated, without walking up parent directories and never reading from `--course` directories). Existing process environment variables always take precedence (`override=False`), and both platform settings and course `*_env` secrets are populated. Programmatic calls to `RuntimeSettings` / `load_settings()` remain process-environment-only.
+
 ---
 
 ## Validation Rules

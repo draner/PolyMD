@@ -113,7 +113,7 @@ src/polymd/
 
 ## 4. Security Architecture
 
-- **Secrets isolation**: Git credentials, webhook secrets, `POLYMD_ADMIN_KEY`, `AUTH_SECRET_KEY`, and course passwords are read exclusively from environment variables named in `polymd.yaml`.
+- **Secrets isolation**: Git credentials, webhook secrets, `POLYMD_ADMIN_KEY`, `AUTH_SECRET_KEY`, and course passwords are read exclusively from environment variables named in `polymd.yaml`. When started via `polymd serve`, local `.env` files next to `--config` and/or in the current working directory are optionally loaded with `override=False` (never overriding process environment variables and never reading from `--course` directories).
 - **Production startup guard (`polymd.auth.ensure_auth_config`)**: When `ENV=production`, startup fails fast unless `POLYMD_ADMIN_KEY` is non-empty and `AUTH_SECRET_KEY` is at least 32 characters long. In `ENV=development`, an unset `AUTH_SECRET_KEY` logs a warning and generates an ephemeral random signing key.
 - **Signed sessions (`polymd.auth.cookies`)**: Cookies carry a compact URL-safe Base64 JSON payload (`role`, `course_slug`, `iat`, `exp`, optional `student_name`) signed with HMAC-SHA256 (`<body>.<hex_sig>`) using `AUTH_SECRET_KEY`. Default TTL is **24 hours (`86400` seconds)**. Cookies always set `HttpOnly`, `SameSite=Lax`, and `Path=/` (so per-course cookies are sent on both `/c/{slug}/...` HTML routes and `/api/c/{slug}/...` API routes), with `Secure` enabled when `COOKIE_SECURE=true`, `ENV=production`, or `X-Forwarded-Proto: https`.
   - Platform `super-admin` cookie: `polymd_admin_session` (`course_slug: null`).

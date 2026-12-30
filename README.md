@@ -80,6 +80,8 @@ Runs Marp with `shell=False` and `--allow-local-files`, preferring a local `marp
 - `--port <port>` — Bind port, `1`–`65535` (defaults to `PORT` env var or `8000`).
 - `--reload` — Enable Uvicorn auto-reload for local development.
 
+When starting locally, `polymd serve` automatically loads `.env` if present (checking next to `--config` first, then the current working directory; never inside `--course` directories and never overriding already-set process environment variables).
+
 ## Try the Demo Course
 
 PolyMD ships an offline-ready showcase course at [`examples/demo-course/`](examples/demo-course/) covering all 8 Document Types (`lesson`, precompiled Marp `slides`, `lab` with direct and ZIP downloads, `solution`, formative `quiz`, resource `page`, searchable `collection`, and ranked Cohort `report` with tied scores) alongside `rubric`, `peer_review`, and a summative `final_exam` (`single_attempt`, `bonus_from`, `max_score`).

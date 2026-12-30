@@ -781,6 +781,7 @@ def test_serve_course_synthesizes_single_course_config_and_forwards_options(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     course_dir = tmp_path / "Cours Ingénierie 101!"
     _build_full_valid_course(course_dir)
     captured: dict[str, Any] = {}
@@ -857,6 +858,7 @@ def test_serve_config_uses_settings_defaults_and_env_overrides(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     course_dir = tmp_path / "demo"
     _build_full_valid_course(course_dir)
     config_file = tmp_path / "polymd.yaml"
@@ -908,7 +910,11 @@ courses:
     assert captured["port"] == 8123
 
 
-def test_serve_rejects_conflicting_and_missing_paths(tmp_path: Path) -> None:
+def test_serve_rejects_conflicting_and_missing_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
     course_dir = tmp_path / "demo"
     _build_full_valid_course(course_dir)
     config_file = tmp_path / "polymd.yaml"
@@ -937,6 +943,7 @@ def test_serve_handles_production_secret_guard_cleanly(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     course_dir = tmp_path / "prod-demo"
     _build_full_valid_course(course_dir)
     monkeypatch.setenv("ENV", "production")
@@ -953,6 +960,7 @@ def test_serve_course_handles_punctuation_only_dir_name(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     course_dir = tmp_path / "---"
     _build_full_valid_course(course_dir)
     captured: dict[str, Any] = {}
@@ -997,3 +1005,296 @@ sessions:
     result = runner.invoke(app, ["build-slides", str(course_dir)])
     assert result.exit_code == 1
     assert "invalid_course_manifest" in result.output or "path_traversal" in result.output
+
+
+# ---------------------------------------------------------------------------
+# serve .env loading
+# ---------------------------------------------------------------------------
+
+
+def _snapshot_environ() -> dict[str, str]:
+    import os
+
+    return dict(os.environ)
+
+
+def _restore_environ(snapshot: dict[str, str]) -> None:
+    import os
+
+    for key in list(os.environ):
+        if key not in snapshot:
+            del os.environ[key]
+    os.environ.update(snapshot)
+
+
+def _make_local_config(config_file: Path, course_dir: Path, data_dir: Path) -> None:
+    _write(
+        config_file,
+        f"""platform:
+  title: "Env Test Portal"
+  data_dir: "{data_dir.as_posix()}"
+  sync_on_startup: false
+courses:
+  - slug: "demo"
+    source:
+      type: "local"
+      path: "{course_dir.as_posix()}"
+    access:
+      mode: "public"
+      teacher_password_env: "DEMO_TEACHER_KEY"
+""",
+    )
+
+
+def test_serve_loads_dotenv_from_cwd_for_settings_and_course_secrets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polymd.config import resolve_env_secret
+
+    course_dir = tmp_path / "demo"
+    _build_full_valid_course(course_dir)
+    config_file = tmp_path / "polymd.yaml"
+    _make_local_config(config_file, course_dir, tmp_path / "data")
+    _write(
+        tmp_path / ".env",
+        "\n".join(
+            [
+                f"POLYMD_CONFIG={config_file.as_posix()}",
+                "POLYMD_ADMIN_KEY=dotenv-admin-secret",
+                "HOST=127.0.0.1",
+                "PORT=8456",
+                "DEMO_TEACHER_KEY=dotenv-teacher-secret",
+                "",
+            ]
+        ),
+    )
+
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+        captured["host"] = host
+        captured["port"] = port
+        captured["teacher_secret"] = resolve_env_secret("DEMO_TEACHER_KEY")
+
+    snapshot = _snapshot_environ()
+    try:
+        for var in ("POLYMD_CONFIG", "POLYMD_ADMIN_KEY", "HOST", "PORT", "DEMO_TEACHER_KEY"):
+            monkeypatch.delenv(var, raising=False)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+        result = runner.invoke(app, ["serve"])
+
+        assert result.exit_code == 0, result.output
+        assert captured["host"] == "127.0.0.1"
+        assert captured["port"] == 8456
+        assert captured["app"].state.polymd.settings.polymd_admin_key == "dotenv-admin-secret"
+        assert captured["teacher_secret"] == "dotenv-teacher-secret"
+    finally:
+        _restore_environ(snapshot)
+
+
+def test_serve_process_env_and_cli_flags_override_dotenv(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course_dir = tmp_path / "demo"
+    _build_full_valid_course(course_dir)
+    env_config = tmp_path / "env-config.yaml"
+    cli_config = tmp_path / "cli-config.yaml"
+    _make_local_config(env_config, course_dir, tmp_path / "data-env")
+    _make_local_config(cli_config, course_dir, tmp_path / "data-cli")
+    _write(
+        tmp_path / ".env",
+        "\n".join(
+            [
+                f"POLYMD_CONFIG={env_config.as_posix()}",
+                "POLYMD_ADMIN_KEY=from-dotenv",
+                "HOST=127.0.0.2",
+                "PORT=8222",
+                "",
+            ]
+        ),
+    )
+
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+        captured["host"] = host
+        captured["port"] = port
+
+    snapshot = _snapshot_environ()
+    try:
+        monkeypatch.setenv("POLYMD_ADMIN_KEY", "from-process-env")
+        monkeypatch.delenv("HOST", raising=False)
+        monkeypatch.delenv("PORT", raising=False)
+        monkeypatch.delenv("POLYMD_CONFIG", raising=False)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+        result = runner.invoke(
+            app,
+            ["serve", "--config", str(cli_config), "--host", "127.0.0.1", "--port", "8333"],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert captured["host"] == "127.0.0.1"
+        assert captured["port"] == 8333
+        assert captured["app"].state.polymd.settings.polymd_admin_key == "from-process-env"
+    finally:
+        _restore_environ(snapshot)
+
+
+def test_serve_config_dir_dotenv_precedes_cwd_dotenv(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polymd.config import resolve_env_secret
+
+    cwd_dir = tmp_path / "cwd"
+    cfg_dir = tmp_path / "cfg"
+    course_dir = tmp_path / "demo"
+    _build_full_valid_course(course_dir)
+    config_file = cfg_dir / "polymd.yaml"
+    _make_local_config(config_file, course_dir, tmp_path / "data")
+
+    _write(
+        cfg_dir / ".env",
+        "POLYMD_ADMIN_KEY=from-config-dir\nHOST=127.0.0.3\n",
+    )
+    _write(
+        cwd_dir / ".env",
+        (
+            "POLYMD_ADMIN_KEY=from-cwd-dir\n"
+            "HOST=127.0.0.4\n"
+            "PORT=8444\n"
+            "DEMO_TEACHER_KEY=teacher-from-cwd\n"
+        ),
+    )
+
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+        captured["host"] = host
+        captured["port"] = port
+        captured["teacher_secret"] = resolve_env_secret("DEMO_TEACHER_KEY")
+
+    snapshot = _snapshot_environ()
+    try:
+        monkeypatch.setenv("DEMO_TEACHER_KEY", "teacher-from-process")
+        monkeypatch.delenv("POLYMD_ADMIN_KEY", raising=False)
+        monkeypatch.delenv("HOST", raising=False)
+        monkeypatch.delenv("PORT", raising=False)
+        monkeypatch.chdir(cwd_dir)
+        monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+        result = runner.invoke(app, ["serve", "--config", str(config_file)])
+
+        assert result.exit_code == 0, result.output
+        assert captured["app"].state.polymd.settings.polymd_admin_key == "from-config-dir"
+        assert captured["host"] == "127.0.0.3"
+        assert captured["port"] == 8444
+        assert captured["teacher_secret"] == "teacher-from-process"
+    finally:
+        _restore_environ(snapshot)
+
+
+def test_serve_course_does_not_load_dotenv_inside_course_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cwd_dir = tmp_path / "cwd"
+    course_dir = tmp_path / "demo-course"
+    _build_full_valid_course(course_dir)
+    _write(
+        course_dir / ".env",
+        "POLYMD_ADMIN_KEY=from-untrusted-course\nPORT=8999\n",
+    )
+    _write(cwd_dir / ".env", "POLYMD_ADMIN_KEY=from-cwd\n")
+
+    captured: dict[str, Any] = {}
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured["app"] = fastapi_app
+        captured["port"] = port
+
+    snapshot = _snapshot_environ()
+    try:
+        monkeypatch.delenv("POLYMD_ADMIN_KEY", raising=False)
+        monkeypatch.delenv("PORT", raising=False)
+        monkeypatch.chdir(cwd_dir)
+        monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+        result = runner.invoke(app, ["serve", "--course", str(course_dir)])
+
+        assert result.exit_code == 0, result.output
+        assert captured["app"].state.polymd.settings.polymd_admin_key == "from-cwd"
+        assert captured["port"] == 8000
+    finally:
+        _restore_environ(snapshot)
+
+
+def test_serve_handles_missing_dotenv_and_dotenv_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cwd_missing = tmp_path / "empty-cwd"
+    cwd_missing.mkdir()
+    cwd_dir_env = tmp_path / "dir-env-cwd"
+    (cwd_dir_env / ".env").mkdir(parents=True)
+    course_dir = tmp_path / "demo"
+    _build_full_valid_course(course_dir)
+
+    captured: list[Any] = []
+
+    def fake_run_server(
+        fastapi_app: Any,
+        *,
+        host: str,
+        port: int,
+        reload: bool,
+    ) -> None:
+        captured.append(fastapi_app)
+
+    snapshot = _snapshot_environ()
+    try:
+        monkeypatch.setattr(cli_module, "_run_server", fake_run_server)
+
+        monkeypatch.chdir(cwd_missing)
+        res_missing = runner.invoke(app, ["serve", "--course", str(course_dir)])
+        assert res_missing.exit_code == 0, res_missing.output
+
+        monkeypatch.chdir(cwd_dir_env)
+        res_dir = runner.invoke(app, ["serve", "--course", str(course_dir)])
+        assert res_dir.exit_code == 0, res_dir.output
+        assert len(captured) == 2
+    finally:
+        _restore_environ(snapshot)

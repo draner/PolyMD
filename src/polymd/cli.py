@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from polymd import __version__
@@ -783,6 +784,30 @@ def validate(
         raise typer.Exit(code=1)
 
 
+def _load_serve_dotenv(config: Path | None) -> list[Path]:
+    """Load local ``.env`` files for ``polymd serve`` without overriding process env vars.
+
+    Checks ``<config_dir>/.env`` first (when ``--config`` is provided), then
+    ``<cwd>/.env``. Never walks up parent directories and never inspects ``--course``
+    directories.
+    """
+    candidates: list[Path] = []
+    if config is not None:
+        candidates.append(config.resolve().parent / ".env")
+    candidates.append(Path.cwd().resolve() / ".env")
+
+    seen: set[Path] = set()
+    loaded: list[Path] = []
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if candidate.is_file():
+            load_dotenv(dotenv_path=candidate, override=False, encoding="utf-8")
+            loaded.append(candidate)
+    return loaded
+
+
 @app.command()
 def serve(
     config: Annotated[
@@ -818,6 +843,8 @@ def serve(
             err=True,
         )
         raise typer.Exit(code=1)
+
+    _load_serve_dotenv(config)
 
     try:
         settings = load_settings()
