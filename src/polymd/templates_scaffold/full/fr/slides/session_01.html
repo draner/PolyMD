@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Séance 1 — Démarrer avec PolyMD</title>
+  <style>
+    :root { --accent: #1e3a8a; --ink: #1c1b18; --muted: #57534e; --bg: #f5f5f4; --surface: #ffffff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); }
+    .deck { display: grid; gap: 1.5rem; padding: 1.5rem; max-width: 960px; margin: 0 auto; }
+    section.slide {
+      aspect-ratio: 16 / 9; background: var(--surface); border-radius: 10px; padding: 3rem;
+      box-shadow: 0 6px 20px rgba(28, 27, 24, 0.08); display: flex; flex-direction: column;
+      justify-content: center; position: relative; border-top: 6px solid var(--accent);
+    }
+    h1, h2 { color: var(--accent); margin: 0 0 1rem; }
+    h1 { font-size: 2.1rem; }
+    h2 { font-size: 1.65rem; }
+    li { font-size: 1.1rem; margin-bottom: 0.5rem; }
+    code { background: #e7e5e4; padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.95em; }
+    header.meta { position: absolute; top: 1rem; left: 3rem; font-size: 0.85rem; color: var(--muted); }
+    footer.meta { position: absolute; bottom: 1rem; left: 3rem; right: 3rem; display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="Jeu de diapositives de la séance 1">
+    <section class="slide">
+      <header class="meta">Séance 1</header>
+      <h1>Démarrer avec PolyMD</h1>
+      <p>Séance 1 — Jeu de diapositives Marp de démarrage (version précompilée hors ligne minimale).</p>
+      <footer class="meta"><span>Propulsé par PolyMD</span><span>1 / 2</span></footer>
+    </section>
+
+    <section class="slide">
+      <header class="meta">Séance 1</header>
+      <h2>Structure du cours</h2>
+      <ul>
+        <li><code>course.yaml</code> déclare séances, ressources, évaluations, thème et mise en page.</li>
+        <li><code>lessons/</code> contient les fiches de cours détaillées.</li>
+        <li><code>slides/</code> contient les slides Marp compilées en CI ou via <code>polymd build-slides</code>.</li>
+        <li><code>labs/</code>, <code>solutions/</code>, <code>docs/</code>, <code>data/</code> et <code>evaluations/</code> complètent les 8 types de documents.</li>
+      </ul>
+      <footer class="meta"><span>Propulsé par PolyMD</span><span>2 / 2</span></footer>
+    </section>
+  </main>
+</body>
+</html>
