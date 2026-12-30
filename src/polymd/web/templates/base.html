@@ -196,7 +196,20 @@
       </div>
 
       <div class="sas-topbar-right">
-        <div class="sas-topbar-search-slot">{% block topbar_search %}{% endblock %}</div>
+        <div class="sas-topbar-search-slot">{% block topbar_search %}{% if course_slug %}
+          <button
+            type="button"
+            class="sas-topbar-btn sas-topbar-btn-outlined sas-search-trigger"
+            data-course-search-trigger
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-label="{{ t(lang, 'search.trigger_aria') }}"
+          >
+            <i data-lucide="search" aria-hidden="true"></i>
+            <span class="sas-search-trigger-label">{{ t(lang, "search.trigger_label") }}</span>
+            <kbd class="sas-search-trigger-kbd">{{ t(lang, "search.shortcut_hint") }}</kbd>
+          </button>
+        {% endif %}{% endblock %}</div>
 
         {% if active_role %}
         <span class="sas-topbar-role">
@@ -301,6 +314,9 @@
   </footer>
 
   <div id="sas-toast-region" class="sas-toast-region" aria-live="polite" aria-atomic="true"></div>
+  {% if course_slug %}
+  {% include "partials/course_search.html" %}
+  {% endif %}
 
   <script defer src="/static/vendor/lucide/lucide.min.js"></script>
   {% if needs_katex %}
@@ -312,6 +328,9 @@
   {% endif %}
   <script defer src="/static/js/ui-feedback.js"></script>
   <script defer src="/static/js/topbar.js"></script>
+  {% if course_slug %}
+  <script defer src="/static/js/course-search.js"></script>
+  {% endif %}
   {% if course_slug and sidebar_sessions is defined %}
   <script defer src="/static/js/course-shell.js"></script>
   {% endif %}

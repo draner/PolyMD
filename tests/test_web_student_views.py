@@ -634,8 +634,10 @@ def test_resources_split_explorer_filter_pills_preview_and_search_html(
         html = resp.text
         _assert_offline_and_no_inline_scripts(html)
 
-        assert "pill-tabs" in html
-        assert "split-5-7" in html
+        assert "sas-pill-tabs" in html
+        assert "sas-split-5-7" in html
+        assert "/static/js/resources-explorer.js" in html
+        assert "data-collection-back" in html
         assert "data-collection-cat-pill" in html
         assert "data-collection-tag-pill" in html
         assert "data-collection-preview" in html

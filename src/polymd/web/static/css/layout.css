@@ -139,10 +139,8 @@
     flex-shrink: 0;
   }
 
-  @media (min-width: 1024px) {
-    .sas-topbar-search-slot:not(:empty) {
-      display: flex;
-    }
+  .sas-topbar-search-slot:not(:empty) {
+    display: flex;
   }
 
   .sas-topbar-nav {

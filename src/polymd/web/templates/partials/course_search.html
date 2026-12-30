@@ -1,0 +1,81 @@
+<div
+  class="sas-search-backdrop"
+  data-course-search-modal
+  data-search-url="/api/c/{{ course_slug }}/search"
+  data-label-empty="{{ t(lang, 'search.empty_state') }}"
+  data-label-too-short="{{ t(lang, 'search.too_short') }}"
+  data-label-loading="{{ t(lang, 'search.loading') }}"
+  data-label-no-results="{{ t(lang, 'search.no_results') }}"
+  data-label-error="{{ t(lang, 'search.error_state') }}"
+  data-label-count-one="{{ t(lang, 'search.results_count_one') }}"
+  data-label-count-many="{{ t(lang, 'search.results_count_many') }}"
+  hidden
+>
+  <div
+    class="sas-search-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="sas-course-search-title"
+  >
+    <h2 id="sas-course-search-title" class="sr-only">{{ t(lang, "search.dialog_title") }}</h2>
+
+    <div class="sas-search-header">
+      <i data-lucide="search" class="sas-search-dialog-icon" aria-hidden="true"></i>
+      <label for="sas-course-search-input" class="sr-only">{{ t(lang, "search.input_label") }}</label>
+      <input
+        id="sas-course-search-input"
+        type="search"
+        class="sas-search-dialog-input"
+        placeholder="{{ t(lang, 'search.input_placeholder') }}"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls="sas-course-search-results"
+        data-course-search-input
+      >
+      <button
+        type="button"
+        class="sas-btn sas-btn-ghost sas-btn-icon"
+        data-course-search-clear
+        aria-label="{{ t(lang, 'search.clear_label') }}"
+        hidden
+      >
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-btn-ghost sas-search-close-btn"
+        data-course-search-close
+        aria-label="{{ t(lang, 'search.close_label') }}"
+      >
+        <kbd class="sas-kbd">Esc</kbd>
+      </button>
+    </div>
+
+    <div
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-course-search-status
+    ></div>
+
+    <div
+      id="sas-course-search-results"
+      class="sas-search-results"
+      role="listbox"
+      aria-label="{{ t(lang, 'search.dialog_label') }}"
+      data-course-search-results
+    >
+      <p class="sas-search-state">{{ t(lang, "search.empty_state") }}</p>
+    </div>
+
+    <div class="sas-search-footer" aria-hidden="true">
+      <span class="sas-search-hint"><kbd class="sas-kbd">↑↓</kbd> {{ t(lang, "search.hint_navigate") }}</span>
+      <span class="sas-search-hint"><kbd class="sas-kbd">↵</kbd> {{ t(lang, "search.hint_open") }}</span>
+      <span class="sas-search-hint"><kbd class="sas-kbd">Esc</kbd> {{ t(lang, "search.hint_close") }}</span>
+    </div>
+  </div>
+</div>

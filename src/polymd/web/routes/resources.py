@@ -31,6 +31,7 @@ from polymd.web.deps import (
     build_course_context,
     build_course_login_redirect,
     build_render_labels,
+    ensure_course_drip_defaults,
     get_course_permissions,
     get_state,
     render_template,
@@ -277,7 +278,12 @@ def _load_report_dashboard(
 
 
 @router.get("/c/{slug}/resources", response_model=None)
-async def course_resources(request: Request, slug: str) -> Response:
+async def course_resources(
+    request: Request,
+    slug: str,
+    tab: str | None = Query(default=None),
+    item: str | None = Query(default=None),
+) -> Response:
     """Render optional Course ``resources.pages`` and ``resources.collections``."""
     state = get_state(request)
     course, manifest = require_course_and_manifest(state, slug)
@@ -288,6 +294,7 @@ async def course_resources(request: Request, slug: str) -> Response:
     if not manifest.has_resources() or manifest.resources is None:
         raise HTTPException(status_code=404, detail=t(manifest.language, "errors.message_404"))
 
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     course_root = state.sync_service.resolve_course_root(course)
     pages: list[ResourcePageView] = []
     for page_cfg in manifest.resources.pages:
@@ -318,28 +325,49 @@ async def course_resources(request: Request, slug: str) -> Response:
                 categories=coll_doc.categories,
                 tags=coll_doc.tags,
                 items=tuple(
-                    _to_item_view(course.slug, coll_cfg.id, item) for item in coll_doc.items
+                    _to_item_view(course.slug, coll_cfg.id, coll_item)
+                    for coll_item in coll_doc.items
                 ),
                 search_url=f"/api/c/{course.slug}/collections/{coll_cfg.id}/search",
             )
         )
 
-    context = build_course_context(request, course, manifest, perms)
+    valid_tabs = [f"page-{p.id}" for p in pages] + [f"coll-{c.id}" for c in collections]
+    requested_tab = (tab or "").strip()
+    active_tab = requested_tab if requested_tab in valid_tabs else (valid_tabs[0] if valid_tabs else "")
+    requested_item = (item or "").strip()
+    selected_items: dict[str, str] = {}
+    explicit_item_tabs: dict[str, bool] = {}
+    for coll in collections:
+        panel_key = f"coll-{coll.id}"
+        item_ids = [it.id for it in coll.items]
+        if active_tab == panel_key and requested_item and requested_item in item_ids:
+            selected_items[coll.id] = requested_item
+            explicit_item_tabs[coll.id] = True
+        else:
+            selected_items[coll.id] = item_ids[0] if item_ids else ""
+            explicit_item_tabs[coll.id] = False
+
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "resource_pages": pages,
             "collections": collections,
+            "active_tab": active_tab,
+            "selected_items": selected_items,
+            "explicit_item_tabs": explicit_item_tabs,
         }
     )
     rich_fragments: list[str | None] = [page.doc.html for page in pages]
     for coll in collections:
-        rich_fragments.extend(item.html for item in coll.items)
+        rich_fragments.extend(coll_item.html for coll_item in coll.items)
     needs_mermaid, needs_katex = detect_rich_assets(*rich_fragments)
 
     return render_template(
         request,
         "resources.html",
         context,
+        use_legacy_css=False,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
     )

@@ -52,6 +52,7 @@ from polymd.web.routes import (
     platform_router,
     quiz_router,
     resources_router,
+    search_router,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -251,6 +252,7 @@ def create_app(
     app.include_router(quiz_router)
     app.include_router(admin_router)
     app.include_router(resources_router)
+    app.include_router(search_router)
     _register_error_handlers(app)
 
     return app
