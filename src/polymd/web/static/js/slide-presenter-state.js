@@ -10,6 +10,320 @@
 
   const IGNORED_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
   const RATIO_PATTERN = /^(\d{1,2})\s*[:/]\s*(\d{1,2})$/;
+  const TOOL_NAMES = Object.freeze(["cursor", "pen", "highlighter", "arrow", "eraser", "laser"]);
+  const INK_TOOLS = new Set(["pen", "highlighter", "arrow"]);
+  const DEFAULT_COLORS = Object.freeze(["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#ffffff", "#18181b"]);
+  const DEFAULT_STROKE_WIDTHS = Object.freeze([2, 4, 8]);
+  const CURTAIN_MODES = Object.freeze(["none", "black", "white"]);
+
+  function toggleCurtain(current, target) {
+    if (target !== "black" && target !== "white") {
+      return current === "black" || current === "white" ? current : "none";
+    }
+    return current === target ? "none" : target;
+  }
+
+  function createTimerState(initial) {
+    const opts = initial || {};
+    const running = Boolean(opts.running);
+    const elapsedMs = Number.isFinite(opts.elapsedMs) && opts.elapsedMs > 0 ? opts.elapsedMs : 0;
+    const startedAtMs = running && Number.isFinite(opts.startedAtMs) ? opts.startedAtMs : null;
+    return {
+      running: running && startedAtMs !== null,
+      elapsedMs: elapsedMs,
+      startedAtMs: running && startedAtMs !== null ? startedAtMs : null,
+    };
+  }
+
+  function getElapsedMs(timer, nowMs) {
+    const t = timer || createTimerState();
+    const base = Number.isFinite(t.elapsedMs) && t.elapsedMs > 0 ? t.elapsedMs : 0;
+    if (!t.running || !Number.isFinite(t.startedAtMs)) {
+      return base;
+    }
+    const now = Number.isFinite(nowMs) ? nowMs : t.startedAtMs;
+    return base + Math.max(0, now - t.startedAtMs);
+  }
+
+  function toggleTimer(timer, nowMs) {
+    const t = timer || createTimerState();
+    const now = Number.isFinite(nowMs) ? nowMs : 0;
+    if (t.running) {
+      return {
+        running: false,
+        elapsedMs: getElapsedMs(t, now),
+        startedAtMs: null,
+      };
+    }
+    return {
+      running: true,
+      elapsedMs: Number.isFinite(t.elapsedMs) && t.elapsedMs > 0 ? t.elapsedMs : 0,
+      startedAtMs: now,
+    };
+  }
+
+  function resetTimer() {
+    return {
+      running: false,
+      elapsedMs: 0,
+      startedAtMs: null,
+    };
+  }
+
+  function pad2(value) {
+    return value < 10 ? `0${value}` : String(value);
+  }
+
+  function formatElapsed(elapsedMs) {
+    const safeMs = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;
+    const totalSeconds = Math.floor(safeMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours > 0) {
+      return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+    }
+    return `${pad2(minutes)}:${pad2(seconds)}`;
+  }
+
+  function clampUnit(value) {
+    if (!Number.isFinite(value)) {
+      return 0;
+    }
+    if (value < 0) {
+      return 0;
+    }
+    if (value > 1) {
+      return 1;
+    }
+    return value;
+  }
+
+  function normalizeSlideKey(slideIndex) {
+    if (!Number.isFinite(slideIndex) || slideIndex < 0) {
+      return 0;
+    }
+    return Math.floor(slideIndex);
+  }
+
+  function normalizePoint(clientX, clientY, rect) {
+    if (!rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height) || rect.width <= 0 || rect.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const left = Number.isFinite(rect.left) ? rect.left : 0;
+    const top = Number.isFinite(rect.top) ? rect.top : 0;
+    return {
+      x: clampUnit((clientX - left) / rect.width),
+      y: clampUnit((clientY - top) / rect.height),
+    };
+  }
+
+  function denormalizePoint(point, rect) {
+    if (!point || !rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height) || rect.width <= 0 || rect.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    return {
+      x: clampUnit(point.x) * rect.width,
+      y: clampUnit(point.y) * rect.height,
+    };
+  }
+
+  function createAnnotationState() {
+    return {
+      nextId: 1,
+      strokesBySlide: {},
+      redoBySlide: {},
+    };
+  }
+
+  function getSlideStrokes(annotations, slideIndex) {
+    if (!annotations || !annotations.strokesBySlide) {
+      return [];
+    }
+    const key = normalizeSlideKey(slideIndex);
+    const list = annotations.strokesBySlide[key];
+    return Array.isArray(list) ? list.slice() : [];
+  }
+
+  function addStroke(annotations, slideIndex, stroke) {
+    const store = annotations || createAnnotationState();
+    if (!stroke || !INK_TOOLS.has(stroke.tool) || !Array.isArray(stroke.points) || stroke.points.length === 0) {
+      return store;
+    }
+    const normalizedPoints = stroke.points
+      .filter(function (pt) {
+        return pt && Number.isFinite(pt.x) && Number.isFinite(pt.y);
+      })
+      .map(function (pt) {
+        return { x: clampUnit(pt.x), y: clampUnit(pt.y) };
+      });
+    if (normalizedPoints.length === 0) {
+      return store;
+    }
+    const key = normalizeSlideKey(slideIndex);
+    const currentId = Number.isFinite(store.nextId) && store.nextId > 0 ? Math.floor(store.nextId) : 1;
+    const width = Number.isFinite(stroke.width) && stroke.width > 0 ? stroke.width : DEFAULT_STROKE_WIDTHS[1];
+    const color = typeof stroke.color === "string" && stroke.color.trim() ? stroke.color.trim() : DEFAULT_COLORS[0];
+    const entry = {
+      id: stroke.id != null ? stroke.id : currentId,
+      tool: stroke.tool,
+      color: color,
+      width: width,
+      points: normalizedPoints,
+    };
+    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
+    const existing = Array.isArray(nextStrokesBySlide[key]) ? nextStrokesBySlide[key].slice() : [];
+    existing.push(entry);
+    nextStrokesBySlide[key] = existing;
+
+    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
+    nextRedoBySlide[key] = [];
+
+    return {
+      nextId: currentId + 1,
+      strokesBySlide: nextStrokesBySlide,
+      redoBySlide: nextRedoBySlide,
+    };
+  }
+
+  function canUndo(annotations, slideIndex) {
+    return getSlideStrokes(annotations, slideIndex).length > 0;
+  }
+
+  function canRedo(annotations, slideIndex) {
+    if (!annotations || !annotations.redoBySlide) {
+      return false;
+    }
+    const key = normalizeSlideKey(slideIndex);
+    const redo = annotations.redoBySlide[key];
+    return Array.isArray(redo) && redo.length > 0;
+  }
+
+  function undoStroke(annotations, slideIndex) {
+    const store = annotations || createAnnotationState();
+    const key = normalizeSlideKey(slideIndex);
+    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key] : [];
+    if (existing.length === 0) {
+      return store;
+    }
+    const nextExisting = existing.slice(0, existing.length - 1);
+    const popped = existing[existing.length - 1];
+    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
+    nextStrokesBySlide[key] = nextExisting;
+    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
+    const redo = Array.isArray(nextRedoBySlide[key]) ? nextRedoBySlide[key].slice() : [];
+    redo.push(popped);
+    nextRedoBySlide[key] = redo;
+    return {
+      nextId: store.nextId,
+      strokesBySlide: nextStrokesBySlide,
+      redoBySlide: nextRedoBySlide,
+    };
+  }
+
+  function redoStroke(annotations, slideIndex) {
+    const store = annotations || createAnnotationState();
+    const key = normalizeSlideKey(slideIndex);
+    const redo = Array.isArray(store.redoBySlide[key]) ? store.redoBySlide[key] : [];
+    if (redo.length === 0) {
+      return store;
+    }
+    const nextRedo = redo.slice(0, redo.length - 1);
+    const restored = redo[redo.length - 1];
+    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
+    nextRedoBySlide[key] = nextRedo;
+    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
+    const existing = Array.isArray(nextStrokesBySlide[key]) ? nextStrokesBySlide[key].slice() : [];
+    existing.push(restored);
+    nextStrokesBySlide[key] = existing;
+    return {
+      nextId: store.nextId,
+      strokesBySlide: nextStrokesBySlide,
+      redoBySlide: nextRedoBySlide,
+    };
+  }
+
+  function clearSlide(annotations, slideIndex) {
+    const store = annotations || createAnnotationState();
+    const key = normalizeSlideKey(slideIndex);
+    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
+    const nextRedoBySlide = Object.assign({}, store.redoBySlide);
+    delete nextStrokesBySlide[key];
+    delete nextRedoBySlide[key];
+    return {
+      nextId: store.nextId,
+      strokesBySlide: nextStrokesBySlide,
+      redoBySlide: nextRedoBySlide,
+    };
+  }
+
+  function clearAll(annotations) {
+    const store = annotations || createAnnotationState();
+    return {
+      nextId: store.nextId,
+      strokesBySlide: {},
+      redoBySlide: {},
+    };
+  }
+
+  function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) {
+      return Math.hypot(px - x1, py - y1);
+    }
+    const t = clampUnit(((px - x1) * dx + (py - y1) * dy) / lenSq);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function hitTestStroke(stroke, point, tolerance) {
+    if (!stroke || !Array.isArray(stroke.points) || stroke.points.length === 0 || !point) {
+      return false;
+    }
+    const tol = Number.isFinite(tolerance) && tolerance > 0 ? tolerance : 0.025;
+    const pts = stroke.points;
+    if (pts.length === 1) {
+      return Math.hypot(point.x - pts[0].x, point.y - pts[0].y) <= tol;
+    }
+    if (stroke.tool === "arrow") {
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      return pointToSegmentDistance(point.x, point.y, first.x, first.y, last.x, last.y) <= tol;
+    }
+    for (let i = 1; i < pts.length; i += 1) {
+      if (pointToSegmentDistance(point.x, point.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y) <= tol) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function eraseStrokesAt(annotations, slideIndex, point, tolerance) {
+    const store = annotations || createAnnotationState();
+    const key = normalizeSlideKey(slideIndex);
+    const existing = Array.isArray(store.strokesBySlide[key]) ? store.strokesBySlide[key] : [];
+    if (existing.length === 0) {
+      return { annotations: store, removedCount: 0 };
+    }
+    const remaining = existing.filter(function (stroke) {
+      return !hitTestStroke(stroke, point, tolerance);
+    });
+    const removedCount = existing.length - remaining.length;
+    if (removedCount === 0) {
+      return { annotations: store, removedCount: 0 };
+    }
+    const nextStrokesBySlide = Object.assign({}, store.strokesBySlide);
+    nextStrokesBySlide[key] = remaining;
+    return {
+      annotations: {
+        nextId: store.nextId,
+        strokesBySlide: nextStrokesBySlide,
+        redoBySlide: Object.assign({}, store.redoBySlide),
+      },
+      removedCount: removedCount,
+    };
+  }
 
   function clampSlideIndex(index, total) {
     const safeTotal = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
@@ -41,7 +355,7 @@
     if (!eventLike || typeof eventLike.key !== "string") {
       return null;
     }
-    if (eventLike.ctrlKey || eventLike.metaKey || eventLike.altKey) {
+    if (eventLike.altKey) {
       return null;
     }
     if (eventLike.isContentEditable) {
@@ -49,6 +363,16 @@
     }
     const tag = typeof eventLike.targetTagName === "string" ? eventLike.targetTagName.toUpperCase() : "";
     if (IGNORED_TAGS.has(tag)) {
+      return null;
+    }
+
+    if (eventLike.ctrlKey || eventLike.metaKey) {
+      if (eventLike.key === "z" || eventLike.key === "Z") {
+        return eventLike.shiftKey ? "redo" : "undo";
+      }
+      if (eventLike.key === "y" || eventLike.key === "Y") {
+        return "redo";
+      }
       return null;
     }
 
@@ -70,6 +394,20 @@
       case "f":
       case "F":
         return "fullscreen";
+      case "l":
+      case "L":
+        return "laser";
+      case "b":
+      case "B":
+        return "blackout";
+      case "w":
+      case "W":
+        return "whiteout";
+      case "c":
+      case "C":
+        return "clear_slide";
+      case "?":
+        return "shortcuts";
       case "Escape":
         return "escape";
       default:
@@ -124,14 +462,30 @@
     const index = clampSlideIndex(opts.index || 0, total);
     const hudPinned = Boolean(opts.hudPinned);
     const overviewOpen = Boolean(opts.overviewOpen);
-    const hudVisible = hudPinned || overviewOpen || (opts.hudVisible !== false);
+    const shortcutsOpen = overviewOpen ? false : Boolean(opts.shortcutsOpen);
+    const activeTool = typeof opts.activeTool === "string" && TOOL_NAMES.indexOf(opts.activeTool) !== -1
+      ? opts.activeTool
+      : "cursor";
+    const strokeColor = typeof opts.strokeColor === "string" && opts.strokeColor.trim()
+      ? opts.strokeColor.trim()
+      : DEFAULT_COLORS[0];
+    const strokeWidth = Number.isFinite(opts.strokeWidth) && opts.strokeWidth > 0
+      ? opts.strokeWidth
+      : DEFAULT_STROKE_WIDTHS[1];
+    const hudVisible = hudPinned || overviewOpen || shortcutsOpen || activeTool !== "cursor" || (opts.hudVisible !== false);
     return {
       index: index,
       total: total,
       hudVisible: hudVisible,
       hudPinned: hudPinned,
       overviewOpen: overviewOpen,
+      shortcutsOpen: shortcutsOpen,
+      activeTool: activeTool,
+      strokeColor: strokeColor,
+      strokeWidth: strokeWidth,
       isFullscreen: Boolean(opts.isFullscreen),
+      curtain: opts.curtain === "black" || opts.curtain === "white" ? opts.curtain : "none",
+      timer: createTimerState(opts.timer),
     };
   }
 
@@ -155,7 +509,7 @@
   }
 
   function setHudVisible(state, visible) {
-    const keepVisible = state.hudPinned || state.overviewOpen;
+    const keepVisible = state.hudPinned || state.overviewOpen || state.shortcutsOpen || state.activeTool !== "cursor";
     return Object.assign({}, state, {
       hudVisible: keepVisible ? true : Boolean(visible),
     });
@@ -173,7 +527,43 @@
     const nextOpen = Boolean(open);
     return Object.assign({}, state, {
       overviewOpen: nextOpen,
+      shortcutsOpen: nextOpen ? false : state.shortcutsOpen,
       hudVisible: nextOpen ? true : state.hudVisible,
+    });
+  }
+
+  function setShortcutsOpen(state, open) {
+    const nextOpen = Boolean(open);
+    return Object.assign({}, state, {
+      shortcutsOpen: nextOpen,
+      overviewOpen: nextOpen ? false : state.overviewOpen,
+      hudVisible: nextOpen ? true : state.hudVisible,
+    });
+  }
+
+  function setActiveTool(state, tool) {
+    const valid = typeof tool === "string" && TOOL_NAMES.indexOf(tool) !== -1 ? tool : "cursor";
+    return Object.assign({}, state, {
+      activeTool: valid,
+      hudVisible: valid !== "cursor" ? true : state.hudVisible,
+    });
+  }
+
+  function setStrokeColor(state, color) {
+    if (typeof color !== "string" || !color.trim()) {
+      return state;
+    }
+    return Object.assign({}, state, {
+      strokeColor: color.trim(),
+    });
+  }
+
+  function setStrokeWidth(state, width) {
+    if (!Number.isFinite(width) || width <= 0) {
+      return state;
+    }
+    return Object.assign({}, state, {
+      strokeWidth: width,
     });
   }
 
@@ -181,6 +571,23 @@
     return Object.assign({}, state, {
       isFullscreen: Boolean(active),
     });
+  }
+
+  function setCurtain(state, mode) {
+    const next = mode === "black" || mode === "white" ? mode : "none";
+    return Object.assign({}, state, {
+      curtain: next,
+    });
+  }
+
+  function toggleStateCurtain(state, target) {
+    return Object.assign({}, state, {
+      curtain: toggleCurtain(state.curtain, target),
+    });
+  }
+
+  function clearCurtain(state) {
+    return setCurtain(state, "none");
   }
 
   return {
@@ -198,6 +605,36 @@
     setHudVisible: setHudVisible,
     toggleHudPinned: toggleHudPinned,
     setOverviewOpen: setOverviewOpen,
+    setShortcutsOpen: setShortcutsOpen,
+    setActiveTool: setActiveTool,
+    setStrokeColor: setStrokeColor,
+    setStrokeWidth: setStrokeWidth,
     setFullscreen: setFullscreen,
+    TOOL_NAMES: TOOL_NAMES,
+    DEFAULT_COLORS: DEFAULT_COLORS,
+    DEFAULT_STROKE_WIDTHS: DEFAULT_STROKE_WIDTHS,
+    normalizePoint: normalizePoint,
+    denormalizePoint: denormalizePoint,
+    createAnnotationState: createAnnotationState,
+    getSlideStrokes: getSlideStrokes,
+    addStroke: addStroke,
+    canUndo: canUndo,
+    canRedo: canRedo,
+    undoStroke: undoStroke,
+    redoStroke: redoStroke,
+    clearSlide: clearSlide,
+    clearAll: clearAll,
+    hitTestStroke: hitTestStroke,
+    eraseStrokesAt: eraseStrokesAt,
+    CURTAIN_MODES: CURTAIN_MODES,
+    toggleCurtain: toggleCurtain,
+    setCurtain: setCurtain,
+    toggleStateCurtain: toggleStateCurtain,
+    clearCurtain: clearCurtain,
+    createTimerState: createTimerState,
+    getElapsedMs: getElapsedMs,
+    toggleTimer: toggleTimer,
+    resetTimer: resetTimer,
+    formatElapsed: formatElapsed,
   };
 });

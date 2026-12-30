@@ -26,6 +26,22 @@
     data-label-pin-hud="{{ t(lang, 'slides.pin_hud') }}"
     data-label-unpin-hud="{{ t(lang, 'slides.unpin_hud') }}"
     data-label-overview-empty="{{ t(lang, 'slides.overview_empty') }}"
+    data-label-tool-active="{{ t(lang, 'slides.announce_tool_active', tool='{tool}') }}"
+    data-label-tool-cursor="{{ t(lang, 'slides.tool_cursor') }}"
+    data-label-tool-pen="{{ t(lang, 'slides.tool_pen') }}"
+    data-label-tool-highlighter="{{ t(lang, 'slides.tool_highlighter') }}"
+    data-label-tool-arrow="{{ t(lang, 'slides.tool_arrow') }}"
+    data-label-tool-eraser="{{ t(lang, 'slides.tool_eraser') }}"
+    data-label-tool-laser="{{ t(lang, 'slides.tool_laser') }}"
+    data-label-cleared-slide="{{ t(lang, 'slides.announce_cleared_slide') }}"
+    data-label-cleared-all="{{ t(lang, 'slides.announce_cleared_all') }}"
+    data-label-blackout-on="{{ t(lang, 'slides.curtain_blackout_active') }}"
+    data-label-whiteout-on="{{ t(lang, 'slides.curtain_whiteout_active') }}"
+    data-label-curtain-off="{{ t(lang, 'slides.curtain_restored') }}"
+    data-label-timer-start="{{ t(lang, 'slides.timer_start') }}"
+    data-label-timer-pause="{{ t(lang, 'slides.timer_pause') }}"
+    data-active-tool="cursor"
+    data-curtain="none"
   >
     <div class="sp-live" role="status" aria-live="polite" aria-atomic="true" data-presenter-live></div>
 
@@ -42,7 +58,10 @@
           data-presenter-iframe
           allowfullscreen
         ></iframe>
-        <div class="sp-canvas-slot" data-presenter-canvas aria-hidden="true"></div>
+        <div class="sp-canvas-slot" data-presenter-canvas aria-hidden="true">
+          <canvas class="sp-canvas sp-annotation-canvas" data-presenter-annotation-canvas></canvas>
+          <canvas class="sp-canvas sp-laser-canvas" data-presenter-laser-canvas></canvas>
+        </div>
       </div>
       {% elif slides_doc.has_source %}
       <section class="sp-fallback-card" role="status" aria-labelledby="sp-fallback-title">
@@ -111,6 +130,111 @@
     </main>
 
     {% if slides_doc.has_html %}
+    <div
+      class="sp-curtain"
+      data-presenter-curtain
+      data-curtain="none"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div
+      id="sp-annotation-palette"
+      class="sp-palette"
+      role="toolbar"
+      aria-label="{{ t(lang, 'slides.palette_label') }}"
+      hidden
+      data-presenter-palette
+    >
+      <div class="sp-palette-group" role="group" aria-label="{{ t(lang, 'slides.color_label') }}">
+        <button type="button" class="sp-swatch" data-presenter-color="#ef4444" aria-label="{{ t(lang, 'slides.color_red') }}" title="{{ t(lang, 'slides.color_red') }}" aria-pressed="true"></button>
+        <button type="button" class="sp-swatch" data-presenter-color="#2563eb" aria-label="{{ t(lang, 'slides.color_blue') }}" title="{{ t(lang, 'slides.color_blue') }}" aria-pressed="false"></button>
+        <button type="button" class="sp-swatch" data-presenter-color="#16a34a" aria-label="{{ t(lang, 'slides.color_green') }}" title="{{ t(lang, 'slides.color_green') }}" aria-pressed="false"></button>
+        <button type="button" class="sp-swatch" data-presenter-color="#f59e0b" aria-label="{{ t(lang, 'slides.color_amber') }}" title="{{ t(lang, 'slides.color_amber') }}" aria-pressed="false"></button>
+        <button type="button" class="sp-swatch" data-presenter-color="#ffffff" aria-label="{{ t(lang, 'slides.color_white') }}" title="{{ t(lang, 'slides.color_white') }}" aria-pressed="false"></button>
+        <button type="button" class="sp-swatch" data-presenter-color="#18181b" aria-label="{{ t(lang, 'slides.color_dark') }}" title="{{ t(lang, 'slides.color_dark') }}" aria-pressed="false"></button>
+      </div>
+      <span class="sp-palette-divider" aria-hidden="true"></span>
+      <div class="sp-palette-group" role="group" aria-label="{{ t(lang, 'slides.width_label') }}">
+        <button type="button" class="sp-width-btn" data-presenter-width="2" aria-label="{{ t(lang, 'slides.width_thin') }}" title="{{ t(lang, 'slides.width_thin') }}" aria-pressed="false">
+          <span class="sp-width-dot sp-width-sm" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="sp-width-btn" data-presenter-width="4" aria-label="{{ t(lang, 'slides.width_medium') }}" title="{{ t(lang, 'slides.width_medium') }}" aria-pressed="true">
+          <span class="sp-width-dot sp-width-md" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="sp-width-btn" data-presenter-width="8" aria-label="{{ t(lang, 'slides.width_thick') }}" title="{{ t(lang, 'slides.width_thick') }}" aria-pressed="false">
+          <span class="sp-width-dot sp-width-lg" aria-hidden="true"></span>
+        </button>
+      </div>
+      <span class="sp-palette-divider" aria-hidden="true"></span>
+      <div class="sp-palette-group">
+        <button type="button" class="sp-icon-btn" data-presenter-undo aria-label="{{ t(lang, 'slides.undo_stroke') }}" title="{{ t(lang, 'slides.undo_stroke') }} (Ctrl+Z)" disabled>
+          <i data-lucide="undo-2" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-redo aria-label="{{ t(lang, 'slides.redo_stroke') }}" title="{{ t(lang, 'slides.redo_stroke') }} (Ctrl+Shift+Z)" disabled>
+          <i data-lucide="redo-2" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-btn sp-btn-ghost sp-btn-compact" data-presenter-clear-slide aria-label="{{ t(lang, 'slides.clear_slide') }}" title="{{ t(lang, 'slides.clear_slide') }} (C)">
+          <i data-lucide="trash-2" class="sp-icon" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.clear_slide") }}</span>
+        </button>
+        <button type="button" class="sp-btn sp-btn-ghost sp-btn-compact" data-presenter-clear-all aria-label="{{ t(lang, 'slides.clear_all') }}" title="{{ t(lang, 'slides.clear_all') }}">
+          <i data-lucide="layers" class="sp-icon" aria-hidden="true"></i>
+          <span>{{ t(lang, "slides.clear_all") }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      id="sp-shortcuts-modal"
+      class="sp-shortcuts-backdrop"
+      hidden
+      data-presenter-shortcuts
+    >
+      <div
+        class="sp-shortcuts-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sp-shortcuts-title"
+      >
+        <div class="sp-overview-header">
+          <h2 id="sp-shortcuts-title" class="sp-overview-title">{{ t(lang, "slides.shortcuts_title") }}</h2>
+          <button
+            type="button"
+            class="sp-icon-btn"
+            data-presenter-shortcuts-close
+            aria-label="{{ t(lang, 'slides.shortcuts_close') }}"
+            title="{{ t(lang, 'slides.shortcuts_close') }}"
+          >
+            <i data-lucide="x" class="sp-icon" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="sp-shortcuts-body">
+          <section class="sp-shortcuts-section">
+            <h3 class="sp-shortcuts-heading">{{ t(lang, "slides.shortcuts_group_nav") }}</h3>
+            <dl class="sp-shortcuts-list">
+              <div class="sp-shortcut-row"><dt><kbd>→</kbd> <kbd>↓</kbd> <kbd>Space</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_next") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>←</kbd> <kbd>↑</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_prev") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_bounds") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>F</kbd></dt><dd>{{ t(lang, "slides.shortcuts_nav_fullscreen") }}</dd></div>
+            </dl>
+          </section>
+          <section class="sp-shortcuts-section">
+            <h3 class="sp-shortcuts-heading">{{ t(lang, "slides.shortcuts_group_tools") }}</h3>
+            <dl class="sp-shortcuts-list">
+              <div class="sp-shortcut-row"><dt><kbd>L</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_laser") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>B</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_blackout") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>W</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_whiteout") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>C</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_clear") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_undo") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>?</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_help") }}</dd></div>
+              <div class="sp-shortcut-row"><dt><kbd>Esc</kbd></dt><dd>{{ t(lang, "slides.shortcuts_tool_escape") }}</dd></div>
+            </dl>
+          </section>
+        </div>
+      </div>
+    </div>
+
     <div
       id="sp-overview-popover"
       class="sp-overview"
@@ -200,7 +324,56 @@
         </button>
       </div>
 
-      <div class="sp-hud-tools" data-presenter-tools></div>
+      <div class="sp-hud-tools" role="group" aria-label="{{ t(lang, 'slides.tools_group_label') }}" data-presenter-tools>
+        <span class="sp-hud-divider" aria-hidden="true"></span>
+        <button type="button" class="sp-icon-btn" data-presenter-tool="cursor" aria-pressed="true" aria-label="{{ t(lang, 'slides.tool_cursor') }}" title="{{ t(lang, 'slides.tool_cursor') }}">
+          <i data-lucide="mouse-pointer-2" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-tool="pen" aria-pressed="false" aria-label="{{ t(lang, 'slides.tool_pen') }}" title="{{ t(lang, 'slides.tool_pen') }}">
+          <i data-lucide="pen" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-tool="highlighter" aria-pressed="false" aria-label="{{ t(lang, 'slides.tool_highlighter') }}" title="{{ t(lang, 'slides.tool_highlighter') }}">
+          <i data-lucide="highlighter" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-tool="arrow" aria-pressed="false" aria-label="{{ t(lang, 'slides.tool_arrow') }}" title="{{ t(lang, 'slides.tool_arrow') }}">
+          <i data-lucide="move-up-right" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-tool="eraser" aria-pressed="false" aria-label="{{ t(lang, 'slides.tool_eraser') }}" title="{{ t(lang, 'slides.tool_eraser') }}">
+          <i data-lucide="eraser" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-tool="laser" aria-pressed="false" aria-label="{{ t(lang, 'slides.tool_laser') }}" title="{{ t(lang, 'slides.tool_laser') }} (L)">
+          <i data-lucide="circle-dot" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <span class="sp-hud-divider" aria-hidden="true"></span>
+        <button type="button" class="sp-icon-btn" data-presenter-blackout aria-pressed="false" aria-label="{{ t(lang, 'slides.curtain_blackout') }}" title="{{ t(lang, 'slides.curtain_blackout') }} (B)">
+          <i data-lucide="moon" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="sp-icon-btn" data-presenter-whiteout aria-pressed="false" aria-label="{{ t(lang, 'slides.curtain_whiteout') }}" title="{{ t(lang, 'slides.curtain_whiteout') }} (W)">
+          <i data-lucide="sun" class="sp-icon" aria-hidden="true"></i>
+        </button>
+        <span class="sp-hud-divider" aria-hidden="true"></span>
+        <div class="sp-timer" role="group" aria-label="{{ t(lang, 'slides.timer_label') }}">
+          <span class="sp-timer-display" data-presenter-timer-display>00:00</span>
+          <button type="button" class="sp-icon-btn sp-icon-btn-sm" data-presenter-timer-toggle aria-pressed="false" aria-label="{{ t(lang, 'slides.timer_start') }}" title="{{ t(lang, 'slides.timer_start') }}">
+            <i data-lucide="play" class="sp-icon-sm" data-timer-icon-play aria-hidden="true"></i>
+            <i data-lucide="pause" class="sp-icon-sm" data-timer-icon-pause hidden aria-hidden="true"></i>
+          </button>
+          <button type="button" class="sp-icon-btn sp-icon-btn-sm" data-presenter-timer-reset aria-label="{{ t(lang, 'slides.timer_reset') }}" title="{{ t(lang, 'slides.timer_reset') }}">
+            <i data-lucide="rotate-ccw" class="sp-icon-sm" aria-hidden="true"></i>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="sp-icon-btn"
+          data-presenter-shortcuts-toggle
+          aria-expanded="false"
+          aria-controls="sp-shortcuts-modal"
+          aria-label="{{ t(lang, 'slides.shortcuts_toggle') }}"
+          title="{{ t(lang, 'slides.shortcuts_toggle') }} (?)"
+        >
+          <i data-lucide="keyboard" class="sp-icon" aria-hidden="true"></i>
+        </button>
+      </div>
 
       <div class="sp-hud-group sp-hud-right">
         <button

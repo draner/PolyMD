@@ -134,4 +134,274 @@ describe("PolyMDSlidePresenterState", () => {
     state = stateModule.setHudVisible(state, false);
     assert.equal(state.hudVisible, false);
   });
+
+  it("normalizes and denormalizes pointer coordinates strictly within [0, 1]", () => {
+    const rect = { left: 100, top: 50, width: 800, height: 450 };
+    assert.deepEqual(stateModule.normalizePoint(500, 275, rect), { x: 0.5, y: 0.5 });
+    assert.deepEqual(stateModule.normalizePoint(20, -10, rect), { x: 0, y: 0 });
+    assert.deepEqual(stateModule.normalizePoint(1200, 900, rect), { x: 1, y: 1 });
+    assert.deepEqual(stateModule.normalizePoint(50, 50, { left: 0, top: 0, width: 0, height: 0 }), { x: 0, y: 0 });
+
+    assert.deepEqual(stateModule.denormalizePoint({ x: 0.25, y: 0.5 }, { width: 1600, height: 900 }), {
+      x: 400,
+      y: 450,
+    });
+    assert.deepEqual(stateModule.denormalizePoint({ x: 1.5, y: -0.2 }, { width: 800, height: 400 }), {
+      x: 800,
+      y: 0,
+    });
+  });
+
+  it("stores normalized ink strokes per slide in memory and ignores non-ink tools like laser", () => {
+    let store = stateModule.createAnnotationState();
+    assert.deepEqual(stateModule.getSlideStrokes(store, 0), []);
+
+    store = stateModule.addStroke(store, 0, {
+      tool: "pen",
+      color: "#ef4444",
+      width: 4,
+      points: [
+        { x: -0.1, y: 0.2 },
+        { x: 0.5, y: 1.4 },
+      ],
+    });
+    store = stateModule.addStroke(store, 2, {
+      tool: "highlighter",
+      color: "#f59e0b",
+      width: 8,
+      points: [
+        { x: 0.1, y: 0.1 },
+        { x: 0.6, y: 0.1 },
+      ],
+    });
+    // Non-ink tools MUST never be persisted as strokes.
+    const afterLaser = stateModule.addStroke(store, 0, {
+      tool: "laser",
+      color: "#ef4444",
+      width: 4,
+      points: [{ x: 0.4, y: 0.4 }],
+    });
+    assert.equal(afterLaser, store);
+    assert.equal(stateModule.addStroke(store, 0, { tool: "cursor", points: [{ x: 0.2, y: 0.2 }] }), store);
+    assert.equal(stateModule.addStroke(store, 0, { tool: "pen", points: [] }), store);
+
+    const slide0 = stateModule.getSlideStrokes(store, 0);
+    const slide1 = stateModule.getSlideStrokes(store, 1);
+    const slide2 = stateModule.getSlideStrokes(store, 2);
+    assert.equal(slide0.length, 1);
+    assert.deepEqual(slide0[0].points, [
+      { x: 0, y: 0.2 },
+      { x: 0.5, y: 1 },
+    ]);
+    assert.equal(slide1.length, 0);
+    assert.equal(slide2.length, 1);
+    assert.equal(slide2[0].tool, "highlighter");
+  });
+
+  it("supports per-slide undo/redo, clearSlide vs clearAll, and clears redo when new stroke is drawn", () => {
+    let store = stateModule.createAnnotationState();
+    assert.equal(stateModule.canUndo(store, 0), false);
+    assert.equal(stateModule.canRedo(store, 0), false);
+
+    store = stateModule.addStroke(store, 0, {
+      tool: "pen",
+      color: "#ef4444",
+      width: 4,
+      points: [{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.3 }],
+    });
+    store = stateModule.addStroke(store, 0, {
+      tool: "arrow",
+      color: "#2563eb",
+      width: 4,
+      points: [{ x: 0.2, y: 0.8 }, { x: 0.7, y: 0.2 }],
+    });
+    store = stateModule.addStroke(store, 1, {
+      tool: "pen",
+      color: "#16a34a",
+      width: 2,
+      points: [{ x: 0.5, y: 0.5 }],
+    });
+
+    assert.equal(stateModule.canUndo(store, 0), true);
+    assert.equal(stateModule.canRedo(store, 0), false);
+
+    store = stateModule.undoStroke(store, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 0).length, 1);
+    assert.equal(stateModule.getSlideStrokes(store, 1).length, 1);
+    assert.equal(stateModule.canRedo(store, 0), true);
+
+    store = stateModule.redoStroke(store, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 0).length, 2);
+    assert.equal(stateModule.canRedo(store, 0), false);
+
+    // Undo then draw a new stroke invalidates redo branch on that slide only.
+    store = stateModule.undoStroke(store, 0);
+    store = stateModule.addStroke(store, 0, {
+      tool: "pen",
+      color: "#ffffff",
+      width: 2,
+      points: [{ x: 0.8, y: 0.8 }],
+    });
+    assert.equal(stateModule.canRedo(store, 0), false);
+
+    // Clear slide removes only target slide strokes and redo stack.
+    store = stateModule.clearSlide(store, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 0).length, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 1).length, 1);
+
+    // Clear all removes strokes across every slide.
+    store = stateModule.clearAll(store);
+    assert.equal(stateModule.getSlideStrokes(store, 0).length, 0);
+    assert.equal(stateModule.getSlideStrokes(store, 1).length, 0);
+    assert.equal(stateModule.canUndo(store, 1), false);
+  });
+
+  it("hit-tests and erases only intersected vector strokes on the active slide", () => {
+    let store = stateModule.createAnnotationState();
+    store = stateModule.addStroke(store, 0, {
+      tool: "pen",
+      color: "#ef4444",
+      width: 4,
+      points: [{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.2 }],
+    });
+    store = stateModule.addStroke(store, 0, {
+      tool: "arrow",
+      color: "#2563eb",
+      width: 4,
+      points: [{ x: 0.2, y: 0.8 }, { x: 0.8, y: 0.8 }],
+    });
+
+    const penStroke = stateModule.getSlideStrokes(store, 0)[0];
+    assert.equal(stateModule.hitTestStroke(penStroke, { x: 0.3, y: 0.21 }, 0.025), true);
+    assert.equal(stateModule.hitTestStroke(penStroke, { x: 0.3, y: 0.6 }, 0.025), false);
+
+    const miss = stateModule.eraseStrokesAt(store, 0, { x: 0.9, y: 0.1 }, 0.025);
+    assert.equal(miss.removedCount, 0);
+    assert.equal(stateModule.getSlideStrokes(miss.annotations, 0).length, 2);
+
+    const hit = stateModule.eraseStrokesAt(store, 0, { x: 0.3, y: 0.205 }, 0.025);
+    assert.equal(hit.removedCount, 1);
+    const remaining = stateModule.getSlideStrokes(hit.annotations, 0);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].tool, "arrow");
+  });
+
+  it("toggles and restores blackout/whiteout curtains cleanly", () => {
+    assert.equal(stateModule.toggleCurtain("none", "black"), "black");
+    assert.equal(stateModule.toggleCurtain("black", "black"), "none");
+    assert.equal(stateModule.toggleCurtain("black", "white"), "white");
+    assert.equal(stateModule.toggleCurtain("white", "white"), "none");
+    assert.equal(stateModule.toggleCurtain("white", "black"), "black");
+    assert.equal(stateModule.toggleCurtain("none", "invalid"), "none");
+
+    let state = stateModule.createPresenterState({ total: 3 });
+    assert.equal(state.curtain, "none");
+    state = stateModule.toggleStateCurtain(state, "black");
+    assert.equal(state.curtain, "black");
+    state = stateModule.toggleStateCurtain(state, "black");
+    assert.equal(state.curtain, "none");
+    state = stateModule.setCurtain(state, "white");
+    assert.equal(state.curtain, "white");
+    state = stateModule.clearCurtain(state);
+    assert.equal(state.curtain, "none");
+  });
+
+  it("tracks elapsed classroom timer across start/pause/resume/reset and formats MM:SS or HH:MM:SS", () => {
+    let timer = stateModule.createTimerState();
+    assert.equal(timer.running, false);
+    assert.equal(stateModule.getElapsedMs(timer, 1000), 0);
+    assert.equal(stateModule.formatElapsed(0), "00:00");
+    assert.equal(stateModule.formatElapsed(59_900), "00:59");
+    assert.equal(stateModule.formatElapsed(305_000), "05:05");
+    assert.equal(stateModule.formatElapsed(3_600_000), "01:00:00");
+    assert.equal(stateModule.formatElapsed(3_725_000), "01:02:05");
+    assert.equal(stateModule.formatElapsed(-500), "00:00");
+
+    // Start at t=1000ms
+    timer = stateModule.toggleTimer(timer, 1000);
+    assert.equal(timer.running, true);
+    assert.equal(stateModule.getElapsedMs(timer, 4500), 3500);
+
+    // Pause at t=6000ms (accumulates 5000ms)
+    timer = stateModule.toggleTimer(timer, 6000);
+    assert.equal(timer.running, false);
+    assert.equal(stateModule.getElapsedMs(timer, 20000), 5000);
+
+    // Resume at t=20000ms, check at t=22500ms -> 7500ms
+    timer = stateModule.toggleTimer(timer, 20000);
+    assert.equal(timer.running, true);
+    assert.equal(stateModule.getElapsedMs(timer, 22500), 7500);
+
+    // Reset clears accumulated time and stops running
+    timer = stateModule.resetTimer();
+    assert.equal(timer.running, false);
+    assert.equal(stateModule.getElapsedMs(timer, 99999), 0);
+  });
+
+  it("maps classroom tool keyboard shortcuts and undo/redo chords while keeping form fields ignored", () => {
+    assert.equal(stateModule.parseSlideKeyAction({ key: "l" }), "laser");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "L" }), "laser");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "b" }), "blackout");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "B" }), "blackout");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "w" }), "whiteout");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "W" }), "whiteout");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "c" }), "clear_slide");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "C" }), "clear_slide");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "?" }), "shortcuts");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "z", ctrlKey: true }), "undo");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "z", metaKey: true }), "undo");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "Z", ctrlKey: true, shiftKey: true }), "redo");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "z", metaKey: true, shiftKey: true }), "redo");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "y", ctrlKey: true }), "redo");
+    assert.equal(stateModule.parseSlideKeyAction({ key: "z", ctrlKey: true, altKey: true }), null);
+    assert.equal(stateModule.parseSlideKeyAction({ key: "z", ctrlKey: true, targetTagName: "INPUT" }), null);
+    assert.equal(stateModule.parseSlideKeyAction({ key: "b", targetTagName: "TEXTAREA" }), null);
+    assert.equal(stateModule.parseSlideKeyAction({ key: "?", targetTagName: "INPUT" }), null);
+  });
+
+  it("keeps HUD visible when an annotation tool or shortcuts dialog is active and enforces popover mutual exclusion", () => {
+    let state = stateModule.createPresenterState({ total: 4 });
+    assert.equal(state.activeTool, "cursor");
+    assert.equal(state.shortcutsOpen, false);
+    assert.equal(state.strokeColor, stateModule.DEFAULT_COLORS[0]);
+    assert.equal(state.strokeWidth, stateModule.DEFAULT_STROKE_WIDTHS[1]);
+
+    // Selecting pen keeps HUD visible even when unpinned.
+    state = stateModule.setActiveTool(state, "pen");
+    assert.equal(state.activeTool, "pen");
+    assert.equal(state.hudVisible, true);
+    state = stateModule.setHudVisible(state, false);
+    assert.equal(state.hudVisible, true);
+
+    // Unknown tool falls back to cursor.
+    state = stateModule.setActiveTool(state, "spraypaint");
+    assert.equal(state.activeTool, "cursor");
+    state = stateModule.setHudVisible(state, false);
+    assert.equal(state.hudVisible, false);
+
+    // Opening shortcuts keeps HUD visible and closes overview; vice versa.
+    state = stateModule.setOverviewOpen(state, true);
+    assert.equal(state.overviewOpen, true);
+    state = stateModule.setShortcutsOpen(state, true);
+    assert.equal(state.shortcutsOpen, true);
+    assert.equal(state.overviewOpen, false);
+    assert.equal(state.hudVisible, true);
+    state = stateModule.setHudVisible(state, false);
+    assert.equal(state.hudVisible, true);
+
+    state = stateModule.setOverviewOpen(state, true);
+    assert.equal(state.overviewOpen, true);
+    assert.equal(state.shortcutsOpen, false);
+
+    // Swatch and width setters sanitize invalid input.
+    state = stateModule.setStrokeColor(state, "#2563eb");
+    assert.equal(state.strokeColor, "#2563eb");
+    state = stateModule.setStrokeColor(state, "");
+    assert.equal(state.strokeColor, "#2563eb");
+
+    state = stateModule.setStrokeWidth(state, 8);
+    assert.equal(state.strokeWidth, 8);
+    state = stateModule.setStrokeWidth(state, -4);
+    assert.equal(state.strokeWidth, 8);
+  });
 });
