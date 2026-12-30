@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- SQLAlchemy 2.x + Alembic persistence foundation (`polymd.db`): portable engine/session factory (`create_db_engine`, `create_session_factory`) controlled by `DATABASE_URL` with automatic SQLite parent directory creation, WAL/foreign-key pragmas, and PostgreSQL `pool_pre_ping`; package-relative programmatic migrations (`run_migrations`, `downgrade_migrations`, `alembic.ini`, `0001_initial_schema`) creating `quiz_submissions` (with SQLite/PostgreSQL partial unique index for single-attempt submissions), `drip_states`, and `course_sync_states` scoped by `course_slug`; `SyncStateRepository` and `CourseSyncStateRecord`.
 - Initial open-source bootstrap for **PolyMD** under the MIT License.
 - Architecture Decision Records (`docs/adr/`):
   - `0001`: Multi-course hosting backed by Git repositories and local paths.
