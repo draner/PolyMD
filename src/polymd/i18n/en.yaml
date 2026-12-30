@@ -361,6 +361,18 @@ assessments:
   final_exam_heading: "Final exam"
   reports_heading: "Cohort reports"
   no_assessments: "No assessments are configured for this course."
+  back_to_overview: "Back to overview"
+  switch_team_label: "Team"
+  prev_team: "Previous team"
+  next_team: "Next team"
+  open_report: "Open report"
+  actions_column: "Action"
+  leaderboard_caption: "Cohort leaderboard with sortable columns"
+  sort_by: "Sort by {column}"
+  sort_ascending: "ascending"
+  sort_descending: "descending"
+  sorted_announcement: "Sorted by {column}, {direction}"
+  report_navigation_label: "Team report navigation"
 
 reports:
   cohort_label: "Cohort"

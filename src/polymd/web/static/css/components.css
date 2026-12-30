@@ -1495,4 +1495,583 @@
     justify-content: flex-end;
     gap: var(--space-2);
   }
+
+  /* Assessments & Streamlined Sortable Cohort Reports (no overflow: hidden around sticky quiz progress). */
+  .sas-assessments {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .sas-assessments-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sas-pill-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .sas-pill-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target-desktop);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-card);
+    color: var(--ink-body);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-pill-tab:hover {
+    background-color: var(--bg-hover);
+    color: var(--ink);
+  }
+
+  .sas-pill-tab.is-active,
+  .sas-pill-tab[aria-selected="true"] {
+    background-color: var(--accent-active);
+    border-color: var(--accent-active);
+    color: var(--accent-active-ink);
+    font-weight: 600;
+  }
+
+  .sas-pill-tab svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+
+  .sas-assess-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .sas-surface-panel {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .sas-doc-panel {
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .sas-doc-panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sas-doc-panel-meta {
+    font-size: var(--text-sm);
+    color: var(--ink-muted);
+  }
+
+  .sas-solution-panel {
+    border-top: 3px solid var(--crimson);
+  }
+
+  .sas-prose-wide {
+    max-width: none;
+  }
+
+  .sas-btn-sm {
+    min-height: var(--target-desktop);
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-xs);
+  }
+
+  /* Cohort Report Summary, KPIs, and Single Sortable Leaderboard. */
+  .sas-cohort-wrap {
+    gap: var(--space-6);
+  }
+
+  .sas-cohort-summary {
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .sas-cohort-title {
+    margin: 0;
+  }
+
+  .sas-cohort-subsection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+
+  .sas-criteria-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--space-2);
+  }
+
+  .sas-criteria-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+    font-size: var(--text-sm);
+    color: var(--ink);
+  }
+
+  .sas-criteria-bonus {
+    border-color: var(--green-border);
+    background-color: var(--green-bg);
+  }
+
+  .sas-checks-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .sas-check-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+    font-size: var(--text-xs);
+    color: var(--ink-body);
+  }
+
+  .sas-check-item svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--green);
+    flex-shrink: 0;
+  }
+
+  .sas-cohort-pane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .sas-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 768px) {
+    .sas-kpi-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .sas-kpi-card {
+    padding: var(--space-4) var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .sas-kpi-value {
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    line-height: var(--leading-tight);
+    color: var(--ink);
+  }
+
+  .sas-leaderboard-panel {
+    overflow: hidden;
+  }
+
+  .sas-leaderboard-header {
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sas-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sas-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    color: var(--ink-body);
+  }
+
+  .sas-table th,
+  .sas-table td {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .sas-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .sas-table thead th {
+    background-color: var(--bg-subtle);
+    color: var(--ink-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .sas-table tbody tr:hover {
+    background-color: var(--bg-hover);
+  }
+
+  .sas-sort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--target-desktop);
+    padding: var(--space-1) var(--space-2);
+    margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
+    border: none;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-sort-btn:hover {
+    background-color: var(--bg-paper-2);
+    color: var(--ink);
+  }
+
+  .sas-sort-btn svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+
+  th[aria-sort="ascending"] .sas-sort-btn,
+  th[aria-sort="descending"] .sas-sort-btn {
+    color: var(--accent-active);
+  }
+
+  .sas-rank-cell {
+    width: 5rem;
+  }
+
+  .sas-rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    padding: 0.125rem var(--space-2);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background-color: var(--bg-paper-2);
+    color: var(--ink);
+    font-size: var(--text-xs);
+    font-weight: 700;
+  }
+
+  .sas-team-cell {
+    min-width: 12rem;
+  }
+
+  .sas-leaderboard-team-link {
+    display: inline-block;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .sas-leaderboard-team-link:hover {
+    color: var(--accent-active);
+    text-decoration: underline;
+  }
+
+  .sas-leaderboard-team-sub {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: var(--text-xs);
+    color: var(--ink-soft);
+  }
+
+  .sas-score-cell {
+    min-width: 11rem;
+  }
+
+  .sas-score-value {
+    display: inline-block;
+    margin-bottom: var(--space-1);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .sas-score-bar {
+    width: 100%;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-paper-2);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .sas-score-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-active);
+    transition: width var(--dur-base) var(--ease-out);
+  }
+
+  .sas-score-bar-fill.is-high {
+    background-color: var(--green);
+  }
+
+  .sas-muted-dash {
+    color: var(--ink-soft);
+  }
+
+  .sas-col-action {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* Individual Team Cohort Report Detail & Compact Top Bar. */
+  .sas-report-detail {
+    padding: var(--space-6);
+    gap: var(--space-6);
+  }
+
+  .sas-report-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+  }
+
+  .sas-report-topbar-switcher {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+
+  .sas-report-select-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .sas-report-select {
+    font-size: var(--text-sm);
+    padding-block: var(--space-1);
+  }
+
+  .sas-report-pager {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .sas-report-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-bottom: var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+
+  @media (min-width: 768px) {
+    .sas-report-header {
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+  }
+
+  .sas-report-header-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .sas-report-title {
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sas-report-subtitle {
+    font-size: var(--text-base);
+    color: var(--ink-muted);
+  }
+
+  .sas-report-members {
+    font-size: var(--text-sm);
+    color: var(--ink-body);
+  }
+
+  .sas-report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    flex-shrink: 0;
+  }
+
+  .sas-report-score-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-subtle);
+    color: var(--ink);
+  }
+
+  .sas-report-score-pill.is-high,
+  .sas-score-chip.is-high {
+    border-color: var(--green-border);
+    background-color: var(--green-bg);
+    color: var(--green);
+  }
+
+  .sas-report-score-pill.is-partial,
+  .sas-score-chip.is-partial {
+    border-color: var(--amber-border);
+    background-color: var(--amber-bg);
+    color: var(--amber-text);
+  }
+
+  .sas-score-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem var(--space-2);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .sas-report-criteria-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .sas-report-criteria-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sas-report-criteria-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: var(--space-3);
+  }
+
+  .sas-report-criterion {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+  }
+
+  .sas-report-criterion-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .sas-report-criterion-label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .sas-report-prose {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+
+  @media (pointer: coarse) {
+    .sas-pill-tab,
+    .sas-btn-sm,
+    .sas-sort-btn {
+      min-height: var(--target-touch);
+    }
+  }
 }
