@@ -23,6 +23,28 @@ PolyMD turns standalone Git repositories of Markdown files into a polished, acce
 
 ---
 
+## CLI Usage
+
+```bash
+# Scaffold a new bilingual course repository (with Forgejo & GitHub Marp CI workflows)
+polymd init my-course --lang en --title "Intro to Python" --code "CS-101"
+polymd init mon-cours --lang fr --force
+
+# Validate course.yaml, path confinement, all 8 document types, and quiz integrity
+polymd validate my-course            # Exits 0 on warnings (e.g. uncompiled slides), 1 on errors
+polymd validate --strict my-course   # Exits 1 on errors OR warnings
+```
+
+`polymd init` options:
+- `--lang en|fr` (default: `en`) — Language for the scaffolded manifest, sample documents, and quiz markers.
+- `--title <text>` — Custom course title written to `course.yaml` and `README.md`.
+- `--code <text>` — Short course code badge (default: `COURSE-101`).
+- `--force` — Allow scaffolding into an existing non-empty directory.
+
+Generated files include `course.yaml`, `README.md`, `.gitignore`, `.forgejo/workflows/build-slides.yml`, `.github/workflows/build-slides.yml`, and sample `lesson`, Marp `slides`, `lab` (+ attachment), `quiz`, `solution`, resource `page`, and `collection` item files. Templates are stored under non-dot names inside `src/polymd/templates_scaffold/` so wheel distributions always include them.
+
+`polymd validate` checks `course.yaml` schema, existence and course-root confinement of all declared paths (including symlink escapes and `lab` downloads), frontmatter validity, all 8 document types (including `assessments.rubric`, `peer_review`, `final_exam`, and `reports`), declared `slides.html`/`slides.pdf` artifacts, and quiz integrity (duplicate question numbers, missing/conflicting correct answers, `< 2` options). Exit codes: `0` when valid (warnings allowed without `--strict`), `1` on errors or on warnings when `--strict` is set.
+
 ## Quick Start (Bootstrap Skeleton)
 
 Requires Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).

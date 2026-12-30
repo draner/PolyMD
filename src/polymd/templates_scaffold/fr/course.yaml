@@ -1,0 +1,44 @@
+schema_version: "1"
+
+title: __POLYMD_TITLE_YAML__
+code: __POLYMD_CODE_YAML__
+subtitle: "Dépôt de cours de démarrage propulsé par PolyMD"
+description: >
+  Un dépôt de cours Markdown multi-formats prêt à être validé,
+  personnalisé et publié avec PolyMD.
+organization: "Département Exemple"
+duration: "2h"
+language: "fr"
+
+theme:
+  accent: "#1e3a8a"
+
+defaults:
+  first_session_open: true
+  unlock_all: false
+
+sessions:
+  - id: "s1"
+    label: "Séance 1"
+    title: "Démarrer avec PolyMD"
+    subtitle: "Fiches de cours, slides Marp, TP, quiz et corrigés"
+    duration: "2h"
+    lesson: "lessons/01_intro.md"
+    slides:
+      source: "slides/session_01.md"
+    lab: "labs/01_lab.md"
+    quiz: "assessments/session_01_quiz.md"
+    solution: "solutions/01_solution.md"
+
+resources:
+  pages:
+    - id: "cheatsheet"
+      title: "Aide-mémoire rapide"
+      description: "Commandes et conventions essentielles pour rédiger avec PolyMD."
+      file: "docs/cheatsheet.md"
+  collections:
+    - id: "references"
+      title: "Catalogue de références"
+      description: "Notes Markdown recherchables avec métadonnées YAML structurées."
+      dir: "data/references"
+      category_label: "Catégorie"

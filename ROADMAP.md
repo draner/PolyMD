@@ -24,11 +24,11 @@ The first complete, self-hostable release of PolyMD capable of hosting multiple 
 | Foundation & Specs | Architecture blueprint, ADRs, domain glossary, `polymd.yaml` / `course.yaml` / document format specs, and initial CLI package skeleton. | **Done** |
 | Configuration Schemas | Pydantic v2 validation and loader for `polymd.yaml` and `course.yaml`, environment variable settings, and safe path traversal guards. | **Done** |
 | Persistence Layer | SQLAlchemy 2.x + Alembic database layer scoped by `course_slug` (SQLite default, PostgreSQL-ready via `DATABASE_URL`). | **Done** |
-| Markdown Engine | Renderer and parsers for all 8 document types: `lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, and `report`. | **In Progress** |
+| Markdown Engine | Renderer and parsers for all 8 document types: `lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, and `report`. | **Done** |
 | Course Synchronization | Multi-course Git clone/pull service, local `path:` authoring loader, and secret-authenticated push webhooks. | **In Progress** |
 | Access Control | Zero-registration Super-Admin and per-course `public`/`password` auth modes, HMAC-signed cookies, and anti-bruteforce protection. | **Done** |
 | Web UI, i18n & A11y | Multi-course FastAPI interface with Drip Content, Exam Mode, full-text search, FR/EN i18n, WCAG accessibility, and vendored offline assets. | **In Progress** |
-| Unified CLI | `polymd init` (scaffolding Forgejo & GitHub Marp CI workflows), `polymd validate`, `polymd serve`, and `polymd build-slides`. | **Planned** |
+| Unified CLI | `polymd init` (scaffolding Forgejo & GitHub Marp CI workflows), `polymd validate`, `polymd serve`, and `polymd build-slides`. | **In Progress** |
 | Packaging & Demo | Sample demo course covering all 8 document types, lightweight Docker/Coolify packaging, and automated CI quality gates. | **Planned** |
 
 > [!NOTE]
