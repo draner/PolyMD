@@ -113,6 +113,7 @@ def test_dockerfile_entrypoint_compose_and_dockerignore_contracts() -> None:
     assert "/app/data_persist" in dockerfile
     assert "entrypoint.sh" in dockerfile
     assert "INSTALL_POSTGRES" in dockerfile
+    assert "--no-editable" in dockerfile
     assert 'CMD ["polymd", "serve"]' in dockerfile
     assert 'CMD ["polymd", "serve", "--host"' not in dockerfile
     dockerfile_instructions = "\n".join(
@@ -319,8 +320,7 @@ def _docker_daemon_available() -> bool:
 def test_docker_build_healthcheck_and_restart_persistence(tmp_path: Path) -> None:
     image_tag = "polymd:test-ticket-29"
     container_name = "polymd-test-ticket-29"
-    data_dir = tmp_path / "data_persist"
-    data_dir.mkdir()
+    volume_name = "polymd-test-ticket-29-data"
     config_file = tmp_path / "polymd.yaml"
     config_file.write_text(
         "platform:\n"
@@ -330,6 +330,7 @@ def test_docker_build_healthcheck_and_restart_persistence(tmp_path: Path) -> Non
         "courses: []\n",
         encoding="utf-8",
     )
+    config_file.chmod(0o644)
 
     try:
         build = subprocess.run(
@@ -357,7 +358,7 @@ def test_docker_build_healthcheck_and_restart_persistence(tmp_path: Path) -> Non
                 "-e",
                 "AUTH_SECRET_KEY=0123456789abcdef0123456789abcdef0123456789abcdef",
                 "-v",
-                f"{data_dir}:/app/data_persist",
+                f"{volume_name}:/app/data_persist",
                 "-v",
                 f"{config_file}:/app/polymd.yaml:ro",
                 image_tag,
@@ -380,14 +381,55 @@ def test_docker_build_healthcheck_and_restart_persistence(tmp_path: Path) -> Non
                 except (OSError, urllib.error.URLError) as exc:
                     last_err = exc
                     time.sleep(0.5)
-            raise AssertionError(f"/healthz did not return 200 OK: {last_err}")
+            logs = subprocess.run(
+                ["docker", "logs", container_name],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            inspect = subprocess.run(
+                ["docker", "inspect", "--format", "{{json .State}}", container_name],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            raise AssertionError(
+                f"/healthz did not return 200 OK: {last_err}\n"
+                f"--- container state ---\n{inspect.stdout}{inspect.stderr}\n"
+                f"--- container logs ---\n{logs.stdout}{logs.stderr}"
+            )
 
         wait_for_healthz()
-        db_file = data_dir / "polymd.db"
-        assert db_file.is_file(), "SQLite DB should be created inside /app/data_persist"
 
-        marker = data_dir / "persist-check.txt"
-        marker.write_text("persisted", encoding="utf-8")
+        uid_check = subprocess.run(
+            ["docker", "exec", "-u", "polymd", container_name, "id", "-u"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert uid_check.returncode == 0, uid_check.stderr
+        assert uid_check.stdout.strip() == "10001"
+
+        init_check = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "-u",
+                "polymd",
+                container_name,
+                "sh",
+                "-c",
+                "test -f /app/data_persist/polymd.db && printf 'persisted' > /app/data_persist/persist-check.txt",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert init_check.returncode == 0, init_check.stderr
 
         restart = subprocess.run(
             ["docker", "restart", container_name],
@@ -398,10 +440,28 @@ def test_docker_build_healthcheck_and_restart_persistence(tmp_path: Path) -> Non
         )
         assert restart.returncode == 0, restart.stderr
         wait_for_healthz()
-        assert db_file.is_file()
-        assert marker.read_text(encoding="utf-8") == "persisted"
+
+        persist_check = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "-u",
+                "polymd",
+                container_name,
+                "sh",
+                "-c",
+                "test -f /app/data_persist/polymd.db && cat /app/data_persist/persist-check.txt",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert persist_check.returncode == 0, persist_check.stderr
+        assert persist_check.stdout == "persisted"
     finally:
         subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
+        subprocess.run(["docker", "volume", "rm", "-f", volume_name], capture_output=True, check=False)
         subprocess.run(["docker", "rmi", "-f", image_tag], capture_output=True, check=False)
 
 

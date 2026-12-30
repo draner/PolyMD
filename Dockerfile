@@ -23,9 +23,9 @@ RUN if [ "${INSTALL_POSTGRES}" = "true" ]; then \
 COPY src ./src
 
 RUN if [ "${INSTALL_POSTGRES}" = "true" ]; then \
-      uv sync --frozen --no-dev --extra postgres; \
+      uv sync --frozen --no-dev --no-editable --extra postgres; \
     else \
-      uv sync --frozen --no-dev; \
+      uv sync --frozen --no-dev --no-editable; \
     fi
 
 
