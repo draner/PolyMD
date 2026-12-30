@@ -83,10 +83,13 @@ src/polymd/
 | `GET /c/{slug}/download/session/{session_id}/solution` | Course Access Mode + Drip (`solution`) | Download standalone `solution` Markdown with Base64-embedded local images (returns `403` when locked for students). |
 | `GET /c/{slug}/download/session/{session_id}/slides.pdf` | Course Access Mode + Drip (`slides`) | Download precompiled Marp `.pdf` deck (`application/pdf`). |
 | `GET /c/{slug}/download/session/{session_id}/lab/{download_ref:path}` | Course Access Mode + Drip (`lab`) | Download declared `lab` file (by numeric index or relative path) or on-the-fly ZIP archive (`archive: true`, excluding `.venv`, `.git`, `__pycache__`, and escaping symlinks). |
-| `GET /c/{slug}/download/...` | Course Access Mode | Controlled download for raw Markdown (Base64-embedded images), lab archives, slides PDF, collection items, and report files; rejects path traversal attempts (`403`). |
+| `GET /c/{slug}/download/page/{page_id}` | Course Access Mode | Download standalone Base64-embedded Markdown for a Resource `page`. |
+| `GET /c/{slug}/download/collection/{collection_id}/{item_path:path}` | Course Access Mode | Download standalone Base64-embedded Markdown for a Collection item, strictly confined to the collection directory and course root (`README.md` excluded). |
+| `GET /c/{slug}/download/report/{report_id}` | Course Access Mode | Download sanitized Markdown (`.md`) for a Cohort Report entry (`sanitize_report_markdown`). |
+| `GET /c/{slug}/download/...` | Course Access Mode | Controlled download guard for unmatched paths; rejects path traversal attempts (`403`). |
 | `POST /api/c/{slug}/quiz/submit` | Course Access Mode + Drip (`quiz`) | Server-graded session quiz submission (`quiz_id = session_id`); enforces quiz rate limit (`429`), Unicode full-name validation (`400`), Drip Content lock (`403`, bypassed by `demo`/`teacher`/`super-admin`), and `single_attempt` uniqueness (`409`). |
 | `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (`quiz_id = "final_exam"`, not governed by `drip_states`); enforces rate limit (`429`), full-name validation (`400`), bonus/`max_score` grading, and `single_attempt` uniqueness (`409`). |
-| `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Full-text search endpoint over a course Collection. |
+| `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Accent-folded multi-token search and exact `category`/`tag` filtering over a course Collection (`q`, `category`, `tag`). |
 | `POST /api/c/{slug}/admin/toggle` | `teacher` or `super-admin` | Toggle Drip Content item visibility and return updated summary. |
 | `POST /api/c/{slug}/admin/unlock-all` | `teacher` or `super-admin` | Unlock all configured Session Content Types for a Course. |
 | `POST /api/c/{slug}/admin/lock-all` | `teacher` or `super-admin` | Lock all configured Session Content Types for a Course. |

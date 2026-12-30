@@ -17,6 +17,7 @@ from polymd.markdown import (
     LabDownload,
     MarkdownError,
     export_standalone_markdown,
+    parse_cohort_report,
     parse_lab,
     parse_slides,
 )
@@ -249,6 +250,158 @@ async def download_session_lab_artifact(
         path=target,
         media_type=guessed_type or "application/octet-stream",
         filename=filename,
+    )
+
+
+@router.get("/c/{slug}/download/page/{page_id}", response_model=None)
+async def download_resource_page(request: Request, slug: str, page_id: str) -> Response:
+    """Download standalone Base64-embedded Markdown for a Resource ``page``."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    if manifest.resources is None:
+        raise HTTPException(status_code=404, detail="Resource page not found")
+
+    page_cfg = next((p for p in manifest.resources.pages if p.id == page_id), None)
+    if page_cfg is None:
+        raise HTTPException(status_code=404, detail="Resource page not found")
+
+    course_root = state.sync_service.resolve_course_root(course)
+    try:
+        safe_doc = resolve_safe_path(course_root, page_cfg.file, must_exist=True)
+        standalone_md = export_standalone_markdown(safe_doc, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Document not found") from exc
+
+    filename = _sanitize_download_filename(
+        f"{course.slug}-page-{page_cfg.id}.md",
+        f"{course.slug}-page.md",
+    )
+    return Response(
+        content=standalone_md,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/c/{slug}/download/collection/{collection_id}/{item_path:path}", response_model=None)
+async def download_collection_item(
+    request: Request,
+    slug: str,
+    collection_id: str,
+    item_path: str,
+) -> Response:
+    """Download standalone Base64-embedded Markdown for a Collection item."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    if manifest.resources is None:
+        raise HTTPException(status_code=404, detail="Collection item not found")
+
+    coll_cfg = next(
+        (c for c in manifest.resources.collections if c.id == collection_id),
+        None,
+    )
+    if coll_cfg is None:
+        raise HTTPException(status_code=404, detail="Collection not found")
+
+    decoded_item = unquote(item_path)
+    try:
+        validated_item = validate_relative_path(decoded_item)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+
+    course_root = state.sync_service.resolve_course_root(course)
+    try:
+        safe_coll_dir = resolve_safe_path(course_root, coll_cfg.dir, must_exist=True)
+        safe_item = resolve_safe_path(safe_coll_dir, validated_item, must_exist=True)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Collection item not found") from exc
+
+    resolved_root = course_root.resolve()
+    resolved_coll = safe_coll_dir.resolve()
+    if (
+        not safe_item.is_relative_to(resolved_root)
+        or not safe_item.is_relative_to(resolved_coll)
+        or not safe_item.is_file()
+        or safe_item.suffix.lower() != ".md"
+        or safe_item.name.lower() == "readme.md"
+    ):
+        raise HTTPException(status_code=404, detail="Collection item not found")
+
+    try:
+        standalone_md = export_standalone_markdown(safe_item, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+
+    filename = _sanitize_download_filename(safe_item.name, f"{course.slug}-{collection_id}.md")
+    return Response(
+        content=standalone_md,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/c/{slug}/download/report/{report_id}", response_model=None)
+async def download_cohort_report(
+    request: Request,
+    slug: str,
+    report_id: str,
+) -> Response:
+    """Download sanitized Markdown for a Cohort Report entry."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    if manifest.assessments is None or manifest.assessments.reports is None:
+        raise HTTPException(status_code=404, detail="Cohort report not found")
+
+    decoded_id = unquote(report_id)
+    try:
+        validate_relative_path(decoded_id)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+
+    course_root = state.sync_service.resolve_course_root(course)
+    try:
+        safe_dir = resolve_safe_path(
+            course_root, manifest.assessments.reports.dir, must_exist=True
+        )
+        cohort_doc = parse_cohort_report(safe_dir, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Cohort report not found") from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+
+    target_report = next(
+        (report for report in cohort_doc.reports if report.id == decoded_id),
+        None,
+    )
+    if target_report is None:
+        raise HTTPException(status_code=404, detail="Cohort report not found")
+
+    filename = _sanitize_download_filename(
+        target_report.filename,
+        f"{course.slug}-report-{target_report.id}.md",
+    )
+    return Response(
+        content=target_report.sanitized_markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

@@ -1,0 +1,423 @@
+"""Optional course Resources and Assessments HTML routes and Collection search API."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
+
+from polymd.config import PathTraversalError, resolve_safe_path
+from polymd.i18n import t
+from polymd.markdown import (
+    CohortReportDocument,
+    CohortSummary,
+    CollectionDocument,
+    CollectionItem,
+    MarkdownError,
+    PageDocument,
+    QuizDocument,
+    parse_cohort_report,
+    parse_collection,
+    parse_page,
+    parse_quiz,
+    search_collection,
+)
+from polymd.web.deps import (
+    build_course_context,
+    build_course_login_redirect,
+    get_course_permissions,
+    get_state,
+    render_template,
+    require_course_and_manifest,
+)
+from polymd.web.routes.quiz import FINAL_EXAM_QUIZ_ID
+
+router = APIRouter()
+
+
+@dataclass(frozen=True)
+class ResourcePageView:
+    """View model for a single reference ``page`` on ``GET /c/{slug}/resources``."""
+
+    id: str
+    title: str
+    description: str
+    doc: PageDocument
+    download_url: str
+
+
+@dataclass(frozen=True)
+class CollectionItemView:
+    """View model for one Collection item rendered initially in HTML."""
+
+    id: str
+    title: str
+    category: str
+    tags: tuple[str, ...]
+    summary: str
+    metadata: dict[str, str]
+    rel_path: str
+    download_url: str
+
+
+@dataclass(frozen=True)
+class CollectionView:
+    """View model for a searchable ``collection`` explorer on ``GET /c/{slug}/resources``."""
+
+    id: str
+    title: str
+    description: str
+    category_label: str
+    categories: tuple[str, ...]
+    tags: tuple[str, ...]
+    items: tuple[CollectionItemView, ...]
+    search_url: str
+
+
+@dataclass(frozen=True)
+class CriterionScoreBarView:
+    """Score bar data for a single evaluation criterion on a TeamReport card."""
+
+    key: str
+    label: str
+    score: float
+    max_score: float
+    percentage: float
+
+
+@dataclass(frozen=True)
+class TeamReportCardView:
+    """View model for one ranked Cohort Report entry."""
+
+    id: str
+    name: str
+    subtitle: str
+    members: tuple[str, ...]
+    rank: int
+    final_score: float
+    max_score: float
+    percentage: float
+    bonus: float
+    level: str
+    criterion_bars: tuple[CriterionScoreBarView, ...]
+    html: str
+    download_url: str
+
+
+@dataclass(frozen=True)
+class CohortReportDashboardView:
+    """View model for the Cohort Report section on ``GET /c/{slug}/assessments``."""
+
+    title: str | None
+    summary: CohortSummary
+    reports: tuple[TeamReportCardView, ...]
+
+
+def _collection_item_download_url(slug: str, collection_id: str, filename: str) -> str:
+    return f"/c/{slug}/download/collection/{collection_id}/{quote(filename, safe='/')}"
+
+
+def _to_item_view(slug: str, collection_id: str, item: CollectionItem) -> CollectionItemView:
+    return CollectionItemView(
+        id=item.id,
+        title=item.title,
+        category=item.category,
+        tags=item.tags,
+        summary=item.summary,
+        metadata=item.metadata,
+        rel_path=item.filename,
+        download_url=_collection_item_download_url(slug, collection_id, item.filename),
+    )
+
+
+def _load_collection_doc(
+    course_root_rel_dir: str,
+    course_root: Path,
+    lang: str,
+) -> CollectionDocument:
+    try:
+        safe_dir = resolve_safe_path(course_root, course_root_rel_dir, must_exist=True)
+        return parse_collection(safe_dir, course_root, strict=False)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.message_404")) from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail=t(lang, "errors.message_500")) from exc
+
+
+def _load_page_doc(course_root: Path, rel_path: str, lang: str) -> PageDocument:
+    try:
+        safe_page = resolve_safe_path(course_root, rel_path, must_exist=True)
+        return parse_page(safe_page, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.message_404")) from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail=t(lang, "errors.message_500")) from exc
+
+
+def _load_quiz_doc(course_root: Path, rel_path: str, lang: str) -> QuizDocument:
+    try:
+        safe_quiz = resolve_safe_path(course_root, rel_path, must_exist=True)
+        return parse_quiz(safe_quiz, course_root=course_root, strict=False)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.message_404")) from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail=t(lang, "errors.message_500")) from exc
+
+
+def _pct(value: float, total: float) -> float:
+    if total <= 0:
+        return 0.0
+    return round(min(100.0, max(0.0, (value / total) * 100.0)), 1)
+
+
+def _load_report_dashboard(
+    course_slug: str,
+    course_root: Path,
+    rel_dir: str,
+    title: str | None,
+    lang: str,
+) -> CohortReportDashboardView:
+    try:
+        safe_dir = resolve_safe_path(course_root, rel_dir, must_exist=True)
+        doc: CohortReportDocument = parse_cohort_report(safe_dir, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.message_404")) from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail=t(lang, "errors.message_500")) from exc
+
+    max_score = doc.summary.max_score
+    cards: list[TeamReportCardView] = []
+    for report in doc.reports:
+        criterion_bars: list[CriterionScoreBarView] = []
+        if doc.summary.criteria:
+            for criterion in doc.summary.criteria:
+                score_val = float(report.scores.get(criterion.key, 0.0))
+                criterion_bars.append(
+                    CriterionScoreBarView(
+                        key=criterion.key,
+                        label=criterion.label,
+                        score=score_val,
+                        max_score=criterion.max_score,
+                        percentage=_pct(score_val, criterion.max_score),
+                    )
+                )
+        cards.append(
+            TeamReportCardView(
+                id=report.id,
+                name=report.name,
+                subtitle=report.subtitle,
+                members=report.members,
+                rank=report.rank,
+                final_score=report.final_score,
+                max_score=max_score,
+                percentage=_pct(report.final_score, max_score),
+                bonus=report.bonus,
+                level=report.level,
+                criterion_bars=tuple(criterion_bars),
+                html=report.html,
+                download_url=f"/c/{course_slug}/download/report/{quote(report.id, safe='')}",
+            )
+        )
+
+    return CohortReportDashboardView(
+        title=title,
+        summary=doc.summary,
+        reports=tuple(cards),
+    )
+
+
+@router.get("/c/{slug}/resources", response_model=None)
+async def course_resources(request: Request, slug: str) -> Response:
+    """Render optional Course ``resources.pages`` and ``resources.collections``."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    if not manifest.has_resources() or manifest.resources is None:
+        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.message_404"))
+
+    course_root = state.sync_service.resolve_course_root(course)
+    pages: list[ResourcePageView] = []
+    for page_cfg in manifest.resources.pages:
+        try:
+            safe_page = resolve_safe_path(course_root, page_cfg.file, must_exist=True)
+            page_doc = parse_page(safe_page, course_root)
+        except PathTraversalError as exc:
+            raise HTTPException(
+                status_code=403, detail=t(manifest.language, "errors.message_403")
+            ) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=404, detail=t(manifest.language, "errors.message_404")
+            ) from exc
+        except MarkdownError as exc:
+            raise HTTPException(
+                status_code=500, detail=t(manifest.language, "errors.message_500")
+            ) from exc
+
+        pages.append(
+            ResourcePageView(
+                id=page_cfg.id,
+                title=page_doc.title or page_cfg.title,
+                description=page_doc.description or page_cfg.description,
+                doc=page_doc,
+                download_url=f"/c/{course.slug}/download/page/{page_cfg.id}",
+            )
+        )
+
+    collections: list[CollectionView] = []
+    for coll_cfg in manifest.resources.collections:
+        coll_doc = _load_collection_doc(coll_cfg.dir, course_root, manifest.language)
+        collections.append(
+            CollectionView(
+                id=coll_cfg.id,
+                title=coll_cfg.title,
+                description=coll_cfg.description,
+                category_label=coll_cfg.category_label
+                or t(manifest.language, "resources.category_label"),
+                categories=coll_doc.categories,
+                tags=coll_doc.tags,
+                items=tuple(
+                    _to_item_view(course.slug, coll_cfg.id, item) for item in coll_doc.items
+                ),
+                search_url=f"/api/c/{course.slug}/collections/{coll_cfg.id}/search",
+            )
+        )
+
+    context = build_course_context(request, course, manifest, perms)
+    context.update(
+        {
+            "resource_pages": pages,
+            "collections": collections,
+        }
+    )
+    return render_template(request, "resources.html", context)
+
+
+@router.get("/api/c/{slug}/collections/{collection_id}/search")
+async def search_course_collection(
+    request: Request,
+    slug: str,
+    collection_id: str,
+    q: str = Query(default=""),
+    category: str | None = Query(default=None),
+    tag: str | None = Query(default=None),
+) -> JSONResponse:
+    """Search and filter a Course Collection by accent-folded query, category, and tag."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        raise HTTPException(status_code=401, detail=t(manifest.language, "errors.message_401"))
+
+    if manifest.resources is None:
+        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.message_404"))
+
+    coll_cfg = next(
+        (c for c in manifest.resources.collections if c.id == collection_id),
+        None,
+    )
+    if coll_cfg is None:
+        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.message_404"))
+
+    course_root = state.sync_service.resolve_course_root(course)
+    coll_doc = _load_collection_doc(coll_cfg.dir, course_root, manifest.language)
+
+    norm_category = category.strip() if category and category.strip() else None
+    norm_tag = tag.strip() if tag and tag.strip() else None
+    matches = search_collection(coll_doc, q, category=norm_category, tag=norm_tag)
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "collection_id": coll_cfg.id,
+            "query": q,
+            "category": norm_category,
+            "tag": norm_tag,
+            "count": len(matches),
+            "items": [
+                {
+                    "id": item.id,
+                    "title": item.title,
+                    "category": item.category,
+                    "tags": list(item.tags),
+                    "summary": item.summary,
+                    "metadata": item.metadata,
+                    "rel_path": item.filename,
+                    "download_url": _collection_item_download_url(
+                        course.slug, coll_cfg.id, item.filename
+                    ),
+                }
+                for item in matches
+            ],
+        },
+    )
+
+
+@router.get("/c/{slug}/assessments", response_model=None)
+async def course_assessments(request: Request, slug: str) -> Response:
+    """Render optional ``rubric``, ``peer_review``, ``final_exam``, and Cohort ``report`` dashboard."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    if not manifest.has_assessments() or manifest.assessments is None:
+        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.message_404"))
+
+    course_root = state.sync_service.resolve_course_root(course)
+    assess = manifest.assessments
+    rubric_doc = (
+        _load_page_doc(course_root, assess.rubric, manifest.language)
+        if assess.rubric is not None
+        else None
+    )
+    peer_review_doc = (
+        _load_page_doc(course_root, assess.peer_review, manifest.language)
+        if assess.peer_review is not None
+        else None
+    )
+    final_exam_doc = (
+        _load_quiz_doc(course_root, assess.final_exam, manifest.language)
+        if assess.final_exam is not None
+        else None
+    )
+    report_dashboard = (
+        _load_report_dashboard(
+            course.slug,
+            course_root,
+            assess.reports.dir,
+            assess.reports.title,
+            manifest.language,
+        )
+        if assess.reports is not None
+        else None
+    )
+
+    context = build_course_context(request, course, manifest, perms)
+    context.update(
+        {
+            "rubric_doc": rubric_doc,
+            "peer_review_doc": peer_review_doc,
+            "quiz_doc": final_exam_doc,
+            "quiz_id": FINAL_EXAM_QUIZ_ID,
+            "quiz_submit_url": f"/api/c/{course.slug}/quiz/final/submit",
+            "quiz_is_final": True,
+            "report_dashboard": report_dashboard,
+        }
+    )
+    return render_template(request, "assessments.html", context)
