@@ -385,7 +385,8 @@ courses: []
         admin_html = client.get("/admin").text
         assert 'data-theme-mode="dark"' in admin_html
         assert "--polymd-accent: #1e3a8a;" in admin_html
-        assert "studio-role-badge" in admin_html
+        assert "sas-topbar-role" in admin_html
+        assert "studio-subbar" not in admin_html
         assert "Super-Admin" in admin_html
 
 

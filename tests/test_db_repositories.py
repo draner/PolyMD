@@ -376,6 +376,52 @@ def test_drip_repository_defaults_idempotency_presets_and_summary(
         repo.set_visibility("course-a", "s01", "final_exam", True)  # type: ignore[arg-type]
 
 
+def test_drip_repository_set_session_visibility_is_atomic_and_course_scoped(
+    session_factory: sessionmaker[Session],
+) -> None:
+    repo = DripRepository(session_factory)
+    sessions = [
+        SessionDripSpec("s01", ("lesson", "slides", "quiz")),
+        SessionDripSpec("s02", ("lesson", "solution")),
+    ]
+    repo.initialize_defaults("course-a", sessions, first_session_open=False, unlock_all=False)
+    repo.initialize_defaults("course-b", sessions, first_session_open=False, unlock_all=False)
+
+    # Publish all configured content types for s01 in course-a only.
+    matrix_on = repo.set_session_visibility(
+        "course-a", "s01", ("lesson", "slides", "quiz"), True
+    )
+    assert matrix_on["s01"] == {"lesson": True, "slides": True, "quiz": True}
+    assert matrix_on["s02"] == {"lesson": False, "solution": False}
+    assert repo.get_matrix("course-b")["s01"] == {
+        "lesson": False,
+        "slides": False,
+        "quiz": False,
+    }
+
+    # Hide all configured content types for s01 in course-a.
+    matrix_off = repo.set_session_visibility(
+        "course-a", "s01", ("lesson", "slides", "quiz"), False
+    )
+    assert matrix_off["s01"] == {"lesson": False, "slides": False, "quiz": False}
+
+    # Invalid content type fails atomically without mutating prior rows.
+    with pytest.raises(ValueError):
+        repo.set_session_visibility(
+            "course-a",
+            "s01",
+            ("lesson", "final_exam"),  # type: ignore[arg-type]
+            True,
+        )
+    assert repo.get_matrix("course-a")["s01"]["lesson"] is False
+
+    # Empty course_slug or session_id rejected.
+    with pytest.raises(ValueError):
+        repo.set_session_visibility("  ", "s01", ("lesson",), True)
+    with pytest.raises(ValueError):
+        repo.set_session_visibility("course-a", "", ("lesson",), True)
+
+
 def test_drip_repository_json_export_import_round_trip_and_isolation(
     session_factory: sessionmaker[Session],
 ) -> None:

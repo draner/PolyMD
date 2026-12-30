@@ -292,6 +292,45 @@ def test_super_admin_console_and_sync_api_auth_and_manifest_invalidation(
         assert "Local" in admin_after.text
 
 
+def test_platform_admin_uses_swiss_academic_studio_shell_and_assets(
+    tmp_path: Path,
+) -> None:
+    alpha_dir = _write_course(tmp_path, "alpha-sas", title="Alpha Studio")
+    config = _build_config(tmp_path, [_local_entry("alpha-sas", alpha_dir)])
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        _login_super_admin(client)
+        resp = client.get("/admin")
+        assert resp.status_code == 200
+        html = resp.text
+        _assert_no_external_cdns(html)
+        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.IGNORECASE)
+        assert "/static/css/admin.css" in html
+        assert "/static/js/ui-feedback.js" in html
+        assert "/static/js/topbar.js" in html
+        assert "/static/js/admin-platform.js" in html
+        assert "sas-topbar" in html
+        assert "sas-kpi-grid" in html
+        assert "sas-table" in html
+        assert "studio-subbar" not in html
+        assert "studio-role-badge" not in html
+        assert "tailwind.min.css" not in html
+        assert "polymd.css" not in html
+        assert "alpine.min.js" not in html
+        assert "mermaid.min.js" not in html
+        assert "katex.min.js" not in html
+        assert "polymd-admin-shell" not in html
+        assert "polymd-metrics-grid" not in html
+        assert "polymd-table" not in html
+        assert 'id="sas-toast-region"' in html
+        assert 'id="sas-alert-region"' in html
+
+        js_resp = client.get("/static/js/admin-platform.js")
+        assert js_resp.status_code == 200
+        assert "PolyMDFeedback" in js_resp.text
+
+
 def test_webhook_sync_signature_verification_rate_limit_and_manifest_refresh(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -914,8 +953,8 @@ def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_moda
         assert 'src="/static/js/admin-course.js"' in html
         assert 'aria-live="polite"' in html
 
-        # 1. 4 top KPI summary cards (.kpi-grid-4)
-        assert "kpi-grid-4" in html
+        # 1. 4 top KPI summary cards (.sas-kpi-grid)
+        assert "sas-kpi-grid" in html
         assert "data-kpi-sessions" in html
         assert "data-kpi-students" in html
         assert "data-kpi-submissions" in html
@@ -924,8 +963,9 @@ def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_moda
         assert ">4<" in html  # 4 total submissions
 
         # 2. Color-coded Drip Content pills + direct slide projection link + bulk presets
-        assert "drip-pill" in html
+        assert "sas-drip-pill" in html
         assert "data-drip-toggle" in html
+        assert "data-drip-row-toggle" in html
         assert "is-on-lesson" in html
         assert "is-off" in html
         assert 'href="/c/studio/slides/s1"' in html
@@ -941,7 +981,7 @@ def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_moda
         assert 'value="latest"' in html
         assert 'value="first"' in html
         assert 'role="tablist"' in html
-        assert html.count('role="tab"') >= 3
+        assert html.count('role="tab"') >= 6
         assert 'id="admin-tab-quiz"' in html
         assert 'id="admin-tab-gradebook"' in html
         assert 'id="admin-tab-submissions"' in html
@@ -950,10 +990,10 @@ def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_moda
         assert 'id="admin-panel-submissions"' in html
 
         # By Quiz split master-detail drilldown + archived quiz badge + distractors
-        assert "split-5-7" in html
+        assert "sas-split-5-7" in html
         assert "legacy-q0" in html
         assert "Archived" in html
-        assert "bar-row" in html
+        assert "sas-bar-row" in html
         assert "Unanswered" in html or "unanswered" in html.lower()
         assert "A:" in html and "B:" in html and "C:" in html and "D:" in html
 
@@ -1260,6 +1300,232 @@ vm.runInNewContext(code, {
 """
     proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, f"node failed: {proc.stderr or proc.stdout}"
+
+
+def test_course_admin_toggle_session_auth_validation_and_atomic_update(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("A_TEACH", "a-teach")
+    monkeypatch.setenv("A_DEMO", "a-demo")
+    monkeypatch.setenv("A_STUD", "a-stud")
+    monkeypatch.setenv("B_TEACH", "b-teach")
+
+    course_a_dir = _write_rich_course(tmp_path, "ts-a", language="en")
+    course_b_dir = _write_course(tmp_path, "ts-b", title="Beta")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "ts-a",
+                course_a_dir,
+                mode="password",
+                student_env="A_STUD",
+                demo_env="A_DEMO",
+                teacher_env="A_TEACH",
+            ),
+            _local_entry(
+                "ts-b",
+                course_b_dir,
+                mode="public",
+                teacher_env="B_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        # Unauthenticated -> 401
+        assert (
+            client.post(
+                "/api/c/ts-a/admin/toggle-session",
+                json={"session_id": "s1", "is_visible": True},
+            ).status_code
+            == 401
+        )
+
+        # Student -> 403
+        _login_course(client, "ts-a", "a-stud")
+        assert (
+            client.post(
+                "/api/c/ts-a/admin/toggle-session",
+                json={"session_id": "s1", "is_visible": True},
+            ).status_code
+            == 403
+        )
+
+        # Demo -> 403
+        client.cookies.clear()
+        _login_course(client, "ts-a", "a-demo")
+        assert (
+            client.post(
+                "/api/c/ts-a/admin/toggle-session",
+                json={"session_id": "s1", "is_visible": True},
+            ).status_code
+            == 403
+        )
+
+        # Cross-course teacher -> 403
+        client.cookies.clear()
+        _login_course(client, "ts-b", "b-teach")
+        assert (
+            client.post(
+                "/api/c/ts-a/admin/toggle-session",
+                json={"session_id": "s1", "is_visible": True},
+            ).status_code
+            == 403
+        )
+
+        # Course teacher -> 404 for unknown course or unknown session
+        client.cookies.clear()
+        _login_course(client, "ts-a", "a-teach")
+        assert (
+            client.post(
+                "/api/c/missing/admin/toggle-session",
+                json={"session_id": "s1", "is_visible": True},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/api/c/ts-a/admin/toggle-session",
+                json={"session_id": "does-not-exist", "is_visible": True},
+            ).status_code
+            == 404
+        )
+
+        # Teacher publishes entire s1 row atomically (all 5 configured content types)
+        pub_resp = client.post(
+            "/api/c/ts-a/admin/toggle-session",
+            json={"session_id": "s1", "is_visible": True},
+        )
+        assert pub_resp.status_code == 200
+        pub_data = pub_resp.json()
+        assert pub_data["session_id"] == "s1"
+        assert pub_data["is_visible"] is True
+        assert pub_data["matrix"]["s1"] == {
+            "lesson": True,
+            "slides": True,
+            "lab": True,
+            "quiz": True,
+            "solution": True,
+        }
+        assert pub_data["matrix"]["s2"] == {"lesson": False, "quiz": False}
+        assert pub_data["summary"]["unlocked"] == 5
+        assert pub_data["summary"]["total"] == 7
+
+        # Teacher hides entire s1 row atomically
+        hide_resp = client.post(
+            "/api/c/ts-a/admin/toggle-session",
+            json={"session_id": "s1", "is_visible": False},
+        )
+        assert hide_resp.status_code == 200
+        hide_data = hide_resp.json()
+        assert hide_data["is_visible"] is False
+        assert hide_data["matrix"]["s1"] == {
+            "lesson": False,
+            "slides": False,
+            "lab": False,
+            "quiz": False,
+            "solution": False,
+        }
+        assert hide_data["summary"]["unlocked"] == 0
+
+        # Super-admin can also toggle a session row
+        client.cookies.clear()
+        _login_super_admin(client)
+        sa_resp = client.post(
+            "/api/c/ts-a/admin/toggle-session",
+            json={"session_id": "s2", "is_visible": True},
+        )
+        assert sa_resp.status_code == 200
+        assert sa_resp.json()["matrix"]["s2"] == {"lesson": True, "quiz": True}
+        assert sa_resp.json()["summary"]["unlocked"] == 2
+
+
+def test_course_admin_three_sections_deep_links_semantic_controls_and_sas_shell(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("S_TEACH", "s-teach")
+    course_dir = _write_rich_course(tmp_path, "sas-course", language="en")
+    config = _build_config(
+        tmp_path,
+        [_local_entry("sas-course", course_dir, mode="public", teacher_env="S_TEACH")],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        app.state.polymd.quiz_repo.create_submission(
+            course_slug="sas-course",
+            student_name="Alice Martin",
+            quiz_id="s1",
+            score=2.0,
+            total=2.0,
+            percentage=100.0,
+            answers_json={"selected": {"1": "A", "2": "B"}, "correct": {"1": True, "2": True}},
+        )
+        _login_course(client, "sas-course", "s-teach")
+
+        # Default section = drip
+        drip_resp = client.get("/c/sas-course/admin")
+        assert drip_resp.status_code == 200
+        html = drip_resp.text
+        _assert_no_external_cdns(html)
+        assert "/static/css/admin.css" in html
+        assert "/static/js/ui-feedback.js" in html
+        assert "/static/js/admin-course.js" in html
+        assert "tailwind.min.css" not in html
+        assert "polymd.css" not in html
+        assert "alpine.min.js" not in html
+        assert "mermaid.min.js" not in html
+        assert "katex.min.js" not in html
+        assert "studio-subbar" not in html
+        assert "polymd-admin-shell" not in html
+
+        # Three top-level section tabs + per-Session row toggles
+        assert 'id="admin-section-tab-drip"' in html
+        assert 'id="admin-section-tab-analytics"' in html
+        assert 'id="admin-section-tab-sync"' in html
+        assert 'id="admin-section-panel-drip"' in html
+        assert 'id="admin-section-panel-analytics"' in html
+        assert 'id="admin-section-panel-sync"' in html
+        assert re.search(r'id="admin-section-tab-drip"[^>]*aria-selected="true"', html)
+        assert re.search(r'id="admin-section-panel-analytics"[^>]*hidden', html)
+        assert re.search(r'id="admin-section-panel-sync"[^>]*hidden', html)
+        assert 'data-drip-row-toggle' in html
+        assert 'data-toggle-session-url="/api/c/sas-course/admin/toggle-session"' in html
+
+        # Semantic quiz picker button (NO non-semantic <tr role="button">)
+        assert '<tr' in html
+        assert not re.search(r'<tr[^>]*role="button"', html)
+        assert re.search(r'<button[^>]*data-quiz-pick="s1"', html)
+
+        # Unified export bar + sortable Gradebook column headers
+        assert 'data-export-group' in html
+        assert 'data-gb-sort-key="student"' in html
+        assert 'aria-sort="ascending"' in html
+        assert 'data-gb-sort-key="avg_attempted_pct"' in html
+
+        # Deep-link ?section=analytics&tab=gradebook
+        gb_resp = client.get("/c/sas-course/admin?section=analytics&tab=gradebook")
+        assert gb_resp.status_code == 200
+        gb_html = gb_resp.text
+        assert re.search(r'id="admin-section-tab-analytics"[^>]*aria-selected="true"', gb_html)
+        assert re.search(r'id="admin-section-panel-drip"[^>]*hidden', gb_html)
+        assert re.search(r'id="admin-tab-gradebook"[^>]*aria-selected="true"', gb_html)
+        assert re.search(r'id="admin-panel-quiz"[^>]*hidden', gb_html)
+        assert not re.search(r'id="admin-panel-gradebook"[^>]*hidden', gb_html)
+
+        # Deep-link ?section=sync
+        sync_resp = client.get("/c/sas-course/admin?section=sync")
+        assert sync_resp.status_code == 200
+        sync_html = sync_resp.text
+        assert re.search(r'id="admin-section-tab-sync"[^>]*aria-selected="true"', sync_html)
+        assert re.search(r'id="admin-section-panel-drip"[^>]*hidden', sync_html)
+        assert re.search(r'id="admin-section-panel-analytics"[^>]*hidden', sync_html)
+        assert not re.search(r'id="admin-section-panel-sync"[^>]*hidden', sync_html)
+        assert 'data-sync-trigger' in sync_html
 
 
 
