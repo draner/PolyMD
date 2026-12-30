@@ -50,6 +50,11 @@ a11y:
   diagram: "Diagramme"
   status_region: "Messages d'état"
   reading_progress: "Progression de lecture"
+  resources_tabs: "Sections de ressources"
+  assessments_tabs: "Sections d'évaluations"
+  cohort_navigation: "Navigation des rapports de promotion"
+  collection_categories: "Filtrer par catégorie"
+  collection_tags: "Filtrer par étiquette"
 
 catalog:
   page_title: "{title} — Catalogue des cours"
@@ -105,6 +110,17 @@ course:
   resources_link: "Parcourir les ressources"
   assessments_link: "Voir les évaluations"
   repo_link: "Dépôt source"
+  view_switcher_label: "Disposition des séances"
+  view_timeline: "Chronologie"
+  view_grid: "Grille"
+  view_compact: "Compact"
+  session_chips_hint: "Cliquer une pastille ouvre l'onglet directement."
+  quick_links_heading: "Raccourcis cours"
+  progress_note: "Les contenus sont publiés progressivement au rythme des séances."
+  open_slides_mode: "Mode présentation"
+  status_open: "Accès ouvert"
+  status_waiting: "En attente de libération"
+  quick_quiz_link: "Auto-évaluation rapide"
 
 session:
   badge: "Séance {index}"
@@ -122,6 +138,13 @@ session:
   previous_session: "Séance précédente"
   next_session: "Séance suivante"
   no_content: "Aucun contenu n'est configuré pour cette séance."
+  quick_session_label: "Changer de séance"
+  reading_progress_label: "Progression"
+  scroll_to_top: "Haut de page"
+  official_solution_badge: "Corrigé officiel"
+  toc_sections_count: "{count} sections"
+  projector_short: "Projeter"
+  markdown_short: "Markdown"
 
 slides:
   page_title: "Diaporama — {session_title}"
@@ -180,6 +203,12 @@ resources:
   no_results: "Aucun élément correspondant."
   download_item: "Télécharger le Markdown"
   view_details: "Voir les détails"
+  highlight_count_one: "1 occurrence"
+  highlight_count_many: "{count} occurrences"
+  summary_label: "Résumé"
+  select_item_hint: "Sélectionnez une fiche pour afficher son contenu complet."
+  explorer_heading: "Corpus des fiches"
+  all_filter_pill: "Toutes"
 
 assessments:
   page_title: "Évaluations — {course_title}"
@@ -204,6 +233,16 @@ reports:
   members_label: "Membres"
   download_report: "Télécharger le rapport (.md)"
   no_reports: "Aucun rapport d'équipe disponible."
+  overview_label: "Vue globale"
+  overview_button: "Synthèse & classement"
+  teams_label: "Équipes"
+  team_short: "Éq. {rank}"
+  view_team_report: "Voir le rapport"
+  kpi_teams: "Équipes"
+  kpi_average: "Moyenne"
+  kpi_best: "Meilleure note"
+  kpi_median: "Médiane"
+  criteria_breakdown: "Détail par critère d'évaluation"
 
 admin:
   platform_title: "Administration de la plateforme"

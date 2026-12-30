@@ -50,6 +50,11 @@ a11y:
   diagram: "Diagram"
   status_region: "Status messages"
   reading_progress: "Reading progress"
+  resources_tabs: "Resource sections"
+  assessments_tabs: "Assessment sections"
+  cohort_navigation: "Cohort report navigation"
+  collection_categories: "Filter by category"
+  collection_tags: "Filter by tag"
 
 catalog:
   page_title: "{title} — Course Catalog"
@@ -105,6 +110,17 @@ course:
   resources_link: "Browse resources"
   assessments_link: "View assessments"
   repo_link: "Source repository"
+  view_switcher_label: "Sessions layout"
+  view_timeline: "Timeline"
+  view_grid: "Grid"
+  view_compact: "Compact"
+  session_chips_hint: "Click a badge to open that tab directly."
+  quick_links_heading: "Quick links"
+  progress_note: "Content is released progressively as sessions advance."
+  open_slides_mode: "Presenter view"
+  status_open: "Open"
+  status_waiting: "Not released yet"
+  quick_quiz_link: "Quick self-check"
 
 session:
   badge: "Session {index}"
@@ -122,6 +138,13 @@ session:
   previous_session: "Previous session"
   next_session: "Next session"
   no_content: "No content is configured for this session."
+  quick_session_label: "Switch session"
+  reading_progress_label: "Reading progress"
+  scroll_to_top: "Back to top"
+  official_solution_badge: "Official solution"
+  toc_sections_count: "{count} sections"
+  projector_short: "Present"
+  markdown_short: "Markdown"
 
 slides:
   page_title: "Slides — {session_title}"
@@ -180,6 +203,12 @@ resources:
   no_results: "No matching items found."
   download_item: "Download Markdown"
   view_details: "View details"
+  highlight_count_one: "1 match"
+  highlight_count_many: "{count} matches"
+  summary_label: "Summary"
+  select_item_hint: "Select an item to preview its full contents."
+  explorer_heading: "Browse collection"
+  all_filter_pill: "All"
 
 assessments:
   page_title: "Assessments — {course_title}"
@@ -204,6 +233,16 @@ reports:
   members_label: "Members"
   download_report: "Download report (.md)"
   no_reports: "No team reports available."
+  overview_label: "Global view"
+  overview_button: "Summary & ranking"
+  teams_label: "Teams"
+  team_short: "Team {rank}"
+  view_team_report: "View report"
+  kpi_teams: "Teams"
+  kpi_average: "Average"
+  kpi_best: "Best score"
+  kpi_median: "Median"
+  criteria_breakdown: "Evaluation breakdown"
 
 admin:
   platform_title: "Platform Administration"

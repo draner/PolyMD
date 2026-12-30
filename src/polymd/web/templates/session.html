@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set layout = manifest.layout %}
 
 {% block title %}{{ t(lang, "session.page_title", session_title=session.title, course_title=manifest.title) }}{% endblock %}
 
@@ -26,19 +27,176 @@
   <div class="polymd-reading-progress-fill" id="polymd-reading-progress-fill"></div>
 </div>
 
-<section class="polymd-session-header">
-  <div class="polymd-session-header-top">
-    <a href="/c/{{ course_slug }}" class="polymd-text-link">{{ t(lang, "session.back_to_course") }}</a>
-    <div class="polymd-course-hero-meta">
-      <span class="polymd-badge polymd-badge-accent">{{ session_badge }}</span>
-      {% if session.duration %}
-      <span class="polymd-badge polymd-badge-muted">{{ session.duration }}</span>
+{% macro render_reader_aside(toc_entries, is_solution=False) %}
+<aside class="studio-reader-aside">
+  {% if session_links and (session_links | length > 1) %}
+  <div class="studio-panel-card studio-quick-session-card">
+    <label class="eyebrow" for="quick-session-select">{{ t(lang, "session.quick_session_label") }}</label>
+    <select
+      id="quick-session-select"
+      class="polymd-select studio-quick-session-select"
+      data-quick-session-select
+    >
+      {% for sl in session_links %}
+      <option value="/c/{{ course_slug }}/session/{{ sl.id }}"{% if sl.id == session.id %} selected{% endif %}>
+        {{ sl.badge }} — {{ sl.title }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+
+  {% if layout.show_toc and toc_entries %}
+  <div class="toc-card{% if is_solution %} toc-card-solution{% endif %}">
+    <div class="studio-toc-header">
+      <span class="eyebrow{% if is_solution %} studio-text-crimson{% endif %}">
+        <i data-lucide="{{ 'key-round' if is_solution else 'list' }}" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.toc_heading") }}</span>
+      </span>
+      <span class="badge polymd-mono">{{ t(lang, "session.toc_sections_count", count=toc_entries | length) }}</span>
+    </div>
+
+    <div class="studio-toc-progress">
+      <div class="studio-toc-progress-meta">
+        <span class="studio-meta-text">{{ t(lang, "session.reading_progress_label") }}</span>
+        <strong class="polymd-mono" data-reading-progress-text>0%</strong>
+      </div>
+      <div class="polymd-progress-track studio-progress-track-thin">
+        <div
+          class="polymd-progress-fill{% if is_solution %} studio-progress-fill-crimson{% endif %}"
+          style="width: 0%;"
+          data-reading-progress-bar
+        ></div>
+      </div>
+    </div>
+
+    <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
+      <ul class="studio-toc-list">
+        {% for entry in toc_entries %}
+        <li class="studio-toc-item studio-toc-level-{{ entry.level }}">
+          <a href="#{{ entry.id }}" class="studio-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </nav>
+
+    <div class="studio-toc-footer">
+      <button type="button" class="btn btn-xs btn-ghost" data-scroll-top>
+        <i data-lucide="arrow-up" class="w-3 h-3" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.scroll_to_top") }}</span>
+      </button>
+      <span class="polymd-mono studio-meta-text">{{ session_badge }}</span>
+    </div>
+  </div>
+  {% endif %}
+</aside>
+{% endmacro %}
+
+{% macro render_markdown_doc_panel(doc, download_url, is_solution=False) %}
+<div class="reader-grid studio-reader-grid{% if not (layout.show_toc and doc.toc) and not (session_links and session_links | length > 1) %} studio-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
+  {{ render_reader_aside(doc.toc, is_solution=is_solution) }}
+  <article
+    class="studio-panel-card studio-doc-article content-width-{{ layout.content_width }}{% if is_solution %} studio-solution-card{% endif %}"
+    data-reading-article
+  >
+    <div class="studio-doc-toolbar{% if is_solution %} studio-solution-toolbar{% endif %}">
+      <div class="studio-meta-row">
+        {% if is_solution %}
+        <span class="badge badge-crimson badge-pill">
+          <i data-lucide="key-round" class="w-3 h-3" aria-hidden="true"></i>
+          <span>{{ t(lang, "session.official_solution_badge") }}</span>
+        </span>
+        {% endif %}
+        {% if layout.show_durations and doc.duration %}
+        <span class="badge" data-duration-badge>{{ doc.duration }}</span>
+        {% endif %}
+        {% if doc.summary %}
+        <span class="studio-meta-text">{{ doc.summary }}</span>
+        {% endif %}
+      </div>
+      <a href="{{ download_url }}" class="btn btn-xs{% if is_solution %} btn-crimson{% endif %}">
+        <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.download_markdown") }}</span>
+      </a>
+    </div>
+    <div class="polymd-prose studio-prose content-width-{{ layout.content_width }}">
+      {{ doc.html | safe }}
+    </div>
+  </article>
+</div>
+{% endmacro %}
+
+<section class="studio-session-frame">
+  <div class="studio-session-frame-top">
+    <div class="studio-session-frame-info">
+      <div class="studio-meta-row">
+        <a href="/c/{{ course_slug }}" class="polymd-text-link studio-back-link">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>{{ t(lang, "session.back_to_course") }}</span>
+        </a>
+        <span class="badge badge-accent polymd-mono">{{ session_badge }}</span>
+        {% if layout.show_durations and session.duration %}
+        <span class="badge" data-duration-badge>{{ session.duration }}</span>
+        {% endif %}
+      </div>
+      <h1 class="studio-course-title">{{ session.title }}</h1>
+      {% if session.subtitle %}
+      <p class="studio-session-subtitle">{{ session.subtitle }}</p>
+      {% endif %}
+    </div>
+
+    <div class="studio-session-frame-actions">
+      {% if active_tab == "lesson" and lesson_doc %}
+      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/lesson" class="btn btn-xs">
+        <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.markdown_short") }}</span>
+      </a>
+      {% elif active_tab == "solution" and solution_doc %}
+      <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/solution" class="btn btn-xs btn-crimson">
+        <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.markdown_short") }}</span>
+      </a>
+      {% endif %}
+      {% if session.slides and (tabs | selectattr('content_type', 'equalto', 'slides') | selectattr('is_locked', 'equalto', false) | list | length > 0) %}
+      <a href="/c/{{ course_slug }}/slides/{{ session.id }}" class="btn btn-xs btn-dark">
+        <i data-lucide="presentation" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span>{{ t(lang, "session.projector_short") }}</span>
+      </a>
       {% endif %}
     </div>
   </div>
-  <h1 class="polymd-course-title">{{ session.title }}</h1>
-  {% if session.subtitle %}
-  <p class="polymd-course-subtitle">{{ session.subtitle }}</p>
+
+  {% if tabs %}
+  <div class="segmented-tabs studio-segmented-tabs" role="tablist" aria-label="{{ t(lang, 'a11y.session_tabs') }}">
+    {% for tab_item in tabs %}
+    <a
+      role="tab"
+      id="tab-{{ tab_item.content_type }}"
+      href="/c/{{ course_slug }}/session/{{ session.id }}?tab={{ tab_item.content_type }}"
+      aria-controls="panel-{{ tab_item.content_type }}"
+      aria-selected="{{ 'true' if tab_item.is_active else 'false' }}"
+      tabindex="{{ '0' if tab_item.is_active else '-1' }}"
+      class="seg-tab{% if tab_item.content_type == 'solution' %} is-solution{% endif %}{% if tab_item.is_active %} is-active{% endif %}{% if tab_item.is_locked %} is-locked{% endif %}"
+    >
+      {% if tab_item.content_type == 'lesson' %}
+      <i data-lucide="book-open" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      {% elif tab_item.content_type == 'slides' %}
+      <i data-lucide="presentation" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      {% elif tab_item.content_type == 'lab' %}
+      <i data-lucide="terminal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      {% elif tab_item.content_type == 'quiz' %}
+      <i data-lucide="help-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      {% elif tab_item.content_type == 'solution' %}
+      <i data-lucide="key-round" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      {% endif %}
+      <span>{{ tab_item.label }}</span>
+      {% if tab_item.is_locked or not tab_item.is_visible %}
+      <i data-lucide="lock" class="w-3 h-3" aria-hidden="true"></i>
+      <span class="sr-only"> — {{ t(lang, "course.locked_badge") }}</span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
   {% endif %}
 </section>
 
@@ -49,65 +207,7 @@
 {% endif %}
 
 {% if tabs %}
-{% macro render_markdown_doc_panel(doc, download_url) %}
-    <div class="polymd-doc-layout">
-      <article class="polymd-card polymd-doc-article" data-reading-article>
-        <div class="polymd-doc-toolbar">
-          <div class="polymd-doc-meta">
-            {% if doc.duration %}
-            <span class="polymd-badge polymd-badge-muted">{{ doc.duration }}</span>
-            {% endif %}
-            {% if doc.summary %}
-            <span class="polymd-muted">{{ doc.summary }}</span>
-            {% endif %}
-          </div>
-          <a href="{{ download_url }}" class="polymd-btn polymd-btn-secondary">
-            {{ t(lang, "session.download_markdown") }}
-          </a>
-        </div>
-        <div class="polymd-prose">
-          {{ doc.html | safe }}
-        </div>
-      </article>
-
-      {% if doc.toc %}
-      <aside class="polymd-toc-sidebar">
-        <div class="polymd-card polymd-toc-card">
-          <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
-          <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
-            <ul class="polymd-toc-list">
-              {% for entry in doc.toc %}
-              <li class="polymd-toc-item polymd-toc-level-{{ entry.level }}">
-                <a href="#{{ entry.id }}" class="polymd-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
-              </li>
-              {% endfor %}
-            </ul>
-          </nav>
-        </div>
-      </aside>
-      {% endif %}
-    </div>
-{% endmacro %}
-<div class="polymd-tabs-shell">
-  <div class="polymd-tablist" role="tablist" aria-label="{{ t(lang, 'a11y.session_tabs') }}">
-    {% for tab_item in tabs %}
-    <a
-      role="tab"
-      id="tab-{{ tab_item.content_type }}"
-      href="/c/{{ course_slug }}/session/{{ session.id }}?tab={{ tab_item.content_type }}"
-      aria-controls="panel-{{ tab_item.content_type }}"
-      aria-selected="{{ 'true' if tab_item.is_active else 'false' }}"
-      tabindex="{{ '0' if tab_item.is_active else '-1' }}"
-      class="polymd-tab {% if tab_item.is_active %}polymd-tab-active{% endif %} {% if tab_item.is_locked %}polymd-tab-locked{% endif %}"
-    >
-      <span>{{ tab_item.label }}</span>
-      {% if tab_item.is_locked or not tab_item.is_visible %}
-      <span class="polymd-tab-lock-badge">{{ t(lang, "course.locked_badge") }}</span>
-      {% endif %}
-    </a>
-    {% endfor %}
-  </div>
-
+<div class="studio-tabpanels-wrap">
   {% for tab_item in tabs %}
   <div
     role="tabpanel"
@@ -118,34 +218,39 @@
     {% if not tab_item.is_active %}hidden{% endif %}
   >
     {% if tab_item.is_locked %}
-    <div class="polymd-card polymd-locked-panel" role="status" aria-label="{{ t(lang, 'a11y.locked_content') }}">
-      <h2 class="polymd-section-heading">{{ t(lang, "session.locked_title") }}</h2>
-      <p class="polymd-muted">{{ t(lang, "session.locked_body") }}</p>
+    <div class="studio-panel-card studio-locked-panel" role="status" aria-label="{{ t(lang, 'a11y.locked_content') }}">
+      <div class="studio-locked-icon" aria-hidden="true">
+        <i data-lucide="lock" class="w-5 h-5"></i>
+      </div>
+      <h2 class="studio-section-heading">{{ t(lang, "session.locked_title") }}</h2>
+      <p class="studio-muted">{{ t(lang, "session.locked_body") }}</p>
     </div>
     {% elif tab_item.is_active and tab_item.content_type == "lesson" and lesson_doc %}
-    {{ render_markdown_doc_panel(lesson_doc, "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ "/lesson") }}
+    {{ render_markdown_doc_panel(lesson_doc, "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ "/lesson", is_solution=False) }}
     {% elif tab_item.is_active and tab_item.content_type == "solution" and solution_doc %}
-    {{ render_markdown_doc_panel(solution_doc, "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ "/solution") }}
+    {{ render_markdown_doc_panel(solution_doc, "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ "/solution", is_solution=True) }}
     {% elif tab_item.is_active and tab_item.content_type == "slides" and slides_doc %}
-    <div class="polymd-card polymd-doc-article">
-      <div class="polymd-doc-toolbar">
-        <div class="polymd-doc-meta">
+    <div class="studio-panel-card studio-doc-article content-width-wide">
+      <div class="studio-doc-toolbar">
+        <div class="studio-meta-row">
           {% if slides_doc.size %}
-          <span class="polymd-badge polymd-badge-muted">{{ slides_doc.size }}</span>
+          <span class="badge">{{ slides_doc.size }}</span>
           {% endif %}
           {% if slides_doc.theme %}
-          <span class="polymd-badge polymd-badge-muted">{{ slides_doc.theme }}</span>
+          <span class="badge">{{ slides_doc.theme }}</span>
           {% endif %}
         </div>
-        <div class="polymd-slides-toolbar-actions">
+        <div class="studio-meta-row">
           {% if slides_doc.has_html or slides_doc.has_pdf or slides_doc.has_source %}
-          <a href="/c/{{ course_slug }}/slides/{{ session.id }}" class="polymd-btn polymd-btn-secondary">
-            {{ t(lang, "slides.open_fullscreen") }}
+          <a href="/c/{{ course_slug }}/slides/{{ session.id }}" class="btn btn-xs btn-dark">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.open_fullscreen") }}</span>
           </a>
           {% endif %}
           {% if slides_doc.has_pdf %}
-          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
-            {{ t(lang, "slides.download_pdf") }}
+          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="btn btn-xs btn-crimson">
+            <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            <span>{{ t(lang, "slides.download_pdf") }}</span>
           </a>
           {% endif %}
         </div>
@@ -161,21 +266,22 @@
       </div>
       {% elif slides_doc.has_source %}
       <div class="polymd-slides-fallback" role="status">
-        <h2 class="polymd-section-heading">{{ t(lang, "slides.uncompiled_title") }}</h2>
-        <p class="polymd-muted">{{ t(lang, "slides.uncompiled_body") }}</p>
+        <h2 class="studio-section-heading">{{ t(lang, "slides.uncompiled_title") }}</h2>
+        <p class="studio-muted">{{ t(lang, "slides.uncompiled_body") }}</p>
       </div>
       {% else %}
       <div class="polymd-slides-fallback" role="status">
-        <h2 class="polymd-section-heading">{{ t(lang, "slides.missing_artifact") }}</h2>
+        <h2 class="studio-section-heading">{{ t(lang, "slides.missing_artifact") }}</h2>
       </div>
       {% endif %}
     </div>
     {% elif tab_item.is_active and tab_item.content_type == "lab" and lab_doc %}
-    <div class="polymd-doc-layout">
-      <article class="polymd-card polymd-doc-article" data-reading-article>
+    <div class="reader-grid studio-reader-grid" data-content-width="{{ layout.content_width }}">
+      {{ render_reader_aside(lab_doc.toc, is_solution=False) }}
+      <article class="studio-panel-card studio-doc-article content-width-{{ layout.content_width }}" data-reading-article>
         {% if lab_doc.commands %}
         <section class="polymd-lab-section" aria-labelledby="lab-commands-heading">
-          <h2 id="lab-commands-heading" class="polymd-section-heading">{{ t(lang, "lab.commands_heading") }}</h2>
+          <h2 id="lab-commands-heading" class="studio-section-heading">{{ t(lang, "lab.commands_heading") }}</h2>
           <ul class="polymd-lab-commands">
             {% for cmd in lab_doc.commands %}
             <li class="polymd-lab-command-item">
@@ -200,7 +306,7 @@
 
         {% if lab_doc.downloads %}
         <section class="polymd-lab-section" aria-labelledby="lab-downloads-heading">
-          <h2 id="lab-downloads-heading" class="polymd-section-heading">{{ t(lang, "lab.downloads_heading") }}</h2>
+          <h2 id="lab-downloads-heading" class="studio-section-heading">{{ t(lang, "lab.downloads_heading") }}</h2>
           <ul class="polymd-lab-downloads">
             {% for dl in lab_doc.downloads %}
             <li class="polymd-lab-download-item">
@@ -211,12 +317,12 @@
               {% if dl.exists %}
               <a
                 href="/c/{{ course_slug }}/download/session/{{ session.id }}/lab/{{ loop.index0 }}"
-                class="polymd-btn {% if dl.archive %}polymd-btn-primary{% else %}polymd-btn-secondary{% endif %}"
+                class="btn btn-xs {% if dl.archive %}btn-accent{% endif %}"
               >
                 {{ t(lang, "lab.download_archive" if dl.archive else "lab.download_file") }}
               </a>
               {% else %}
-              <span class="polymd-badge polymd-badge-muted">{{ t(lang, "lab.missing_file") }}</span>
+              <span class="badge">{{ t(lang, "lab.missing_file") }}</span>
               {% endif %}
             </li>
             {% endfor %}
@@ -224,58 +330,45 @@
         </section>
         {% endif %}
 
-        <div class="polymd-prose">
+        <div class="polymd-prose studio-prose content-width-{{ layout.content_width }}">
           {{ lab_doc.html | safe }}
         </div>
       </article>
-
-      {% if lab_doc.toc %}
-      <aside class="polymd-toc-sidebar">
-        <div class="polymd-card polymd-toc-card">
-          <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
-          <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
-            <ul class="polymd-toc-list">
-              {% for entry in lab_doc.toc %}
-              <li class="polymd-toc-item polymd-toc-level-{{ entry.level }}">
-                <a href="#{{ entry.id }}" class="polymd-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
-              </li>
-              {% endfor %}
-            </ul>
-          </nav>
-        </div>
-      </aside>
-      {% endif %}
     </div>
     {% elif tab_item.is_active and tab_item.content_type == "quiz" and quiz_doc %}
+    <div class="content-width-{{ layout.content_width }}">
       {% include "partials/quiz_form.html" %}
+    </div>
     {% elif tab_item.is_active %}
-    <div class="polymd-card polymd-empty-card">
-      <h2 class="polymd-section-heading">{{ tab_item.label }}</h2>
-      <p class="polymd-muted">{{ session.subtitle or session.title }}</p>
+    <div class="studio-panel-card studio-empty-state">
+      <h2 class="studio-section-heading">{{ tab_item.label }}</h2>
+      <p class="studio-muted">{{ session.subtitle or session.title }}</p>
     </div>
     {% endif %}
   </div>
   {% endfor %}
 </div>
 {% else %}
-<div class="polymd-card polymd-empty-card">
-  <p class="polymd-muted">{{ t(lang, "session.no_content") }}</p>
+<div class="studio-panel-card studio-empty-state">
+  <p class="studio-muted">{{ t(lang, "session.no_content") }}</p>
 </div>
 {% endif %}
 
 {% if prev_session or next_session %}
-<nav aria-label="{{ t(lang, 'nav.session_pagination') }}" class="polymd-session-pager">
+<nav aria-label="{{ t(lang, 'nav.session_pagination') }}" class="polymd-session-pager studio-session-pager">
   <div>
     {% if prev_session %}
-    <a href="/c/{{ course_slug }}/session/{{ prev_session.id }}" class="polymd-btn polymd-btn-secondary">
-      &larr; {{ t(lang, "session.previous_session") }}: {{ prev_session.badge }}
+    <a href="/c/{{ course_slug }}/session/{{ prev_session.id }}" class="btn btn-xs">
+      <i data-lucide="arrow-left" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      <span>{{ t(lang, "session.previous_session") }}: {{ prev_session.badge }}</span>
     </a>
     {% endif %}
   </div>
   <div>
     {% if next_session %}
-    <a href="/c/{{ course_slug }}/session/{{ next_session.id }}" class="polymd-btn polymd-btn-secondary">
-      {{ t(lang, "session.next_session") }}: {{ next_session.badge }} &rarr;
+    <a href="/c/{{ course_slug }}/session/{{ next_session.id }}" class="btn btn-xs">
+      <span>{{ t(lang, "session.next_session") }}: {{ next_session.badge }}</span>
+      <i data-lucide="arrow-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
     </a>
     {% endif %}
   </div>

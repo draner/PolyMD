@@ -392,11 +392,30 @@ async def session_view(
             title=next_cfg.title,
         )
 
+    session_matrix = matrix.get(session.id, {})
     active_tab: str | None = None
     if configured:
-        active_tab = tab if (tab is not None and tab in configured) else configured[0]
+        default_tab = manifest.layout.default_tab
+        if tab is not None and tab in configured:
+            active_tab = tab
+        elif (
+            default_tab is not None
+            and default_tab in configured
+            and (bool(session_matrix.get(default_tab, False)) or perms.can_bypass_drip)
+        ):
+            active_tab = default_tab
+        else:
+            active_tab = configured[0]
 
-    session_matrix = matrix.get(session.id, {})
+    session_links = [
+        SessionLinkView(
+            id=cfg.id,
+            badge=cfg.label or t(lang, "session.badge", index=idx),
+            title=cfg.title,
+        )
+        for idx, cfg in enumerate(manifest.sessions, start=1)
+    ]
+
     tabs: list[SessionTabView] = []
     for ct in configured:
         raw_visible = bool(session_matrix.get(ct, False))
@@ -480,6 +499,7 @@ async def session_view(
             "role_banner": role_banner,
             "prev_session": prev_session,
             "next_session": next_session,
+            "session_links": session_links,
         }
     )
     return render_template(request, "session.html", context)
