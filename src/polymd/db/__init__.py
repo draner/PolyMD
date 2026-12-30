@@ -17,7 +17,17 @@ from polymd.db.models import (
     SyncSourceType,
     SyncStatus,
 )
-from polymd.db.repositories import CourseSyncStateRecord, SyncStateRepository
+from polymd.db.normalize import normalize_student_key
+from polymd.db.repositories import (
+    CourseSyncStateRecord,
+    DripRepository,
+    DripSummary,
+    QuizRepository,
+    QuizStats,
+    QuizSubmissionRecord,
+    SessionDripSpec,
+    SyncStateRepository,
+)
 
 __all__ = [
     "CONTENT_TYPES",
@@ -26,14 +36,21 @@ __all__ = [
     "CourseSyncState",
     "CourseSyncStateRecord",
     "DatabaseError",
+    "DripRepository",
     "DripState",
+    "DripSummary",
     "DuplicateSubmissionError",
+    "QuizRepository",
+    "QuizStats",
     "QuizSubmission",
+    "QuizSubmissionRecord",
+    "SessionDripSpec",
     "SyncSourceType",
     "SyncStateRepository",
     "SyncStatus",
     "create_db_engine",
     "create_session_factory",
     "downgrade_migrations",
+    "normalize_student_key",
     "run_migrations",
 ]
