@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 
 - **Swiss Academic Studio design system & adaptive App Shell** ([`docs/design-system.md`](docs/design-system.md), [ADR-0011](docs/adr/0011-swiss-academic-studio-design-system.md)):

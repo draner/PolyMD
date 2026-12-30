@@ -46,9 +46,9 @@ Implemented and released on `main`:
 
 ---
 
-## Unreleased — Swiss Academic Studio & App Shell Overhaul (`In Progress`)
+## `v0.3.0` — Swiss Academic Studio & App Shell Overhaul (`Done`)
 
-Planned for the next minor release (implemented on the overhaul branch ahead of release tagging):
+Implemented and released on `main`:
 
 - **Swiss Academic Studio Design System**: Pure layered CSS stack (`@layer tokens, base, layout, components, prose, admin;`), genuine vendored OFL-1.1 variable WOFF2 typography (`Newsreader`, `Inter`, `JetBrains Mono`), automated WCAG 2.1/2.2 AA contrast enforcement, conditional Mermaid/KaTeX asset loading, and complete removal of legacy monolithic CSS, vendored Tailwind CSS, and unused Alpine.js (see [`docs/design-system.md`](docs/design-system.md) and [ADR-0011](docs/adr/0011-swiss-academic-studio-design-system.md)).
 - **Adaptive App Shell & Drip-Aware Course Search**: Single compact `56px` sticky topbar, persistent collapsible **Course** navigation sidebar defaulting to `layout.sidebar_collapsed` (replacing `layout.sessions_view` in pre-1.0 `course.yaml`), mobile slide-over drawer, browser-local study tracking, and `Ctrl+K` / `Cmd+K` accent-folded **Course Search**.
