@@ -161,6 +161,8 @@
       </aside>
       {% endif %}
     </div>
+    {% elif tab_item.is_active and tab_item.content_type == "quiz" and quiz_doc %}
+      {% include "partials/quiz_form.html" %}
     {% elif tab_item.is_active %}
     <div class="polymd-card polymd-empty-card">
       <h2 class="polymd-section-heading">{{ tab_item.label }}</h2>

@@ -159,6 +159,191 @@
     }
   }
 
+  function formatLabel(template, params) {
+    return Object.keys(params).reduce(function (acc, key) {
+      return acc.replace("{" + key + "}", String(params[key]));
+    }, template || "");
+  }
+
+  function renderQuizError(container, message) {
+    container.textContent = "";
+    container.hidden = false;
+    container.setAttribute("role", "alert");
+    const box = document.createElement("div");
+    box.className = "polymd-alert polymd-alert-caution";
+    box.textContent = message;
+    container.appendChild(box);
+  }
+
+  function renderQuizSuccess(container, form, data) {
+    container.textContent = "";
+    container.hidden = false;
+    container.setAttribute("role", "status");
+
+    const summary = document.createElement("div");
+    summary.className = "polymd-quiz-summary";
+    const summaryTitle = document.createElement("h3");
+    summaryTitle.className = "polymd-quiz-summary-title";
+    summaryTitle.textContent = form.getAttribute("data-label-result-heading") || "Your score";
+    const summaryScore = document.createElement("p");
+    summaryScore.className = "polymd-quiz-summary-score";
+    summaryScore.textContent = formatLabel(
+      form.getAttribute("data-label-result-summary") || "{score} / {total} ({percentage}%)",
+      { score: data.score, total: data.total, percentage: data.percentage }
+    );
+    summary.appendChild(summaryTitle);
+    summary.appendChild(summaryScore);
+    container.appendChild(summary);
+
+    const results = Array.isArray(data.results) ? data.results : [];
+    if (!results.length) {
+      return;
+    }
+
+    const list = document.createElement("ul");
+    list.className = "polymd-quiz-review-list";
+    const unansweredLabel = form.getAttribute("data-label-unanswered") || "Unanswered";
+
+    results.forEach(function (item) {
+      const li = document.createElement("li");
+      li.className =
+        "polymd-quiz-review-item " +
+        (item.is_correct ? "polymd-quiz-review-correct" : "polymd-quiz-review-incorrect");
+
+      const header = document.createElement("div");
+      header.className = "polymd-quiz-review-header";
+      const qLabel = document.createElement("span");
+      const baseTitle = formatLabel(
+        form.getAttribute("data-label-question") || "Question {number}",
+        { number: item.number }
+      );
+      qLabel.textContent = item.title ? baseTitle + " — " + item.title : baseTitle;
+      header.appendChild(qLabel);
+
+      const badge = document.createElement("span");
+      badge.className = "polymd-quiz-review-badge";
+      badge.textContent = item.is_correct
+        ? form.getAttribute("data-label-correct") || "Correct"
+        : form.getAttribute("data-label-incorrect") || "Incorrect";
+      header.appendChild(badge);
+
+      if (item.is_bonus) {
+        const bonus = document.createElement("span");
+        bonus.className = "polymd-badge polymd-badge-bonus";
+        bonus.textContent = form.getAttribute("data-label-bonus") || "Bonus";
+        header.appendChild(bonus);
+      }
+      li.appendChild(header);
+
+      const meta = document.createElement("p");
+      meta.className = "polymd-quiz-review-meta";
+      const yoursText = formatLabel(
+        form.getAttribute("data-label-yours") || "Your answer: {answer}",
+        { answer: item.selected_answer || unansweredLabel }
+      );
+      const expectedText = formatLabel(
+        form.getAttribute("data-label-expected") || "Expected answer: {answer}",
+        { answer: item.correct_answer }
+      );
+      meta.textContent = yoursText + " • " + expectedText;
+      li.appendChild(meta);
+
+      if (item.explanation) {
+        const expl = document.createElement("p");
+        expl.className = "polymd-quiz-review-explanation";
+        const explPrefix = form.getAttribute("data-label-explanation") || "Explanation";
+        expl.textContent = explPrefix + ": " + item.explanation;
+        li.appendChild(expl);
+      }
+
+      list.appendChild(li);
+    });
+
+    container.appendChild(list);
+  }
+
+  function initQuizForms() {
+    document.querySelectorAll("form[data-quiz-form]").forEach(function (form) {
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const card = form.closest(".polymd-quiz-card");
+        const feedback = card ? card.querySelector("[data-quiz-feedback]") : null;
+        const submitBtn = form.querySelector("[data-quiz-submit]");
+        const nameInput = form.querySelector('input[name="student_name"]');
+        const studentName = nameInput ? nameInput.value.trim() : "";
+
+        if (!studentName) {
+          if (feedback) {
+            renderQuizError(
+              feedback,
+              form.getAttribute("data-error-invalid-name") || "Invalid full name."
+            );
+          }
+          if (nameInput) {
+            nameInput.focus();
+          }
+          return;
+        }
+
+        const answers = {};
+        form.querySelectorAll('input[type="radio"]:checked').forEach(function (input) {
+          const qNum = input.getAttribute("data-question-number");
+          if (qNum) {
+            answers[qNum] = input.value;
+          }
+        });
+
+        const payload = { student_name: studentName, answers: answers };
+        const sessionId = form.getAttribute("data-quiz-session-id");
+        if (sessionId) {
+          payload.session_id = sessionId;
+        }
+
+        const defaultLabel = form.getAttribute("data-label-submit") || "Submit answers";
+        const submittingLabel = form.getAttribute("data-label-submitting") || "Grading...";
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = submittingLabel;
+        }
+
+        try {
+          const response = await fetch(form.getAttribute("action") || "", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await response.json().catch(function () {
+            return {};
+          });
+          if (!response.ok) {
+            if (feedback) {
+              const fallback =
+                form.getAttribute("data-error-generic") || "Could not submit your quiz.";
+              const detail = typeof data.detail === "string" ? data.detail : fallback;
+              renderQuizError(feedback, detail);
+            }
+            return;
+          }
+          if (feedback) {
+            renderQuizSuccess(feedback, form, data);
+          }
+        } catch (_err) {
+          if (feedback) {
+            renderQuizError(
+              feedback,
+              form.getAttribute("data-error-generic") || "Could not submit your quiz."
+            );
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = defaultLabel;
+          }
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initIcons();
     initKatex();
@@ -166,5 +351,6 @@
     initCopyButtons();
     initAccessibleTabs();
     initReadingProgressAndToc();
+    initQuizForms();
   });
 })();

@@ -1,0 +1,120 @@
+{# Reusable accessible interactive quiz form for Session quizzes and assessments.final_exam.
+   Security invariant: NEVER render correct_answer, marked_correct, or explanation before submit. #}
+<section class="polymd-card polymd-quiz-card" aria-labelledby="quiz-heading-{{ quiz_id }}">
+  <div class="polymd-quiz-header">
+    <h2 id="quiz-heading-{{ quiz_id }}" class="polymd-quiz-title">
+      {% if quiz_doc.title %}{{ quiz_doc.title }}{% elif quiz_is_final %}{{ t(lang, "quiz.final_exam_heading") }}{% else %}{{ t(lang, "quiz.heading") }}{% endif %}
+    </h2>
+    <div class="polymd-quiz-meta">
+      {% if quiz_doc.max_score is not none %}
+      <span class="polymd-badge polymd-badge-muted">/ {{ '%g' % quiz_doc.max_score }}</span>
+      {% endif %}
+      {% if quiz_doc.single_attempt %}
+      <span class="polymd-badge polymd-badge-accent">{{ t(lang, "quiz.single_attempt_notice") }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if quiz_doc.single_attempt %}
+  <div class="polymd-alert polymd-alert-warning polymd-quiz-notice" role="note">
+    {{ t(lang, "quiz.single_attempt_notice") }}
+  </div>
+  {% endif %}
+
+  <form
+    class="polymd-quiz-form"
+    method="post"
+    action="{{ quiz_submit_url }}"
+    data-quiz-form
+    {% if not quiz_is_final %}data-quiz-session-id="{{ quiz_id }}"{% endif %}
+    data-label-submit="{{ t(lang, 'quiz.submit_button') }}"
+    data-label-submitting="{{ t(lang, 'quiz.submitting') }}"
+    data-label-result-heading="{{ t(lang, 'quiz.result_heading') }}"
+    data-label-result-summary="{{ t(lang, 'quiz.result_summary') }}"
+    data-label-correct="{{ t(lang, 'quiz.result_correct') }}"
+    data-label-incorrect="{{ t(lang, 'quiz.result_incorrect') }}"
+    data-label-expected="{{ t(lang, 'quiz.correct_answer_label') }}"
+    data-label-yours="{{ t(lang, 'quiz.your_answer_label') }}"
+    data-label-explanation="{{ t(lang, 'quiz.explanation_label') }}"
+    data-label-unanswered="{{ t(lang, 'quiz.unanswered') }}"
+    data-label-bonus="{{ t(lang, 'quiz.bonus_badge') }}"
+    data-label-question="{{ t(lang, 'quiz.question_label') }}"
+    data-error-generic="{{ t(lang, 'quiz.generic_error') }}"
+    data-error-invalid-name="{{ t(lang, 'quiz.invalid_name_error') }}"
+    novalidate
+  >
+    <div class="polymd-field polymd-quiz-name-field">
+      <label class="polymd-label" for="quiz-student-name-{{ quiz_id }}">
+        {{ t(lang, "quiz.student_name_label") }}
+      </label>
+      <input
+        id="quiz-student-name-{{ quiz_id }}"
+        name="student_name"
+        type="text"
+        class="polymd-input"
+        placeholder="{{ t(lang, 'quiz.student_name_placeholder') }}"
+        aria-describedby="quiz-student-hint-{{ quiz_id }}"
+        autocomplete="name"
+        minlength="3"
+        maxlength="100"
+        required
+      >
+      <p id="quiz-student-hint-{{ quiz_id }}" class="polymd-quiz-hint">
+        {{ t(lang, "quiz.student_name_hint") }}
+      </p>
+    </div>
+
+    {% set ns = namespace(current_section=None) %}
+    {% for question in quiz_doc.questions %}
+      {% if question.section and question.section != ns.current_section %}
+        {% set ns.current_section = question.section %}
+        <h3 class="polymd-quiz-section-heading">{{ question.section }}</h3>
+      {% endif %}
+
+      <fieldset class="polymd-quiz-question">
+        <legend class="polymd-quiz-legend">
+          <span class="polymd-quiz-qnum">{{ t(lang, "quiz.question_label", number=question.number) }}</span>
+          {% if question.title %}
+          <span class="polymd-quiz-qtitle">{{ question.title }}</span>
+          {% endif %}
+          {% if question.is_bonus %}
+          <span class="polymd-badge polymd-badge-bonus">{{ t(lang, "quiz.bonus_badge") }}</span>
+          {% endif %}
+        </legend>
+
+        <p class="polymd-quiz-prompt">{{ question.prompt }}</p>
+
+        <div class="polymd-quiz-options">
+          {% for option in question.options %}
+          <label class="polymd-quiz-option" for="q-{{ quiz_id }}-{{ question.number }}-{{ option.letter }}">
+            <input
+              id="q-{{ quiz_id }}-{{ question.number }}-{{ option.letter }}"
+              type="radio"
+              name="answer_{{ question.number }}"
+              value="{{ option.letter }}"
+              data-question-number="{{ question.number }}"
+              class="polymd-quiz-radio"
+            >
+            <span class="polymd-quiz-option-letter" aria-hidden="true">{{ option.letter }})</span>
+            <span class="polymd-quiz-option-text">{{ option.text }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    {% endfor %}
+
+    <div class="polymd-quiz-actions">
+      <button type="submit" class="polymd-btn polymd-btn-primary" data-quiz-submit>
+        {{ t(lang, "quiz.submit_button") }}
+      </button>
+    </div>
+  </form>
+
+  <div
+    class="polymd-quiz-feedback"
+    data-quiz-feedback
+    aria-live="polite"
+    aria-atomic="true"
+    hidden
+  ></div>
+</section>

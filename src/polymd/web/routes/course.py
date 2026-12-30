@@ -20,8 +20,10 @@ from polymd.i18n import t
 from polymd.markdown import (
     LessonDocument,
     MarkdownError,
+    QuizDocument,
     SolutionDocument,
     parse_lesson,
+    parse_quiz,
     parse_solution,
 )
 from polymd.web.deps import (
@@ -351,6 +353,7 @@ async def session_view(
 
     lesson_doc: LessonDocument | None = None
     solution_doc: SolutionDocument | None = None
+    quiz_doc: QuizDocument | None = None
     course_root = state.sync_service.resolve_course_root(course)
 
     def _is_unlocked(ct: str) -> bool:
@@ -369,6 +372,9 @@ async def session_view(
             parsed = _load_markdown_doc(course_root, session.solution, kind="solution")
             assert isinstance(parsed, SolutionDocument)
             solution_doc = parsed
+        elif active_tab == "quiz" and session.quiz is not None and _is_unlocked("quiz"):
+            safe_quiz_path = resolve_safe_path(course_root, session.quiz, must_exist=True)
+            quiz_doc = parse_quiz(safe_quiz_path, course_root=course_root, strict=False)
     except PathTraversalError as exc:
         raise HTTPException(status_code=403, detail="Access denied") from exc
     except FileNotFoundError as exc:
@@ -392,6 +398,10 @@ async def session_view(
             "active_tab": active_tab,
             "lesson_doc": lesson_doc,
             "solution_doc": solution_doc,
+            "quiz_doc": quiz_doc,
+            "quiz_id": session.id,
+            "quiz_submit_url": f"/api/c/{course.slug}/quiz/submit",
+            "quiz_is_final": False,
             "role_banner": role_banner,
             "prev_session": prev_session,
             "next_session": next_session,
