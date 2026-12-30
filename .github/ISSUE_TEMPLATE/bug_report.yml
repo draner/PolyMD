@@ -1,0 +1,52 @@
+name: Bug report
+description: Report a defect or unexpected behavior in PolyMD.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please **remove all passwords, tokens, and secrets** from logs or configuration snippets before submitting.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Briefly describe what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps or CLI commands needed to trigger the issue.
+      placeholder: |
+        1. Run `polymd ...`
+        2. Open `/c/...`
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: "PolyMD version/tag, OS, Python version or Docker image, and database backend (`DATABASE_URL` type: SQLite or PostgreSQL)."
+      placeholder: |
+        - PolyMD version:
+        - OS:
+        - Runtime: (e.g. Python 3.12 via uv / Docker)
+        - Database: (SQLite / PostgreSQL)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or configuration snippet
+      description: Optional. Paste relevant error output or config with all secrets removed.
+      render: text

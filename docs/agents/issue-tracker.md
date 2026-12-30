@@ -43,3 +43,17 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Blocking**: native `fj issue depend add <child> <blocker>`.
 - **Claim**: `fj issue assign <n> dranerv`.
 - **Resolve**: `fj issue close <n> -w "<answer>"` and update the map's `## Decisions so far`.
+
+## Public Mirror (GitHub: `draner/PolyMD`)
+
+GitHub (`https://github.com/draner/PolyMD`) serves as the unidirectional **Public Mirror** and community facade (see `docs/adr/0006-dual-forge-workflow-and-public-roadmap.md`). Note that we say **Public Mirror** (not "sync") to avoid colliding with `Sync State` in `GLOSSARY.md`.
+
+- **Selective mirroring**: `.forgejo/workflows/mirror-github.yml` pushes only `main` and `refs/tags/v*` to GitHub (never `--force`, never working branches).
+- **Never merge directly on GitHub**: Clicking *Merge* in the GitHub UI diverges `main` from Forgejo and breaks the mirror push.
+- **Integrating an external GitHub PR**:
+  1. Fetch the PR locally: `git fetch github pull/<id>/head:pr-github-<id>`
+  2. Review and run quality gates (`uv run pytest`, `uv run ruff check src tests`, `uv run mypy src`).
+  3. Push/open or merge into Forgejo `main` (`origin`), preserving contributor authorship.
+  4. Let the Public Mirror push `main` to GitHub, then close the GitHub PR with thanks and the commit SHA if it does not auto-close.
+- **Intake for retained GitHub Issues**: Create a Forgejo issue with `Upstream: github#<id>` at the top of the body; once the fix or feature ships via the Public Mirror, close the GitHub issue referencing the release/commit.
+- **Roadmap hygiene**: Update `ROADMAP.md` status as milestones progress without citing internal Forgejo `#N` issue numbers.

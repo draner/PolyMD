@@ -16,8 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `0003`: Precompiled Marp slides with bundled Forgejo Actions and GitHub Actions CI workflows.
   - `0004`: SQLAlchemy 2.x and Alembic persistence layer (SQLite default, PostgreSQL-ready).
   - `0005`: Typed Markdown documents with lightweight YAML frontmatter, FR/EN i18n, offline assets, and accessibility.
+  - `0006`: Dual-forge workflow (Forgejo source of truth to GitHub Public Mirror) and public roadmap strategy.
+- Public communication & governance files: `ROADMAP.md`, `CONTRIBUTING.md`, and GitHub issue templates under `.github/ISSUE_TEMPLATE/` (`bug_report.yml`, `feature_request.yml`, `config.yml`).
+- Forgejo Actions workflow (`.forgejo/workflows/mirror-github.yml`) selectively mirroring `main` and `v*` release tags to the GitHub Public Mirror.
+- GitHub Actions workflow (`.github/workflows/release.yml`) automatically creating or updating GitHub Releases (with pre-release detection) from `CHANGELOG.md` on `v*` tags.
 - Founding specifications (`docs/specs/`): `polymd-yaml.md`, `course-yaml.md`, and `document-formats.md` covering all 8 document types (`lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, `report`).
 - Architectural blueprint (`docs/architecture.md`) and single-context domain glossary (`GLOSSARY.md`).
 - Agent and contributor guide (`AGENTS.md`) with mandatory documentation-sync and changelog policies.
 - Engineering workflow configuration under `docs/agents/` (Forgejo `fj` issue tracker, default triage labels, domain docs rules).
 - Minimal Python `src`-layout package skeleton (`src/polymd/`) with Typer CLI stubs and smoke tests.
+
+### Changed
+
+- Updated `README.md` to link to `ROADMAP.md`, `CONTRIBUTING.md`, GitHub Releases, and GitHub Discussions instead of the internal Forgejo backlog.
+- Updated `AGENTS.md` and `docs/agents/issue-tracker.md` to document the `ROADMAP.md` update requirement and the GitHub Public Mirror intake/anti-divergence workflow.

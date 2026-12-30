@@ -3,7 +3,7 @@
 **An open-source, multi-course Markdown teaching platform powered by Git repositories.**
 
 > [!NOTE]
-> **Status:** `0.1.0-dev` — Active bootstrap phase. Architecture, specifications, ADRs, and backlog are finalized; implementation is tracked in the Forgejo issue backlog.
+> **Status:** `0.1.0-dev` — Active bootstrap phase. Architecture, specifications, and ADRs are finalized; follow progress on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
 
 PolyMD turns standalone Git repositories of Markdown files into a polished, accessible, and self-hostable course portal. Course authors keep writing plain Markdown, Marp slides, and quizzes in their own Git repositories (public or private), while PolyMD handles multi-course routing, progressive content release (*Drip Content*), server-graded quizzes, full-text search, bilingual UI (`en` / `fr`), and offline-safe rendering with zero external runtime CDNs.
 
@@ -41,6 +41,8 @@ uv run mypy src
 
 PolyMD enforces a strict documentation-first policy: **code must never get ahead of user-facing documentation**.
 
+- **[Roadmap](ROADMAP.md)** — Public product milestones, current status, and upcoming releases.
+- **[Contributing Guide](CONTRIBUTING.md)** — Community participation, local setup, quality gates, and the Public Mirror contribution workflow.
 - **[Architecture Blueprint](docs/architecture.md)** — Component overview, routing map, security, persistence, offline assets, and i18n.
 - **[Platform Config Spec (`polymd.yaml`)](docs/specs/polymd-yaml.md)** — Multi-course declaration, Git/local sources, access modes, and webhooks.
 - **[Course Manifest Spec (`course.yaml`)](docs/specs/course-yaml.md)** — Course metadata, sessions, resources, assessments, and Drip Content defaults.

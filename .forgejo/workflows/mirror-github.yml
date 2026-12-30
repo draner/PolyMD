@@ -1,0 +1,75 @@
+name: Mirror to GitHub
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      push_tags:
+        description: "Also mirror all v* release tags"
+        type: boolean
+        default: true
+
+concurrency:
+  group: mirror-github
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Push main and v* tags to GitHub Public Mirror
+        shell: bash
+        env:
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          MIRROR_GITHUB_REPO: ${{ vars.MIRROR_GITHUB_REPO }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          PUSH_TAGS: ${{ inputs.push_tags }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${MIRROR_GITHUB_TOKEN}" ]; then
+            echo "::error::MIRROR_GITHUB_TOKEN secret is missing. Create a Fine-grained GitHub PAT with 'Contents: Read and write' and 'Workflows: Read and write' scoped to the target repo (note: Forgejo disallows the GITHUB_ prefix on Actions secrets and variables)."
+            exit 1
+          fi
+
+          TARGET_REPO="${MIRROR_GITHUB_REPO:-draner/PolyMD}"
+          REMOTE_URL="https://github.com/${TARGET_REPO}.git"
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${MIRROR_GITHUB_TOKEN}" | base64 | tr -d '\n')"
+
+          git_push() {
+            git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push "${REMOTE_URL}" "$@"
+          }
+
+          if [ "${EVENT_NAME}" = "push" ] && [ "${REF_NAME}" = "refs/heads/main" ]; then
+            echo "Mirroring main branch to ${TARGET_REPO}..."
+            git_push "HEAD:refs/heads/main"
+          elif [ "${EVENT_NAME}" = "push" ] && [[ "${REF_NAME}" == refs/tags/v* ]]; then
+            echo "Mirroring tag ${REF_NAME} to ${TARGET_REPO}..."
+            git_push "${REF_NAME}:${REF_NAME}"
+          else
+            echo "Manual mirror dispatch: pushing main branch to ${TARGET_REPO}..."
+            git_push "HEAD:refs/heads/main"
+
+            if [ "${PUSH_TAGS:-true}" != "false" ]; then
+              mapfile -t TAGS < <(git tag -l 'v*')
+              if [ "${#TAGS[@]}" -eq 0 ]; then
+                echo "No v* tags found to mirror."
+              else
+                for tag in "${TAGS[@]}"; do
+                  echo "Mirroring tag refs/tags/${tag}..."
+                  git_push "refs/tags/${tag}:refs/tags/${tag}"
+                done
+              fi
+            fi
+          fi

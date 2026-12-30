@@ -23,7 +23,7 @@ PolyMD/
 
 PolyMD is an open-source project. **Code must never get ahead of user-facing documentation.**
 
-- **Docs in the same change**: Every PR or commit that adds, modifies, or removes a feature, configuration key, CLI command, document format rule, or environment variable MUST update the corresponding documentation (`README.md`, `docs/specs/*`, `docs/architecture.md`, and relevant ADRs) in the same change.
+- **Docs in the same change**: Every PR or commit that adds, modifies, or removes a feature, configuration key, CLI command, document format rule, or environment variable MUST update the corresponding documentation (`README.md`, `ROADMAP.md`, `docs/specs/*`, `docs/architecture.md`, and relevant ADRs) in the same change.
 - **No undocumented behavior**: If a behavior is not documented, it is considered incomplete and fails review.
 - **Consistent changelog**: Maintain `CHANGELOG.md` following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/). Every user-visible change MUST add a clear entry under `## [Unreleased]` (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`).
 
@@ -40,7 +40,7 @@ PolyMD is an open-source project. **Code must never get ahead of user-facing doc
 
 ### Issue tracker
 
-Issues and specs live on Forgejo (`git.renard.xyz`, repo `dranerv/PolyMD`) using the `fj` CLI (`forgejo-cli`). See `docs/agents/issue-tracker.md`.
+Issues and specs live on Forgejo (`git.renard.xyz`, repo `dranerv/PolyMD`) using the `fj` CLI (`forgejo-cli`). Forgejo is the canonical internal forge while GitHub (`draner/PolyMD`) is the unidirectional **Public Mirror** (see `docs/adr/0006-dual-forge-workflow-and-public-roadmap.md` and `docs/agents/issue-tracker.md`).
 
 ### Triage labels
 

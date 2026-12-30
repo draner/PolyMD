@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a new feature or improvement for PolyMD.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [`ROADMAP.md`](https://github.com/draner/PolyMD/blob/main/ROADMAP.md) first to see if this idea is already planned. For open-ended questions, prefer [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What limitation or teaching/authoring workflow challenge are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, configuration key, CLI flag, or UI change you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. Share any workarounds or alternative designs you explored.
