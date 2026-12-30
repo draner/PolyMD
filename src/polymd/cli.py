@@ -1,11 +1,13 @@
 """Command-line interface for PolyMD."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import unicodedata
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated
 
@@ -18,11 +20,16 @@ from polymd.config import (
     CourseAccessConfig,
     CourseEntry,
     CourseManifest,
+    GitCourseSource,
     LocalCourseSource,
     PathTraversalError,
     PlatformConfig,
+    PlatformThemeConfig,
     PolymdConfig,
     SlidesConfig,
+    accessible_ink,
+    compute_accessible_dark_accent,
+    contrast_ratio,
     load_course_manifest,
     load_platform_config,
     load_settings,
@@ -32,6 +39,7 @@ from polymd.markdown import (
     Diagnostic,
     DocumentParseError,
     FrontmatterError,
+    check_markdown_links,
     parse_cohort_report,
     parse_collection,
     parse_lab,
@@ -252,18 +260,183 @@ def _run_validation_check(
         )
 
 
+LIGHT_SURFACE_HEX = "#ffffff"
+DARK_SURFACE_HEX = "#1c1b18"
+WCAG_AA_MIN_RATIO = 4.5
+
+
+def _validate_theme_contrast(
+    theme: PlatformThemeConfig,
+    *,
+    prefix: str,
+    config_path: str,
+) -> list[Diagnostic]:
+    diagnostics: list[Diagnostic] = []
+
+    light_ratio = contrast_ratio(theme.accent, LIGHT_SURFACE_HEX)
+    if light_ratio < WCAG_AA_MIN_RATIO:
+        diagnostics.append(
+            Diagnostic(
+                severity="warning",
+                code="low_contrast_accent",
+                message=(
+                    f"{prefix}.accent ({theme.accent}) has insufficient WCAG AA contrast "
+                    f"({light_ratio:.2f}:1 < {WCAG_AA_MIN_RATIO:.1f}:1) against light surface "
+                    f"{LIGHT_SURFACE_HEX} and white button ink."
+                ),
+                path=config_path,
+                hint=(
+                    f"Choose a darker {prefix}.accent color with at least 4.5:1 contrast "
+                    f"against {LIGHT_SURFACE_HEX} (e.g., '#1e3a8a')."
+                ),
+            )
+        )
+
+    if theme.accent_dark is not None:
+        dark_ratio = contrast_ratio(theme.accent_dark, DARK_SURFACE_HEX)
+        if dark_ratio < WCAG_AA_MIN_RATIO:
+            suggestion = compute_accessible_dark_accent(
+                theme.accent_dark,
+                surface=DARK_SURFACE_HEX,
+                min_ratio=WCAG_AA_MIN_RATIO,
+            )
+            diagnostics.append(
+                Diagnostic(
+                    severity="warning",
+                    code="low_contrast_accent_dark",
+                    message=(
+                        f"{prefix}.accent_dark ({theme.accent_dark}) has insufficient WCAG AA "
+                        f"contrast ({dark_ratio:.2f}:1 < {WCAG_AA_MIN_RATIO:.1f}:1) against "
+                        f"dark surface {DARK_SURFACE_HEX}."
+                    ),
+                    path=config_path,
+                    hint=(
+                        f"Try '{suggestion}' or omit '{prefix}.accent_dark' to use "
+                        "the automatic WCAG AA lightened fallback."
+                    ),
+                )
+            )
+        ink = accessible_ink(theme.accent_dark)
+        ink_ratio = contrast_ratio(ink, theme.accent_dark)
+        if ink_ratio < WCAG_AA_MIN_RATIO:
+            diagnostics.append(
+                Diagnostic(
+                    severity="warning",
+                    code="low_contrast_accent_dark_ink",
+                    message=(
+                        f"{prefix}.accent_dark ({theme.accent_dark}) has insufficient button ink "
+                        f"contrast ({ink_ratio:.2f}:1 < {WCAG_AA_MIN_RATIO:.1f}:1) with {ink}."
+                    ),
+                    path=config_path,
+                    hint=(
+                        f"Adjust '{prefix}.accent_dark' lighter or darker so button text "
+                        "achieves at least 4.5:1 contrast."
+                    ),
+                )
+            )
+
+    return diagnostics
+
+
+def _validate_theme_assets(
+    theme: PlatformThemeConfig,
+    *,
+    prefix: str,
+    base_dir: Path,
+    config_path: str,
+) -> list[Diagnostic]:
+    diagnostics: list[Diagnostic] = []
+    root = base_dir.resolve()
+    for field_name in ("logo", "favicon"):
+        raw_asset = getattr(theme, field_name)
+        if raw_asset is None:
+            continue
+        try:
+            target = resolve_safe_path(root, raw_asset, must_exist=False)
+        except PathTraversalError as exc:
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="path_traversal",
+                    message=f"{prefix}.{field_name} escapes root directory: {exc}",
+                    path=config_path,
+                    hint=(
+                        f"Place the {field_name} file inside the configuration root directory "
+                        "and use a relative path without '..' or external symlinks."
+                    ),
+                )
+            )
+            continue
+        if not target.exists() or not target.is_file():
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="missing_theme_asset",
+                    message=(
+                        f"Declared {prefix}.{field_name} file does not exist: {raw_asset}"
+                    ),
+                    path=config_path,
+                    hint=(
+                        f"Add the asset file at '{raw_asset}' or remove "
+                        f"'{prefix}.{field_name}' from {config_path}."
+                    ),
+                )
+            )
+    return diagnostics
+
+
 def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
     root = course_root.resolve()
+    seen_md_paths: set[Path] = set()
+
+    def scan_markdown_file(rel: str) -> None:
+        try:
+            doc_path = resolve_safe_path(root, rel, must_exist=True)
+        except (PathTraversalError, FileNotFoundError):
+            return
+        if doc_path in seen_md_paths or not doc_path.is_file():
+            return
+        seen_md_paths.add(doc_path)
+        try:
+            text = doc_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return
+        display_rel = doc_path.relative_to(root).as_posix()
+        diagnostics.extend(
+            check_markdown_links(
+                text,
+                doc_path=doc_path,
+                course_root=root,
+                display_path=display_rel,
+            )
+        )
+
+    def scan_markdown_dir(rel_dir: str) -> None:
+        try:
+            dir_path = resolve_safe_path(root, rel_dir, must_exist=True)
+        except (PathTraversalError, FileNotFoundError):
+            return
+        if not dir_path.is_dir():
+            return
+        for md_file in sorted(p for p in dir_path.iterdir() if p.suffix.lower() == ".md"):
+            try:
+                rel_item = md_file.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            scan_markdown_file(rel_item)
 
     def check_lesson(rel: str) -> None:
         _run_validation_check(rel, lambda: parse_lesson(resolve_safe_path(root, rel), root).diagnostics, diagnostics)
+        scan_markdown_file(rel)
 
     def check_solution(rel: str) -> None:
         _run_validation_check(rel, lambda: parse_solution(resolve_safe_path(root, rel), root).diagnostics, diagnostics)
+        scan_markdown_file(rel)
 
     def check_lab(rel: str) -> None:
         _run_validation_check(rel, lambda: parse_lab(resolve_safe_path(root, rel), root).diagnostics, diagnostics)
+        scan_markdown_file(rel)
 
     def check_quiz(rel: str) -> None:
         _run_validation_check(
@@ -271,9 +444,11 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
             lambda: parse_quiz(resolve_safe_path(root, rel), course_root=root, strict=False).diagnostics,
             diagnostics,
         )
+        scan_markdown_file(rel)
 
     def check_page(rel: str) -> None:
         _run_validation_check(rel, lambda: parse_page(resolve_safe_path(root, rel), root).diagnostics, diagnostics)
+        scan_markdown_file(rel)
 
     def check_collection(rel: str) -> None:
         _run_validation_check(
@@ -281,6 +456,7 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
             lambda: parse_collection(resolve_safe_path(root, rel), root, strict=False).diagnostics,
             diagnostics,
         )
+        scan_markdown_dir(rel)
 
     def check_reports(rel: str) -> None:
         _run_validation_check(
@@ -288,9 +464,28 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
             lambda: parse_cohort_report(resolve_safe_path(root, rel), root).diagnostics,
             diagnostics,
         )
+        scan_markdown_dir(rel)
 
     def check_slides(label: str, cfg: SlidesConfig) -> None:
         _run_validation_check(label, lambda: parse_slides(cfg, root).diagnostics, diagnostics)
+        if cfg.source is not None:
+            scan_markdown_file(cfg.source)
+
+    diagnostics.extend(
+        _validate_theme_contrast(
+            manifest.theme,
+            prefix="theme",
+            config_path="course.yaml",
+        )
+    )
+    diagnostics.extend(
+        _validate_theme_assets(
+            manifest.theme,
+            prefix="theme",
+            base_dir=root,
+            config_path="course.yaml",
+        )
+    )
 
     for session in manifest.sessions:
         if session.lesson is not None:
@@ -329,49 +524,261 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
     return diagnostics
 
 
-@app.command()
-def validate(
-    course_dir: Annotated[
-        Path,
-        typer.Argument(help="Path to a course directory containing course.yaml."),
-    ],
-    strict: Annotated[
-        bool,
-        typer.Option("--strict", help="Treat warnings as validation errors (exit code 1)."),
-    ] = False,
-) -> None:
-    """Validate course.yaml, referenced paths, quiz syntax, and document frontmatter."""
-    if not course_dir.exists() or not course_dir.is_dir():
-        typer.echo(f"[ERROR] Course directory does not exist: {course_dir}", err=True)
-        raise typer.Exit(code=1)
+def _emit_validation_result(
+    diagnostics: Sequence[Diagnostic],
+    *,
+    target: Path,
+    mode: str,
+    strict: bool,
+    output_format: str,
+) -> bool:
+    """Print validation diagnostics in text or JSON format and return True if failed."""
+    error_count = sum(1 for diag in diagnostics if diag.severity == "error")
+    warning_count = sum(1 for diag in diagnostics if diag.severity == "warning")
+    failed = error_count > 0 or (strict and warning_count > 0)
 
-    try:
-        manifest = load_course_manifest(course_dir)
-    except ConfigError as exc:
-        typer.echo(f"[ERROR] invalid_course_manifest (course.yaml): {exc}", err=True)
-        typer.echo("Validation failed: 1 error(s), 0 warning(s).")
-        raise typer.Exit(code=1) from exc
+    if output_format == "json":
+        payload = {
+            "valid": not failed,
+            "mode": mode,
+            "target": str(target),
+            "errors": error_count,
+            "warnings": warning_count,
+            "diagnostics": [
+                {
+                    "severity": diag.severity,
+                    "code": diag.code,
+                    "path": diag.path,
+                    "line": diag.line,
+                    "message": diag.message,
+                    "hint": diag.hint,
+                }
+                for diag in diagnostics
+            ],
+        }
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+        return failed
 
-    diagnostics = _validate_manifest_documents(manifest, course_dir)
-    error_count = 0
-    warning_count = 0
     for diag in diagnostics:
         location = f" ({diag.path})" if diag.path else ""
         if diag.line is not None:
             location = f" ({diag.path}:{diag.line})" if diag.path else f" (line {diag.line})"
         label = diag.severity.upper()
         line = f"[{label}] {diag.code}{location}: {diag.message}"
-        if diag.severity == "error":
-            error_count += 1
-            typer.echo(line, err=True)
-        else:
-            warning_count += 1
-            typer.echo(line)
+        is_err = diag.severity == "error"
+        typer.echo(line, err=is_err)
+        if diag.hint:
+            typer.echo(f"  Hint: {diag.hint}", err=is_err)
 
-    failed = error_count > 0 or (strict and warning_count > 0)
     status = "failed" if failed else "passed"
     typer.echo(f"Validation {status}: {error_count} error(s), {warning_count} warning(s).")
-    if failed:
+    return failed
+
+
+def _validate_course_target(course_dir: Path) -> list[Diagnostic]:
+    if not course_dir.exists() or not course_dir.is_dir():
+        return [
+            Diagnostic(
+                severity="error",
+                code="missing_directory",
+                message=f"Course directory does not exist: {course_dir}",
+                path=str(course_dir),
+                hint="Pass an existing course directory containing course.yaml.",
+            )
+        ]
+
+    try:
+        manifest = load_course_manifest(course_dir)
+    except ConfigError as exc:
+        return [
+            Diagnostic(
+                severity="error",
+                code="invalid_course_manifest",
+                message=str(exc),
+                path="course.yaml",
+                hint="Fix the schema or YAML error in course.yaml and re-run validation.",
+            )
+        ]
+
+    return _validate_manifest_documents(manifest, course_dir)
+
+
+def _iter_course_env_refs(course: CourseEntry) -> list[tuple[str, str]]:
+    refs: list[tuple[str, str]] = []
+    if isinstance(course.source, GitCourseSource):
+        if course.source.token_env:
+            refs.append(("source.token_env", course.source.token_env))
+        if course.source.ssh_key_env:
+            refs.append(("source.ssh_key_env", course.source.ssh_key_env))
+    if course.access.student_password_env:
+        refs.append(("access.student_password_env", course.access.student_password_env))
+    if course.access.demo_password_env:
+        refs.append(("access.demo_password_env", course.access.demo_password_env))
+    if course.access.teacher_password_env:
+        refs.append(("access.teacher_password_env", course.access.teacher_password_env))
+    if course.webhook_secret_env:
+        refs.append(("webhook_secret_env", course.webhook_secret_env))
+    return refs
+
+
+def _validate_platform_target(config_path: Path) -> list[Diagnostic]:
+    config_label = config_path.name
+    if not config_path.exists() or not config_path.is_file():
+        return [
+            Diagnostic(
+                severity="error",
+                code="missing_platform_config",
+                message=f"Platform config file does not exist: {config_path}",
+                path=str(config_path),
+                hint="Pass an existing polymd.yaml file path or pass --course for a directory.",
+            )
+        ]
+
+    try:
+        config = load_platform_config(config_path)
+    except ConfigError as exc:
+        return [
+            Diagnostic(
+                severity="error",
+                code="invalid_platform_config",
+                message=str(exc),
+                path=config_label,
+                hint="Fix the schema, path confinement, or YAML error in polymd.yaml.",
+            )
+        ]
+
+    base_dir = config_path.resolve().parent
+    diagnostics: list[Diagnostic] = []
+    diagnostics.extend(
+        _validate_theme_contrast(
+            config.platform.theme,
+            prefix="platform.theme",
+            config_path=config_label,
+        )
+    )
+    diagnostics.extend(
+        _validate_theme_assets(
+            config.platform.theme,
+            prefix="platform.theme",
+            base_dir=base_dir,
+            config_path=config_label,
+        )
+    )
+
+    for entry in config.courses:
+        for field_label, env_name in _iter_course_env_refs(entry):
+            env_value = os.environ.get(env_name)
+            if env_value is None or not env_value.strip():
+                diagnostics.append(
+                    Diagnostic(
+                        severity="warning",
+                        code="unset_env_var",
+                        message=(
+                            f"Environment variable '{env_name}' referenced by course "
+                            f"'{entry.slug}' ({field_label}) is not set or empty."
+                        ),
+                        path=config_label,
+                        hint=(
+                            f"Set '{env_name}' in your environment or .env file "
+                            "before running the server."
+                        ),
+                    )
+                )
+
+        if isinstance(entry.source, LocalCourseSource):
+            local_dir = entry.source.resolved_path
+            if local_dir is None or not local_dir.exists() or not local_dir.is_dir():
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        code="missing_local_course",
+                        message=(
+                            f"Local course directory for '{entry.slug}' does not exist: "
+                            f"{entry.source.path}"
+                        ),
+                        path=f"{entry.slug}/{entry.source.path}",
+                        hint="Create the local course directory or update source.path in polymd.yaml.",
+                    )
+                )
+                continue
+
+            for diag in _validate_course_target(local_dir):
+                prefixed_path = f"{entry.slug}/{diag.path}" if diag.path else entry.slug
+                diagnostics.append(replace(diag, path=prefixed_path))
+
+    return diagnostics
+
+
+def _resolve_validate_mode(target: Path, *, platform: bool, course: bool) -> str:
+    if platform:
+        return "platform"
+    if course:
+        return "course"
+    if target.suffix.lower() in {".yaml", ".yml"} and not target.is_dir():
+        return "platform"
+    return "course"
+
+
+@app.command()
+def validate(
+    target: Annotated[
+        Path,
+        typer.Argument(
+            help="Path to a course directory (containing course.yaml) or a polymd.yaml file."
+        ),
+    ],
+    strict: Annotated[
+        bool,
+        typer.Option("--strict", help="Treat warnings as validation errors (exit code 1)."),
+    ] = False,
+    output_format: Annotated[
+        str,
+        typer.Option("--format", help="Output format: 'text' or 'json'."),
+    ] = "text",
+    platform: Annotated[
+        bool,
+        typer.Option(
+            "--platform",
+            help="Validate target as a polymd.yaml Platform Config file.",
+        ),
+    ] = False,
+    course: Annotated[
+        bool,
+        typer.Option(
+            "--course",
+            help="Validate target as a course directory containing course.yaml.",
+        ),
+    ] = False,
+) -> None:
+    """Validate a course directory or polymd.yaml Platform Config offline."""
+    normalized_format = output_format.strip().lower()
+    if normalized_format not in {"text", "json"}:
+        typer.echo(
+            f"[ERROR] Invalid format '{output_format}'. Expected one of: text, json.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    if platform and course:
+        typer.echo(
+            "[ERROR] Cannot pass both '--platform' and '--course' simultaneously.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    mode = _resolve_validate_mode(target, platform=platform, course=course)
+    diagnostics = (
+        _validate_platform_target(target)
+        if mode == "platform"
+        else _validate_course_target(target)
+    )
+    if _emit_validation_result(
+        diagnostics,
+        target=target,
+        mode=mode,
+        strict=strict,
+        output_format=normalized_format,
+    ):
         raise typer.Exit(code=1)
 
 

@@ -16,6 +16,7 @@ from polymd.markdown.documents import (
 from polymd.markdown.exceptions import DocumentParseError, FrontmatterError, MarkdownError
 from polymd.markdown.exporter import embed_local_images_base64, export_standalone_markdown
 from polymd.markdown.frontmatter import ParsedFrontmatter, split_frontmatter
+from polymd.markdown.links import check_markdown_links
 from polymd.markdown.models import (
     Diagnostic,
     LabCommand,
@@ -80,6 +81,7 @@ __all__ = [
     "SolutionDocument",
     "TeamReport",
     "TocEntry",
+    "check_markdown_links",
     "embed_local_images_base64",
     "export_standalone_markdown",
     "grade_quiz",
