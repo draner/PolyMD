@@ -180,7 +180,7 @@ _QUIZ_CSV_HEADER: tuple[str, ...] = (
 )
 
 
-def _question_sort_key(key: str) -> tuple[int, int | str]:
+def question_sort_key(key: str) -> tuple[int, int | str]:
     return (0, int(key)) if key.isdigit() else (1, key)
 
 
@@ -295,6 +295,21 @@ class QuizRepository:
             rows = session.scalars(stmt).all()
             return [_to_quiz_record(row) for row in rows]
 
+    def delete_submission(self, course_slug: str, submission_id: int) -> bool:
+        """Delete a single submission only when both ``course_slug`` and ``submission_id`` match."""
+        _require_non_empty(course_slug, "course_slug")
+        with self._session_factory() as session:
+            stmt = select(QuizSubmission).where(
+                QuizSubmission.course_slug == course_slug,
+                QuizSubmission.id == submission_id,
+            )
+            row = session.scalar(stmt)
+            if row is None:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
     def get_stats(self, course_slug: str, quiz_id: str | None = None) -> QuizStats:
         """Compute aggregate statistics and per-question accuracy for ``course_slug``."""
         records = self.list_submissions(course_slug, quiz_id=quiz_id)
@@ -329,7 +344,7 @@ class QuizRepository:
 
         per_question_accuracy = {
             key: round((question_correct.get(key, 0) / question_totals[key]) * 100.0, 2)
-            for key in sorted(question_totals, key=_question_sort_key)
+            for key in sorted(question_totals, key=question_sort_key)
         }
 
         count = len(records)

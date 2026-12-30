@@ -17,6 +17,12 @@ platform:
   data_dir: "./data_persist" # Used for cloned Git checkouts & default SQLite DB
   sync_on_startup: true
   sync_timeout_seconds: 120
+  theme: # (v0.2.0) Optional platform-level visual harmony for "/", "/login", and "/admin"
+    accent: "#1e3a8a"
+    accent_dark: "#60a5fa"
+    mode: "auto" # "light" | "dark" | "auto"
+    logo: null # Optional relative path (relative to polymd.yaml)
+    favicon: null # Optional relative path (relative to polymd.yaml)
 
 courses:
   # Example 1: Public remote Git repository, open-access listed course
@@ -73,6 +79,11 @@ courses:
 | `data_dir` | `string` | `"./data_persist"` | Base directory for Git checkouts (`<data_dir>/courses/<slug>`) and default SQLite file. |
 | `sync_on_startup` | `bool` | `true` | Automatically clone/pull Git sources on server startup. |
 | `sync_timeout_seconds` | `int` | `120` | Timeout per Git clone/pull command (`>= 5`). |
+| `theme.accent` | `string` | `"#1e3a8a"` | `(v0.2.0)` Valid 6-digit hex accent color for platform pages (`/`, `/login`, `/admin`). |
+| `theme.accent_dark` | `string \| null` | `null` | `(v0.2.0)` Optional 6-digit hex dark-mode accent; auto-lightened WCAG AA fallback when omitted. |
+| `theme.mode` | `"light" \| "dark" \| "auto"` | `"auto"` | `(v0.2.0)` Default platform color scheme mode (user override persisted in `localStorage`). |
+| `theme.logo` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform logo asset (confined relative to `polymd.yaml`). |
+| `theme.favicon` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform favicon asset (confined relative to `polymd.yaml`). |
 
 ### `courses[]`
 
@@ -124,6 +135,8 @@ courses:
 | `HOST` | `0.0.0.0` | Bind host for `polymd serve`. |
 | `PORT` | `8000` | Bind port for `polymd serve` (`1`–`65535`). |
 
+When launched via `polymd serve`, PolyMD automatically loads `.env` files (UTF-8) into the process environment if present: first `<config_dir>/.env` when `--config` is passed, then `<cwd>/.env` (deduplicated, without walking up parent directories and never reading from `--course` directories). Existing process environment variables always take precedence (`override=False`), and both platform settings and course `*_env` secrets are populated. Programmatic calls to `RuntimeSettings` / `load_settings()` remain process-environment-only.
+
 ---
 
 ## Validation Rules
@@ -135,6 +148,8 @@ courses:
 - `local` sources allow relative paths (including `../...`), resolved against the parent directory of `polymd.yaml`; absolute paths are preserved as resolved absolute paths.
 - `access.mode: "password"` requires a non-empty `student_password_env`. Optional `demo_password_env` and `teacher_password_env` are accepted in both `"public"` and `"password"` modes.
 - Secret values referenced by `*_env` variables are resolved on demand from process environment variables without ever being logged; `build_default_database_url(data_dir)` produces a portable `sqlite:///<abs_posix_path>/polymd.db` URL.
+- `(v0.2.0)` When set, `platform.theme.logo` and `platform.theme.favicon` must be safe relative file paths (`.` is rejected) confined relative to `polymd.yaml` (no `..` traversal, null bytes, absolute prefixes, or escaping symlinks). Declaring `custom_css` or any unsupported key inside `platform.theme` fails validation immediately with a reference to [ADR-0008](../adr/0008-declarative-course-theming-and-layout.md).
+- `(v0.2.0)` **CLI validation (`polymd validate <polymd.yaml>`)**: Auto-detects `.yaml`/`.yml` files as Platform Configs (or accepts `--platform` to force), supporting `--strict` and `--format text|json` (structured stdout JSON with `valid`, `mode`, `target`, `errors`, `warnings`, and `diagnostics`). Verifies `platform.theme` WCAG AA contrast (`>= 4.5:1` warnings against `#ffffff` / `#1c1b18`) and local `logo`/`favicon` existence/confinement (`missing_theme_asset` / `path_traversal`), warns (`unset_env_var`) on unset or empty referenced `*_env` variables (`token_env`, `ssh_key_env`, `student_password_env`, `demo_password_env`, `teacher_password_env`, `webhook_secret_env`) without ever printing secret values, and recursively validates every `source.type: local` course (prefixing diagnostic paths with `<slug>/`).
 - Runtime filesystem access checks resolve candidate paths with `resolve_safe_path()` using canonical `Path.resolve()` and `is_relative_to()` containment, rejecting absolute paths, `..` traversal, null bytes, and symlinks pointing outside the trusted root.
 
 ---

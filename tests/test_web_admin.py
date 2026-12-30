@@ -465,7 +465,7 @@ def test_course_admin_console_access_isolation_and_french_a11y(
         ok_resp = client.get("/c/course-a/admin")
         assert ok_resp.status_code == 200
         _assert_no_external_cdns(ok_resp.text)
-        assert '<html lang="fr">' in ok_resp.text
+        assert '<html lang="fr"' in ok_resp.text
         assert "Matrice de diffusion progressive" in ok_resp.text
         assert "Tout déverrouiller" in ok_resp.text
         assert "Tout verrouiller" in ok_resp.text
@@ -701,6 +701,567 @@ def test_course_admin_drip_bulk_export_import_sync_and_csv_apis(
 
         # Confirm valid JSON shape on drip export even with pretty whitespace
         assert json.loads(client.get("/api/c/course-a/admin/drip/export").text)["matrix"]["s1"]["lesson"] is True
+
+
+def _write_rich_course(tmp_path: Path, slug: str, *, language: str = "en") -> Path:
+    course_dir = tmp_path / f"rich_{slug}"
+    (course_dir / "s1").mkdir(parents=True, exist_ok=True)
+    (course_dir / "s1" / "lesson.md").write_text(
+        "---\ntitle: Intro\n---\n\n# Intro\n\nBody.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "slides.html").write_text(
+        "<!DOCTYPE html><html><body><h1>Slides</h1></body></html>",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "lab.md").write_text(
+        "---\ntitle: Lab 1\n---\n\n# Lab 1\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "quiz.md").write_text(
+        "---\n"
+        'title: "Session 1 Practice Quiz"\n'
+        "single_attempt: false\n"
+        "---\n\n"
+        "#### Question 1: HTTP OK\n"
+        "**Which status code means OK?**\n"
+        "- [ ] A) 200\n"
+        "- [ ] B) 301\n"
+        "- [ ] C) 404\n"
+        "- [ ] D) 500\n\n"
+        "> **Answer: A**\n"
+        "> *Explanation:* 200 OK.\n\n"
+        "#### Question 2: Safe Method\n"
+        "**Which method is safe?**\n"
+        "- [ ] A) DELETE\n"
+        "- [ ] B) GET\n"
+        "- [ ] C) POST\n"
+        "- [ ] D) PATCH\n\n"
+        "> **Answer: B**\n"
+        "> *Explanation:* GET is safe.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s1" / "solution.md").write_text(
+        "---\ntitle: Solution 1\n---\n\n# Solution 1\n",
+        encoding="utf-8",
+    )
+
+    (course_dir / "s2").mkdir(parents=True, exist_ok=True)
+    (course_dir / "s2" / "lesson.md").write_text(
+        "---\ntitle: Deep Dive\n---\n\n# Deep Dive\n",
+        encoding="utf-8",
+    )
+    (course_dir / "s2" / "quiz.md").write_text(
+        "---\n"
+        'title: "Session 2 Quiz"\n'
+        "single_attempt: false\n"
+        "---\n\n"
+        "#### Question 1: Idempotency\n"
+        "**Which method is idempotent?**\n"
+        "- [ ] A) POST\n"
+        "- [ ] B) PUT\n"
+        "- [ ] C) CONNECT\n"
+        "- [ ] D) NONE\n\n"
+        "> **Answer: B**\n"
+        "> *Explanation:* PUT is idempotent.\n",
+        encoding="utf-8",
+    )
+
+    reports_dir = course_dir / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / "README.md").write_text(
+        "---\n"
+        'cohort: "2026"\n'
+        'date: "2026-06-01"\n'
+        "max_score: 20\n"
+        "criteria:\n"
+        '  - key: "arch"\n'
+        '    label: "Architecture"\n'
+        "    max: 10\n"
+        '  - key: "tests"\n'
+        '    label: "Tests"\n'
+        "    max: 10\n"
+        "---\n\n"
+        "# Cohort Summary\n",
+        encoding="utf-8",
+    )
+    (reports_dir / "report_team_alpha.md").write_text(
+        "---\n"
+        'id: "team-alpha"\n'
+        'name: "Team Alpha"\n'
+        'subtitle: "API Security"\n'
+        "members:\n"
+        '  - "Martin Élodie"\n'
+        "scores:\n"
+        "  arch: 9\n"
+        "  tests: 8.5\n"
+        "bonus: 0\n"
+        "---\n\n"
+        "# Team Alpha\n\nSolid engineering.\n",
+        encoding="utf-8",
+    )
+
+    manifest = "\n".join(
+        [
+            'schema_version: "1"',
+            f'title: "Rich Course {slug}"',
+            f"language: {language}",
+            "defaults:",
+            "  first_session_open: true",
+            "  unlock_all: false",
+            "sessions:",
+            '  - id: "s1"',
+            '    title: "Session One"',
+            '    lesson: "s1/lesson.md"',
+            '    slides:',
+            '      html: "s1/slides.html"',
+            '    lab: "s1/lab.md"',
+            '    quiz: "s1/quiz.md"',
+            '    solution: "s1/solution.md"',
+            '  - id: "s2"',
+            '    title: "Session Two"',
+            '    lesson: "s2/lesson.md"',
+            '    quiz: "s2/quiz.md"',
+            "assessments:",
+            "  reports:",
+            '    dir: "reports"',
+            '    title: "Cohort Reports"',
+            "",
+        ]
+    )
+    (course_dir / "course.yaml").write_text(manifest, encoding="utf-8")
+    return course_dir
+
+
+def test_course_admin_v02_kpis_drip_pills_analytics_tabs_exports_and_delete_modal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("R_TEACH", "r-teach")
+    monkeypatch.setenv("R_STUD", "r-stud")
+
+    course_dir = _write_rich_course(tmp_path, "studio", language="en")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "studio",
+                course_dir,
+                mode="password",
+                student_env="R_STUD",
+                teacher_env="R_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        # Submit multi-attempt practice quiz as Élodie Martin (50% then 100%)
+        _login_course(client, "studio", "r-stud")
+        r1 = client.post(
+            "/api/c/studio/quiz/submit",
+            json={
+                "session_id": "s1",
+                "student_name": "Élodie Martin",
+                "answers": {"1": "A", "2": "C"},
+            },
+        )
+        assert r1.status_code == 200
+        r2 = client.post(
+            "/api/c/studio/quiz/submit",
+            json={
+                "session_id": "s1",
+                "student_name": "Élodie Martin",
+                "answers": {"1": "A", "2": "B"},
+            },
+        )
+        assert r2.status_code == 200
+
+        # Submit one attempt with an unanswered question as Bob Lee
+        r3 = client.post(
+            "/api/c/studio/quiz/submit",
+            json={
+                "session_id": "s1",
+                "student_name": "Bob Lee",
+                "answers": {"1": "D"},
+            },
+        )
+        assert r3.status_code == 200
+
+        # Insert an archived quiz submission directly via quiz_repo
+        app.state.polymd.quiz_repo.create_submission(
+            course_slug="studio",
+            student_name="Élodie Martin",
+            quiz_id="legacy-q0",
+            is_single_attempt=False,
+            score=1.0,
+            total=1.0,
+            percentage=100.0,
+            answers_json={"selected": {"1": "A"}, "correct": {"1": True}},
+        )
+
+        # Authenticate as teacher
+        client.cookies.clear()
+        _login_course(client, "studio", "r-teach")
+
+        # Default view (aggregation=best)
+        resp = client.get("/c/studio/admin")
+        assert resp.status_code == 200
+        html = resp.text
+        _assert_no_external_cdns(html)
+        # Zero inline <script> blocks (external /static/js/admin-course.js only)
+        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.IGNORECASE)
+        assert 'src="/static/js/admin-course.js"' in html
+        assert 'aria-live="polite"' in html
+
+        # 1. 4 top KPI summary cards (.kpi-grid-4)
+        assert "kpi-grid-4" in html
+        assert "data-kpi-sessions" in html
+        assert "data-kpi-students" in html
+        assert "data-kpi-submissions" in html
+        assert "data-kpi-drip-pct" in html
+        assert ">2<" in html  # 2 sessions & 2 distinct students
+        assert ">4<" in html  # 4 total submissions
+
+        # 2. Color-coded Drip Content pills + direct slide projection link + bulk presets
+        assert "drip-pill" in html
+        assert "data-drip-toggle" in html
+        assert "is-on-lesson" in html
+        assert "is-off" in html
+        assert 'href="/c/studio/slides/s1"' in html
+        assert "Unlock all" in html
+        assert "Exam mode" in html
+        assert "Lock all" in html
+        assert 'href="/api/c/studio/admin/drip/export"' in html
+        assert "data-admin-drip-import-form" in html
+
+        # 3. Global Score Aggregation Policy selector + 3 accessible tabs
+        assert 'data-aggregation-select' in html
+        assert 'value="best"' in html
+        assert 'value="latest"' in html
+        assert 'value="first"' in html
+        assert 'role="tablist"' in html
+        assert html.count('role="tab"') >= 3
+        assert 'id="admin-tab-quiz"' in html
+        assert 'id="admin-tab-gradebook"' in html
+        assert 'id="admin-tab-submissions"' in html
+        assert 'id="admin-panel-quiz"' in html
+        assert 'id="admin-panel-gradebook"' in html
+        assert 'id="admin-panel-submissions"' in html
+
+        # By Quiz split master-detail drilldown + archived quiz badge + distractors
+        assert "split-5-7" in html
+        assert "legacy-q0" in html
+        assert "Archived" in html
+        assert "bar-row" in html
+        assert "Unanswered" in html or "unanswered" in html.lower()
+        assert "A:" in html and "B:" in html and "C:" in html and "D:" in html
+
+        # Gradebook matrix: Normalized Student Key, Cohort Report, archived col, Excel FR, exports
+        assert "elodie martin" in html
+        assert "bob lee" in html
+        assert "17.5" in html  # Cohort Report score (9 + 8.5)
+        assert "Cohort report" in html
+        assert "data-gb-search" in html
+        assert "data-excel-fr-toggle" in html
+        assert 'href="/api/c/studio/admin/export/gradebook.csv?aggregation=best"' in html
+        assert 'href="/api/c/studio/admin/export/quiz.csv?quiz_id=s1&amp;aggregation=best"' in html
+        assert 'href="/api/c/studio/admin/export/analytics.json?aggregation=best"' in html
+        assert 'href="/api/c/studio/admin/quiz/export.csv"' in html
+
+        # Submissions tab + accessible delete modal (NO score edit, NO bulk wipe)
+        assert "data-sub-filter" in html
+        assert "data-delete-submission-btn" in html
+        assert 'role="dialog"' in html
+        assert 'aria-modal="true"' in html
+        assert "delete-submission-modal" in html
+        assert "edit-score" not in html.lower()
+        assert "bulk-delete" not in html.lower()
+        assert "wipe" not in html.lower()
+        assert "purge" not in html.lower()
+
+        # Aggregation switching via query param reflects server-side policy
+        resp_first = client.get("/c/studio/admin?aggregation=first")
+        assert resp_first.status_code == 200
+        first_html = resp_first.text
+        assert 'value="first" selected' in first_html
+        assert 'href="/api/c/studio/admin/export/gradebook.csv?aggregation=first"' in first_html
+        assert "50.0%" in first_html  # Élodie's first attempt was 1/2 (50.0%)
+
+        # Invalid aggregation policy returns 400
+        assert client.get("/c/studio/admin?aggregation=invalid").status_code == 400
+
+        # Dedicated JS asset served offline with key handlers
+        js_resp = client.get("/static/js/admin-course.js")
+        assert js_resp.status_code == 200
+        js = js_resp.text
+        assert "/api/c/" not in js or "admin/analytics" in js
+        assert "DELETE" in js
+        assert "Escape" in js
+        assert "delimiter=semicolon" in js or "semicolon" in js
+        assert "bom" in js
+        assert "data-drip-progress-pill" in js
+        assert "edit-score" not in js.lower()
+        assert "bulk-delete" not in js.lower()
+
+
+def test_course_admin_submissions_not_capped_at_50(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CAP_TEACH", "cap-teach")
+    monkeypatch.setenv("CAP_STUD", "cap-stud")
+    course_dir = _write_course(tmp_path, "cap-course", title="Cap Course", language="en")
+    config = _build_config(
+        tmp_path,
+        [
+            _local_entry(
+                "cap-course",
+                course_dir,
+                mode="password",
+                student_env="CAP_STUD",
+                teacher_env="CAP_TEACH",
+            ),
+        ],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+
+    with TestClient(app) as client:
+        for idx in range(55):
+            app.state.polymd.quiz_repo.create_submission(
+                course_slug="cap-course",
+                student_name=f"Student {idx:02d}",
+                quiz_id="s1",
+                is_single_attempt=False,
+                score=1.0,
+                total=2.0,
+                percentage=50.0,
+                answers_json={"selected": {"1": "A"}, "correct": {"1": True, "2": False}},
+            )
+        _login_course(client, "cap-course", "cap-teach")
+        resp = client.get("/c/cap-course/admin")
+        assert resp.status_code == 200
+        assert "Student 00" in resp.text
+        assert "Student 54" in resp.text
+        assert resp.text.count("data-delete-submission-btn") == 55
+
+
+def test_admin_tablist_skips_global_keyboard_handler_and_dead_drip_handlers_removed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    monkeypatch.setenv("TAB_TEACH", "tab-teach")
+    course_dir = _write_course(tmp_path, "tab-course", include_quiz=False)
+    config = _build_config(
+        tmp_path,
+        [_local_entry("tab-course", course_dir, mode="public", teacher_env="TAB_TEACH")],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+    with TestClient(app) as client:
+        _login_course(client, "tab-course", "tab-teach")
+        resp = client.get("/c/tab-course/admin")
+        assert resp.status_code == 200
+        assert "data-custom-tablist" in resp.text
+
+        # When there are no quizzes, Detailed Quiz CSV link must NOT carry a navigating href.
+        assert 'data-export-quiz' in resp.text
+        assert 'href="/api/c/tab-course/admin/export/quiz.csv?quiz_id=' not in resp.text
+        assert 'aria-disabled="true"' in resp.text
+
+    # Dead legacy Drip handlers must be removed from polymd.js.
+    polymd_js = Path("src/polymd/web/static/js/polymd.js").read_text(encoding="utf-8")
+    assert "applyDripMatrixToDom" not in polymd_js
+    assert "data-drip-bulk" not in polymd_js
+    assert "data-drip-import-form" not in polymd_js
+    assert 'querySelectorAll("[data-drip-toggle]")' not in polymd_js
+
+    # Verify initAccessibleTabs skips [data-custom-tablist] / [data-course-admin] tablists.
+    node_script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('src/polymd/web/static/js/polymd.js', 'utf8');
+
+function makeTablist(opts) {
+  const listeners = [];
+  const tabs = [{ focusCalled: 0, focus() { this.focusCalled++; } }, { focusCalled: 0, focus() { this.focusCalled++; } }, { focusCalled: 0, focus() { this.focusCalled++; } }];
+  return {
+    tabs,
+    listeners,
+    hasAttribute(name) { return Boolean(opts.attrs && opts.attrs[name]); },
+    closest(sel) {
+      if (opts.insideCourseAdmin && sel.includes('data-course-admin')) return {};
+      if (opts.insideAdminAnalytics && sel.includes('data-admin-analytics')) return {};
+      return null;
+    },
+    querySelectorAll(sel) { return sel === '[role="tab"]' ? tabs : []; },
+    addEventListener(type, fn) { listeners.push({ type, fn }); },
+  };
+}
+
+const adminTablist = makeTablist({ attrs: { 'data-custom-tablist': true }, insideCourseAdmin: true });
+const studentTablist = makeTablist({ attrs: {} });
+let domLoaded = null;
+
+const doc = {
+  activeElement: studentTablist.tabs[0],
+  documentElement: { setAttribute() {}, getAttribute() { return null; } },
+  addEventListener(ev, fn) { if (ev === 'DOMContentLoaded') domLoaded = fn; },
+  querySelectorAll(sel) {
+    if (sel === '[role="tablist"]') return [adminTablist, studentTablist];
+    return [];
+  },
+  querySelector() { return null; },
+  getElementById() { return null; },
+};
+
+vm.runInNewContext(code, {
+  document: doc,
+  window: { addEventListener() {}, matchMedia: () => ({ matches: false }), localStorage: { getItem() { return null; }, setItem() {} } },
+  navigator: {},
+  CSS: { escape: (s) => s },
+  URL,
+  URLSearchParams,
+  console,
+  setTimeout,
+  clearTimeout,
+});
+domLoaded();
+
+if (adminTablist.listeners.length !== 0) {
+  console.error('FAIL: admin tablist got keydown listener from polymd.js');
+  process.exit(1);
+}
+if (studentTablist.listeners.length !== 1) {
+  console.error('FAIL: student tablist should have 1 listener, got ' + studentTablist.listeners.length);
+  process.exit(1);
+}
+studentTablist.listeners[0].fn({ key: 'ArrowRight', preventDefault() {} });
+if (studentTablist.tabs[1].focusCalled !== 1) {
+  console.error('FAIL: student tablist ArrowRight did not focus tab 1');
+  process.exit(1);
+}
+console.log('OK');
+"""
+    proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"node failed: {proc.stderr or proc.stdout}"
+
+
+def test_admin_course_js_resyncs_gradebook_head_and_disables_quiz_csv_without_quiz() -> None:
+    import subprocess
+
+    admin_js = Path("src/polymd/web/static/js/admin-course.js").read_text(encoding="utf-8")
+    assert "data-gb-table-head" in admin_js
+    assert 'removeAttribute("href")' in admin_js
+
+    node_script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('src/polymd/web/static/js/admin-course.js', 'utf8');
+
+function mkNode(tag) {
+  const attrs = {};
+  const children = [];
+  let text = '';
+  return {
+    tagName: tag.toUpperCase(),
+    className: '',
+    hidden: false,
+    disabled: false,
+    children,
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+    appendChild(child) { children.push(child); return child; },
+    addEventListener() {},
+    get textContent() {
+      if (children.length) {
+        return children.map((c) => c.textContent || '').join('');
+      }
+      return text;
+    },
+    set textContent(v) {
+      text = String(v);
+      children.length = 0;
+    },
+  };
+}
+
+const gbHead = mkNode('thead');
+const gbBody = mkNode('tbody');
+const quizLink = mkNode('a');
+quizLink.setAttribute('href', '/api/c/demo/admin/export/quiz.csv?quiz_id=old-q');
+const nodes = {
+  '[data-gb-table-head]': gbHead,
+  '[data-gb-table-body]': gbBody,
+  '[data-export-quiz]': quizLink,
+};
+
+const root = {
+  getAttribute(k) {
+    if (k === 'data-analytics-url') return '/api/c/demo/admin/analytics';
+    if (k === 'data-export-quiz-url') return '/api/c/demo/admin/export/quiz.csv';
+    if (k === 'data-selected-quiz') return 'archived-q1';
+    if (k === 'data-has-cohort') return 'false';
+    if (k === 'data-i18n') return JSON.stringify({ student_column: 'Student', archived_short: 'arch.', gb_completed_col: 'Completed', gb_avg_attempted_col: 'Avg (att.)', gb_avg_all_col: 'Avg (all)' });
+    return null;
+  },
+  querySelector(sel) { return nodes[sel] || null; },
+  querySelectorAll() { return []; },
+};
+
+let domLoaded = null;
+const payload = {
+  aggregation: 'best',
+  summary: { distinct_students: 0, total_submissions: 0, active_quiz_count: 0 },
+  quizzes: [],
+  gradebook: { quizzes: [{ quiz_id: 's1', archived: false }], rows: [] },
+  submissions: [],
+};
+
+vm.runInNewContext(code, {
+  document: {
+    activeElement: null,
+    addEventListener(ev, fn) { if (ev === 'DOMContentLoaded') domLoaded = fn; },
+    querySelector(sel) { return sel === '[data-course-admin]' ? root : null; },
+    querySelectorAll() { return []; },
+    getElementById() { return null; },
+    createElement: mkNode,
+    createTextNode(t) { return { textContent: String(t) }; },
+    body: { contains() { return false; } },
+  },
+  window: { location: { href: 'http://localhost/c/demo/admin' }, history: { replaceState() {} } },
+  fetch: async () => ({ ok: true, json: async () => payload }),
+  URL,
+  URLSearchParams,
+  console,
+});
+
+(async () => {
+  domLoaded();
+  await new Promise((r) => setTimeout(r, 20));
+  if (quizLink.hasAttribute('href')) {
+    console.error('FAIL: quizLink should not have href when no quizzes remain');
+    process.exit(1);
+  }
+  if (quizLink.getAttribute('aria-disabled') !== 'true') {
+    console.error('FAIL: quizLink should be aria-disabled=true');
+    process.exit(1);
+  }
+  const headText = gbHead.textContent;
+  if (!headText.includes('s1') || headText.includes('archived-q1')) {
+    console.error('FAIL: gbHead was not resynced: ' + headText);
+    process.exit(1);
+  }
+  console.log('OK');
+})();
+"""
+    proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"node failed: {proc.stderr or proc.stdout}"
+
+
 
 
 

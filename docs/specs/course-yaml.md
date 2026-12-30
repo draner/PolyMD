@@ -23,7 +23,19 @@ language: "en" # "en" | "fr"
 repo_url: "https://git.example.org/org/intro-python" # Optional link in footer/header
 
 theme:
-  accent: "#1e3a8a" # Optional hex accent color
+  accent: "#1e3a8a" # Optional 6-digit hex accent color
+  accent_dark: "#60a5fa" # (v0.2.0) Optional dark-mode hex accent (auto-lightened WCAG AA fallback if omitted)
+  mode: "auto" # (v0.2.0) "light" | "dark" | "auto" (user override persisted in localStorage)
+  logo: "assets/logo.svg" # (v0.2.0) Optional course-confined relative image path
+  favicon: "assets/favicon.svg" # (v0.2.0) Optional course-confined relative icon path
+  font: "editorial" # (v0.2.0) "sans" | "serif" | "editorial" (100% offline font stacks)
+
+layout: # (v0.2.0) Optional declarative Course Layout settings
+  sessions_view: "timeline" # "timeline" | "grid" | "compact"
+  show_toc: true # Show sticky scrollspy table of contents on lesson/solution views
+  show_durations: true # Show duration badges on course and session views
+  default_tab: null # Optional initial tab: "lesson" | "slides" | "lab" | "quiz" | "solution"
+  content_width: "standard" # "standard" | "wide"
 
 defaults:
   # Initial Drip Content state applied when no database state exists yet
@@ -93,6 +105,16 @@ assessments:
 | `language` | `"en" \| "fr"` | No (`"en"`) | UI language for this course. |
 | `repo_url` | `string \| null` | No (`null`) | Optional public repository link. |
 | `theme.accent` | `string` | No (`"#1e3a8a"`) | Valid 6-digit hex color used for primary accents. |
+| `theme.accent_dark` | `string \| null` | No (`null`) | `(v0.2.0)` Optional 6-digit hex accent used in dark mode. When omitted, PolyMD computes a deterministic WCAG AA auto-lightened fallback. |
+| `theme.mode` | `"light" \| "dark" \| "auto"` | No (`"auto"`) | `(v0.2.0)` Default color scheme mode; users can override it client-side (persisted in `localStorage`). |
+| `theme.logo` | `string \| null` | No (`null`) | `(v0.2.0)` Optional relative path to a local course logo asset (confined to the course root). |
+| `theme.favicon` | `string \| null` | No (`null`) | `(v0.2.0)` Optional relative path to a local course favicon asset (confined to the course root). |
+| `theme.font` | `"sans" \| "serif" \| "editorial"` | No (`"editorial"`) | `(v0.2.0)` Offline-first typography preset (zero external font CDNs). |
+| `layout.sessions_view` | `"timeline" \| "grid" \| "compact"` | No (`"timeline"`) | `(v0.2.0)` Default display mode for the course Sessions list. |
+| `layout.show_toc` | `bool` | No (`true`) | `(v0.2.0)` Display the sticky scrollspy table of contents on `lesson` and `solution` views. |
+| `layout.show_durations` | `bool` | No (`true`) | `(v0.2.0)` Display duration metadata on course and session views. |
+| `layout.default_tab` | `"lesson" \| "slides" \| "lab" \| "quiz" \| "solution" \| null` | No (`null`) | `(v0.2.0)` Optional default tab opened on a session view when configured and unlocked. |
+| `layout.content_width` | `"standard" \| "wide"` | No (`"standard"`) | `(v0.2.0)` Reading column width preset for long-form content. |
 | `defaults.first_session_open` | `bool` | No (`true`) | When initializing Drip Content, open the first session's `lesson`, `slides`, `lab`, and `quiz` (leaving `solution` locked). |
 | `defaults.unlock_all` | `bool` | No (`false`) | When initializing Drip Content, unlock all sessions and content types. |
 
@@ -125,4 +147,13 @@ assessments:
 
 ### Path Validation Rules
 
-All declared file and directory paths (`sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`.
+All declared file and directory paths (`theme.logo`, `theme.favicon`, `sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`.
+
+### Declarative Theming Constraints (`v0.2.0`)
+
+All `theme` and `layout` keys remain optional under `schema_version: "1"` for full backward compatibility with `v0.1.0` manifests. Arbitrary `custom_css`, custom JavaScript, and Jinja2 template overrides inside course repositories are intentionally disallowed (see [ADR-0008](../adr/0008-declarative-course-theming-and-layout.md)); declaring `custom_css` or any unsupported key inside `theme` fails validation immediately with a reference to ADR-0008. `theme.logo` and `theme.favicon` must point to relative file paths (`.` is rejected).
+
+`polymd validate <course_dir>` enforces these authoring rules offline (with optional `--strict` and `--format text|json`, plus `--course` override):
+- **Theme assets**: Verifies declared `theme.logo` and `theme.favicon` exist as files inside the course root (`missing_theme_asset` / `path_traversal` errors with hints).
+- **WCAG AA contrast (`>= 4.5:1`)**: Checks `theme.accent` against light surface `#ffffff` (and white button ink) and explicitly declared `theme.accent_dark` against dark surface `#1c1b18` (and `accessible_ink()` button text), emitting warnings (`low_contrast_accent`, `low_contrast_accent_dark`, `low_contrast_accent_dark_ink`) with ratio and suggested-hex hints (exit code `1` under `--strict`). When `theme.accent_dark` is omitted, no dark-accent warning is emitted because PolyMD computes an automatic WCAG AA lightened fallback.
+- **Relative Markdown links & local images**: Scans manifest-referenced documents (and `.md` files inside declared `collections` and `reports` directories) offline, skipping YAML frontmatter, fenced code blocks (`` ``` `` / `~~~`), inline code spans, pure `#` anchors / `?query` references, and external URI schemes (`http://`, `https://`, `mailto:`, `tel:`, `data:`, etc.). Missing targets emit `broken_link` / `broken_image` errors and targets escaping the course root (including symlinks and absolute/Windows drive paths) emit `path_traversal` errors with 1-based line numbers and actionable hints. Unreferenced/orphan `.md` files are NOT warned about by default.

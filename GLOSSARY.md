@@ -17,6 +17,14 @@ Canonical vocabulary for **PolyMD**. Use these terms consistently across code, t
   - _Avoid_: syllabus config, metadata file.
 - **Session**: An ordered teaching unit inside a Course (e.g., a lecture, lab session, or bonus capsule), containing optional `lesson`, `slides`, `lab`, `quiz`, and `solution` content items.
   - _Avoid_: chapter, week (unless explicitly titled that way by a course author).
+- **Course Theme**: The declarative visual tokens in a **Course Manifest** (`theme:`) controlling a **Course**'s light and dark accent colors, color scheme mode (`light`, `dark`, `auto`), local branding assets, and offline typography preset.
+  - _Avoid_: stylesheet, CSS skin.
+- **Course Layout**: The declarative presentation settings in a **Course Manifest** (`layout:`) controlling how **Sessions** and reading aids (such as session list view, table of contents, durations, default tab, and content width) are displayed.
+  - _Avoid_: template config, theme override.
+- **Starter Template**: A packaged blueprint scaffolded by `polymd init` containing a valid **Course Manifest**, sample **Document Types**, and Marp CI workflows.
+  - _Avoid_: boilerplate, skeleton repo.
+- **UI Locale**: A dynamically discovered translation catalog providing localized web interface strings for the **Platform** and **Courses**, decoupled from the fixed Markdown syntax of **Document Types**.
+  - _Avoid_: language pack, i18n bundle.
 
 ## Content & Document Types
 
@@ -33,6 +41,10 @@ Canonical vocabulary for **PolyMD**. Use these terms consistently across code, t
 - **Exam Mode**: A bulk Drip Content preset for a Course that unlocks only `quiz` content types and hides `lesson`, `slides`, `lab`, and `solution` content types.
 - **Quiz Submission**: A persisted, server-graded attempt by a student on a session quiz or final exam, scoped by `course_slug` and identified by a **Normalized Student Key**.
 - **Normalized Student Key**: A canonical, accent-stripped, lowercased, token-sorted form of a student's full name used to deduplicate single-attempt exams and group statistics consistently.
+- **Gradebook**: The consolidated per-**Course** matrix mapping each student (by **Normalized Student Key**) to their retained **Quiz Submission** scores across configured quizzes, completion count, averages, and optional **Cohort Report** score.
+  - _Avoid_: score sheet, student ledger, results table.
+- **Score Aggregation Policy**: The rule (`best`, `latest`, or `first`) selecting which **Quiz Submission** represents a student's score on a multi-attempt quiz when computing **Gradebook** rows and per-quiz statistics.
+  - _Avoid_: deduplication strategy, attempt filter.
 
 ## Access & Visibility
 

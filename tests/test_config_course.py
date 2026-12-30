@@ -98,6 +98,16 @@ class TestLoadCourseManifestHappyPath:
         assert manifest.language == "en"
         assert manifest.repo_url == "https://git.example.org/org/intro-python"
         assert manifest.theme.accent == "#1e3a8a"
+        assert manifest.theme.accent_dark is None
+        assert manifest.theme.mode == "auto"
+        assert manifest.theme.logo is None
+        assert manifest.theme.favicon is None
+        assert manifest.theme.font == "editorial"
+        assert manifest.layout.sessions_view == "timeline"
+        assert manifest.layout.show_toc is True
+        assert manifest.layout.show_durations is True
+        assert manifest.layout.default_tab is None
+        assert manifest.layout.content_width == "standard"
         assert manifest.defaults.first_session_open is True
         assert manifest.defaults.unlock_all is False
 
@@ -165,6 +175,16 @@ class TestLoadCourseManifestHappyPath:
         assert manifest.language == "en"
         assert manifest.repo_url is None
         assert manifest.theme.accent == "#1e3a8a"
+        assert manifest.theme.accent_dark is None
+        assert manifest.theme.mode == "auto"
+        assert manifest.theme.logo is None
+        assert manifest.theme.favicon is None
+        assert manifest.theme.font == "editorial"
+        assert manifest.layout.sessions_view == "timeline"
+        assert manifest.layout.show_toc is True
+        assert manifest.layout.show_durations is True
+        assert manifest.layout.default_tab is None
+        assert manifest.layout.content_width == "standard"
         assert manifest.defaults.first_session_open is True
         assert manifest.defaults.unlock_all is False
         assert manifest.sessions == []
@@ -213,6 +233,43 @@ assessments: {}
 
         assert manifest.has_resources() is False
         assert manifest.has_assessments() is False
+
+    def test_parses_v020_theme_and_layout_options(self, tmp_path: Path) -> None:
+        course_file = tmp_path / "course.yaml"
+        course_file.write_text(
+            """\
+schema_version: "1"
+title: "Themed Course"
+theme:
+  accent: "#2d5a3f"
+  accent_dark: "#6ee7b7"
+  mode: "dark"
+  logo: "assets\\\\logo.svg"
+  favicon: "assets\\\\favicon.svg"
+  font: "serif"
+layout:
+  sessions_view: "grid"
+  show_toc: false
+  show_durations: false
+  default_tab: "lab"
+  content_width: "wide"
+""",
+            encoding="utf-8",
+        )
+
+        manifest = load_course_manifest(course_file)
+
+        assert manifest.theme.accent == "#2d5a3f"
+        assert manifest.theme.accent_dark == "#6ee7b7"
+        assert manifest.theme.mode == "dark"
+        assert manifest.theme.logo == "assets/logo.svg"
+        assert manifest.theme.favicon == "assets/favicon.svg"
+        assert manifest.theme.font == "serif"
+        assert manifest.layout.sessions_view == "grid"
+        assert manifest.layout.show_toc is False
+        assert manifest.layout.show_durations is False
+        assert manifest.layout.default_tab == "lab"
+        assert manifest.layout.content_width == "wide"
 
 
 class TestLoadCourseManifestErrors:
@@ -481,6 +538,134 @@ theme:
 
         manifest = load_course_manifest(manifest_file)
         assert manifest.theme.accent == good_color
+
+    @pytest.mark.parametrize(
+        "bad_color",
+        ["", "60a5fa", "#fff", "#60a5f", "#60a5faff", "#zzzzzz", "blue"],
+    )
+    def test_rejects_invalid_theme_accent_dark_hex(self, tmp_path: Path, bad_color: str) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            f"""\
+title: "Course"
+theme:
+  accent_dark: "{bad_color}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_course_manifest(manifest_file)
+
+    @pytest.mark.parametrize("bad_mode", ["system", "sepia", ""])
+    def test_rejects_invalid_theme_mode(self, tmp_path: Path, bad_mode: str) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            f"""\
+title: "Course"
+theme:
+  mode: "{bad_mode}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_course_manifest(manifest_file)
+
+    @pytest.mark.parametrize("bad_font", ["mono", "comic-sans", ""])
+    def test_rejects_invalid_theme_font(self, tmp_path: Path, bad_font: str) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            f"""\
+title: "Course"
+theme:
+  font: "{bad_font}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_course_manifest(manifest_file)
+
+    def test_rejects_custom_css_referencing_adr_0008(self, tmp_path: Path) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            """\
+title: "Course"
+theme:
+  custom_css: "assets/override.css"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match=r"(?s)custom_css.*ADR-0008"):
+            load_course_manifest(manifest_file)
+
+    def test_rejects_extra_theme_keys_referencing_adr_0008(self, tmp_path: Path) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            """\
+title: "Course"
+theme:
+  custom_js: "assets/hack.js"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match=r"(?s)custom_js.*ADR-0008"):
+            load_course_manifest(manifest_file)
+
+    @pytest.mark.parametrize("field_name", ["sessions_view", "default_tab", "content_width"])
+    def test_rejects_invalid_layout_enums(self, tmp_path: Path, field_name: str) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            f"""\
+title: "Course"
+layout:
+  {field_name}: "invalid_value"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_course_manifest(manifest_file)
+
+    @pytest.mark.parametrize("field_name", ["logo", "favicon"])
+    @pytest.mark.parametrize(
+        "bad_path",
+        [
+            "../escape.svg",
+            "assets/../../escape.png",
+            "/etc/logo.svg",
+            "C:\\logo.png",
+            "\\\\server\\share\\logo.svg",
+            ".",
+            "",
+            "   ",
+        ],
+    )
+    def test_rejects_bad_theme_asset_paths(
+        self, tmp_path: Path, field_name: str, bad_path: str
+    ) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        escaped = bad_path.replace("\\", "\\\\")
+        manifest_file.write_text(
+            f"""\
+title: "Course"
+theme:
+  {field_name}: "{escaped}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_course_manifest(manifest_file)
+
+    def test_rejects_null_byte_in_theme_asset_path(self, tmp_path: Path) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            """\
+title: "Course"
+theme:
+  logo: "assets/logo\\u0000.svg"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_course_manifest(manifest_file)
 
 
 class TestRelativePathValidation:

@@ -3,12 +3,12 @@
 {% block title %}{{ t(lang, "errors.page_title", code=status_code, title=platform.title) }}{% endblock %}
 
 {% block content %}
-<section class="max-w-xl mx-auto my-12 bg-white border border-slate-200 rounded-xl p-8 shadow-sm text-center">
-  <p class="text-sm font-mono font-semibold text-slate-600 uppercase tracking-wider">{{ status_code }}</p>
-  <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ error_title }}</h1>
-  <p class="mt-3 text-sm text-slate-700 leading-relaxed">{{ error_message }}</p>
+<section class="polymd-card studio-error-card max-w-xl mx-auto my-12 p-8 text-center">
+  <p class="studio-error-code text-sm polymd-mono font-semibold uppercase tracking-wider">{{ status_code }}</p>
+  <h1 class="studio-display-title mt-2 text-2xl font-bold">{{ error_title }}</h1>
+  <p class="studio-card-body mt-3 text-sm leading-relaxed">{{ error_message }}</p>
   <div class="mt-6">
-    <a href="/" class="polymd-btn-primary inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-90">
+    <a href="/" class="btn btn-accent">
       <i data-lucide="arrow-left" class="w-4 h-4" aria-hidden="true"></i>
       <span>{{ t(lang, "errors.back_home") }}</span>
     </a>

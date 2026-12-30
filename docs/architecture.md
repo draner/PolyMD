@@ -1,6 +1,6 @@
 # PolyMD Architecture
 
-This document describes the architecture for PolyMD `v0.1.0`. Key design choices are captured in [`docs/adr/`](adr/).
+This document describes the architecture for PolyMD `v0.2.0`. Key design choices are captured in [`docs/adr/`](adr/).
 
 ---
 
@@ -54,7 +54,7 @@ src/polymd/
 ├── auth/                # Cookie signing, role resolution, anti-bruteforce, rate limiter
 ├── i18n/                # FR / EN translation catalogs and lookup helpers
 ├── web/                 # FastAPI app, routes, Jinja2 templates, vendored static assets
-└── templates_scaffold/  # Course skeleton + Forgejo/GitHub Actions Marp CI workflows (non-dot template names materialized on `polymd init`)
+└── templates_scaffold/  # Packaged Starter Templates (<template>/<lang>/, e.g. full/en, full/fr) + non-dot .gitignore and Marp CI workflows materialized on `polymd init`
 ```
 
 ---
@@ -64,22 +64,26 @@ src/polymd/
 | Route | Auth / Role | Purpose |
 |---|---|---|
 | `GET /healthz` | Public | Lightweight container healthcheck (`200 OK`). |
+| `GET /platform/theme/logo` | Public | Serve optional `platform.theme.logo` confined relative to `polymd.yaml` (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
+| `GET /platform/theme/favicon` | Public | Serve optional `platform.theme.favicon` confined relative to `polymd.yaml` (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
 | `GET /` | Public | Platform catalog listing all courses with `listed: true`. |
 | `GET /login` / `POST /login` | Public | Super-Admin sign-in portal (`POLYMD_ADMIN_KEY`). |
 | `GET /logout` | Any | Clear `polymd_admin_session` cookie (supports `?course=<slug>` for a single course cookie or `?all=1` to clear all course cookies). |
 | `GET /admin` | `super-admin` | Global console: all `listed` and `unlisted` Courses, Sync State, manual sync triggers, platform metrics (`303` redirect to `/login?next=/admin` when unauthenticated; `403` for course-scoped roles). |
 | `POST /api/admin/sync/{slug}` | `super-admin` | Trigger serialized Course sync and invalidate cached manifest (`401` when unauthenticated; `403` for course-scoped roles). |
 | `POST /api/webhooks/sync/{slug}` | Webhook Secret | Secured Git push webhook endpoint: rate-limited (`429`), constant-time signature verification (`403` unconfigured / `401` invalid), serialized sync, and manifest cache invalidation. |
-| `GET /c/{slug}` | Course Access Mode | Course home: overview, Drip Content progress, ordered Session timeline. |
+| `GET /c/{slug}` | Course Access Mode | Course home: 2-column Polytechnique Studio Syllabus Workbench honoring `layout.sessions_view` (`timeline \| grid \| compact`) and `layout.show_durations`, one-click Content Type launch chips, Drip Content progress, and sticky quick links. |
 | `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords; also accessible on `public` courses for `teacher`/`demo` elevation). |
-| `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view (`lesson`, `slides`, `lab`, `quiz`, `solution` tabs). |
+| `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view with framed header, segmented ARIA tabs (distinct crimson `solution`), sticky left quick session selector + scrollspy TOC + reading-progress gauge; honors `layout.show_toc`, `layout.show_durations`, `layout.content_width`, and `layout.default_tab` (`?tab=` overrides). |
 | `GET /c/{slug}/slides/{session_id}` | Course Access Mode + Drip (`slides`) | Full-screen Marp presentation viewer embedding precompiled `.html` in an `<iframe>` and linking `.pdf` downloads, with localized fallback when only `.md` source exists. |
 | `GET /c/{slug}/slides/{session_id}/raw` | Course Access Mode + Drip (`slides`) | Serve precompiled Marp `.html` directly (`text/html`) for same-origin iframe embedding, injecting `<base href="/c/{slug}/slides/{session_id}/assets/">` when no `<base>` tag is present so relative slide assets resolve cleanly. |
 | `GET /c/{slug}/slides/{session_id}/assets/{asset_path:path}` | Course Access Mode + Drip (`slides`) | Serve relative slide images/assets strictly confined to the slides directory and course root (`403` on traversal/symlink escape). |
+| `GET /c/{slug}/theme/logo` | Course Access Mode | Serve optional course `theme.logo` confined to the course root (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
+| `GET /c/{slug}/theme/favicon` | Course Access Mode | Serve optional course `theme.favicon` confined to the course root (`403` on dotfiles, traversal, or escaping symlinks; `404` if unset/missing). |
 | `GET /c/{slug}/assets/{asset_path:path}` | Course Access Mode | Serve course-confined static assets referenced by rendered Markdown documents (`403` on dotfiles, `.git`, traversal, or symlink escape); rendered HTML rewrites local relative `<img src="...">` paths to this route. |
 | `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
 | `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
-| `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, bulk presets, JSON export/import, quiz stats, per-question accuracy, submissions table, CSV export link, and Course sync trigger. |
+| `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console (Polytechnique Studio): 4 KPI summary cards, color-coded **Drip Content** pill matrix with direct slide projection links, bulk presets, JSON export/import, global **Score Aggregation Policy** selector (`?aggregation=best\|latest\|first`), 3 accessible tabs (**By quiz** split master-detail drilldown, searchable **Gradebook** matrix with Excel FR export toggle and optional informational **Cohort Report** column, filterable **Submissions** log with no 50-row cap), accessible single-submission deletion modal, and Course sync trigger (powered by `/static/js/admin-course.js`, zero inline `<script>` tags). |
 | `GET /c/{slug}/download/session/{session_id}/lesson` | Course Access Mode + Drip (`lesson`) | Download standalone `lesson` Markdown with Base64-embedded local images. |
 | `GET /c/{slug}/download/session/{session_id}/solution` | Course Access Mode + Drip (`solution`) | Download standalone `solution` Markdown with Base64-embedded local images (returns `403` when locked for students). |
 | `GET /c/{slug}/download/session/{session_id}/slides.pdf` | Course Access Mode + Drip (`slides`) | Download precompiled Marp `.pdf` deck (`application/pdf`). |
@@ -90,7 +94,7 @@ src/polymd/
 | `GET /c/{slug}/download/...` | Course Access Mode | Controlled download guard for unmatched paths; rejects path traversal attempts (`403`). |
 | `POST /api/c/{slug}/quiz/submit` | Course Access Mode + Drip (`quiz`) | Server-graded session quiz submission (`quiz_id = session_id`); enforces quiz rate limit (`429`), Unicode full-name validation (`400`), Drip Content lock (`403`, bypassed by `demo`/`teacher`/`super-admin`), and `single_attempt` uniqueness (`409`). |
 | `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (`quiz_id = "final_exam"`, not governed by `drip_states`); enforces rate limit (`429`), full-name validation (`400`), bonus/`max_score` grading, and `single_attempt` uniqueness (`409`). |
-| `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Accent-folded multi-token search and exact `category`/`tag` filtering over a course Collection (`q`, `category`, `tag`). |
+| `GET /api/c/{slug}/collections/{id}/search` | Course Access Mode | Accent-folded multi-token search and exact `category`/`tag` filtering over a course Collection (`q`, `category`, `tag`), returning rendered `html` for the 5/7 master-detail preview pane. |
 | `POST /api/c/{slug}/admin/toggle` | `teacher` or `super-admin` | Toggle Drip Content item visibility and return updated summary. |
 | `POST /api/c/{slug}/admin/unlock-all` | `teacher` or `super-admin` | Unlock all configured Session Content Types for a Course. |
 | `POST /api/c/{slug}/admin/lock-all` | `teacher` or `super-admin` | Lock all configured Session Content Types for a Course. |
@@ -98,13 +102,18 @@ src/polymd/
 | `GET /api/c/{slug}/admin/drip/export` | `teacher` or `super-admin` | Export Course Drip Content matrix as a JSON attachment (`{slug}-drip-state.json`). |
 | `POST /api/c/{slug}/admin/drip/import` | `teacher` or `super-admin` | Validate and import a Drip Content JSON matrix strictly scoped to `{slug}`. |
 | `POST /api/c/{slug}/admin/sync` | `teacher` or `super-admin` | Trigger serialized Course sync and invalidate cached manifest. |
-| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as UTF-8 RFC-4180 CSV (optional `?quiz_id=` filter). |
+| `GET /api/c/{slug}/admin/quiz/export.csv` | `teacher` or `super-admin` | Export course quiz submissions as UTF-8 RFC-4180 CSV (optional `?quiz_id=` filter; backward-compatible `v0.1.0` format). |
+| `GET /api/c/{slug}/admin/analytics` | `teacher` or `super-admin` | Return structured JSON per-quiz statistics, archived flags, score distribution buckets, per-question accuracy and distractor counts, **Gradebook** matrix, and submissions (`?aggregation=best\|latest\|first&quiz_id=`). Returns `401` unauthenticated, `403` for `student`/`demo`/cross-course `teacher`, `400` on invalid `aggregation`. |
+| `GET /api/c/{slug}/admin/export/gradebook.csv` | `teacher` or `super-admin` | Export **Gradebook** CSV (one row per student with per-quiz score/`%` columns, `completed`, `total_active`, `avg_attempted_pct`, `avg_all_pct`, and optional informational `cohort_report_score`; `?aggregation=best\|latest\|first&delimiter=comma\|semicolon&bom=true\|false`). |
+| `GET /api/c/{slug}/admin/export/quiz.csv` | `teacher` or `super-admin` | Export per-quiz detailed CSV (one row per submission or per retained student when `aggregation` is supplied, with `Q<n>_answer`/`Q<n>_correct` columns instead of raw `answers_json`; `?quiz_id=<id>&aggregation=&delimiter=comma\|semicolon&bom=true\|false`). |
+| `GET /api/c/{slug}/admin/export/analytics.json` | `teacher` or `super-admin` | Export structured analytical JSON attachment (`{slug}-analytics.json`) matching `/api/c/{slug}/admin/analytics` (`?aggregation=best\|latest\|first&quiz_id=`). |
+| `DELETE /api/c/{slug}/admin/submissions/{submission_id}` | `teacher` or `super-admin` | Delete a single **Quiz Submission** strictly scoped to `{slug}` (`404` when missing or belonging to another **Course**; `200` JSON confirmation on success; no score editing or bulk wipe). |
 
 ---
 
 ## 4. Security Architecture
 
-- **Secrets isolation**: Git credentials, webhook secrets, `POLYMD_ADMIN_KEY`, `AUTH_SECRET_KEY`, and course passwords are read exclusively from environment variables named in `polymd.yaml`.
+- **Secrets isolation**: Git credentials, webhook secrets, `POLYMD_ADMIN_KEY`, `AUTH_SECRET_KEY`, and course passwords are read exclusively from environment variables named in `polymd.yaml`. When started via `polymd serve`, local `.env` files next to `--config` and/or in the current working directory are optionally loaded with `override=False` (never overriding process environment variables and never reading from `--course` directories).
 - **Production startup guard (`polymd.auth.ensure_auth_config`)**: When `ENV=production`, startup fails fast unless `POLYMD_ADMIN_KEY` is non-empty and `AUTH_SECRET_KEY` is at least 32 characters long. In `ENV=development`, an unset `AUTH_SECRET_KEY` logs a warning and generates an ephemeral random signing key.
 - **Signed sessions (`polymd.auth.cookies`)**: Cookies carry a compact URL-safe Base64 JSON payload (`role`, `course_slug`, `iat`, `exp`, optional `student_name`) signed with HMAC-SHA256 (`<body>.<hex_sig>`) using `AUTH_SECRET_KEY`. Default TTL is **24 hours (`86400` seconds)**. Cookies always set `HttpOnly`, `SameSite=Lax`, and `Path=/` (so per-course cookies are sent on both `/c/{slug}/...` HTML routes and `/api/c/{slug}/...` API routes), with `Secure` enabled when `COOKIE_SECURE=true`, `ENV=production`, or `X-Forwarded-Proto: https`.
   - Platform `super-admin` cookie: `polymd_admin_session` (`course_slug: null`).
@@ -123,7 +132,7 @@ src/polymd/
 
 All tables are managed by Alembic migrations under `src/polymd/db/migrations/` (also referenced by the root `alembic.ini`) and scoped by `course_slug`. Programmatic execution via `polymd.db.run_migrations(database_url)` and `polymd.db.downgrade_migrations(database_url)` resolves `script_location` relative to the `polymd.db` package so migrations work from any working directory and inside installed wheels.
 
-- `quiz_submissions`: `id`, `course_slug`, `student_name`, `student_key` (computed deterministically by `normalize_student_key` — NFKD accent stripping, lowercasing, punctuation normalization, and lexicographic token sorting), `quiz_id`, `is_single_attempt`, `score`, `total`, `percentage`, `answers_json`, `ip_address`, `submitted_at`. Enforces uniqueness on `(course_slug, student_key, quiz_id)` when `is_single_attempt` is true via the portable partial unique index `uq_quiz_submissions_single_attempt` (`WHERE is_single_attempt = 1` on SQLite, `WHERE is_single_attempt = true` on PostgreSQL). Accessed via `QuizRepository` (raising `DuplicateSubmissionError` on single-attempt collisions, computing stats/per-question accuracy, and exporting RFC-4180 UTF-8 CSV).
+- `quiz_submissions`: `id`, `course_slug`, `student_name`, `student_key` (computed deterministically by `normalize_student_key` — NFKD accent stripping, lowercasing, punctuation normalization, and lexicographic token sorting), `quiz_id`, `is_single_attempt`, `score`, `total`, `percentage`, `answers_json`, `ip_address`, `submitted_at`. Enforces uniqueness on `(course_slug, student_key, quiz_id)` when `is_single_attempt` is true via the portable partial unique index `uq_quiz_submissions_single_attempt` (`WHERE is_single_attempt = 1` on SQLite, `WHERE is_single_attempt = true` on PostgreSQL). Accessed via `QuizRepository` (raising `DuplicateSubmissionError` on single-attempt collisions, supporting `course_slug`-scoped single-submission `delete_submission()` without score editing or bulk deletion, computing backward-compatible stats/per-question accuracy, and exporting RFC-4180 UTF-8 CSV). Privacy-preserving **Gradebook**, **Score Aggregation Policy** (`best`/`latest`/`first`), per-quiz distribution/distractor analytics, archived-quiz retention, and informational **Cohort Report** matching live in `polymd.db.analytics` (`build_course_analytics`) with zero schema migrations.
 - `drip_states`: `id`, `course_slug`, `session_id`, `content_type` (the 5 Session Content Types: `lesson`, `slides`, `lab`, `quiz`, `solution`), `is_visible`, `updated_at` (unique constraint `uq_drip_states_course_session_type` on `(course_slug, session_id, content_type)`). Accessed via `DripRepository` (idempotent lazy defaults initialization, visibility toggles, `unlock_all`/`lock_all`/`set_exam_mode` presets, summary counts, and JSON export/import round-trips).
 - `course_sync_states`: `course_slug` (PK), `source_type` (`git` | `local`), `commit_sha`, `status` (`ok` | `error` | `local`), `last_synced_at` (UTC), `last_error`. Accessed via `SyncStateRepository`.
 
@@ -131,7 +140,7 @@ File-backed SQLite URLs automatically create missing parent directories and enab
 
 ---
 
-## 6. Offline Frontend & Accessibility
+## 6. Offline Frontend, Polytechnique Studio Design System & Accessibility
 
 - Zero external runtime CDNs: all frontend assets are vendored locally under `src/polymd/web/static/vendor/` and served via `/static/`:
   - `tailwind/tailwind.min.css` — precompiled static Tailwind CSS v3.4.17 bundle (compiled offline from templates/JS and curated utility safelist; rebuild with `tailwindcss -i input.css -o src/polymd/web/static/vendor/tailwind/tailwind.min.css --minify` when introducing new Tailwind classes).
@@ -139,6 +148,13 @@ File-backed SQLite URLs automatically create missing parent directories and enab
   - `lucide/lucide.min.js` — Lucide icons 0.487.0.
   - `katex/katex.min.css`, `katex/katex.min.js`, `katex/auto-render.min.js`, and `katex/fonts/*.woff2` — KaTeX 0.16.22 with 20 local WOFF2 fonts (CSS trimmed to `.woff2` only so zero 404 font requests occur offline).
   - `mermaid/mermaid.min.js` — Mermaid 11.6.0.
+- **Polytechnique Studio (Variant C) theming (`polymd.css`, `polymd.js`, `base.html`)**:
+  - Warm academic paper light palette (`--bg-page: #fbfaf8`, `--bg-card: #ffffff`, `--ink: #1c1917`, `--border: #e7e5e4`, ochre inline code chips, olive green published/correct, crimson `#991b1b` solution accents, One-Dark `#18181b` code blocks) and warm charcoal dark mode (`[data-theme="dark"]`: `--bg-page: #141311`, `--bg-card: #1c1b18`, `--ink: #f5f3ef`, `--border: #302d28`).
+  - Inline `--polymd-accent`, `--accent`, `--accent-dark` (explicit or deterministic WCAG AA fallback via `compute_accessible_dark_accent()`), `--accent-ink`, and `--accent-dark-ink` tokens honor `platform.theme` on `/`, `/login`, and `/admin`, and `course.theme` on `/c/{slug}/...`.
+  - Synchronous no-flash theme initializer (`/static/js/theme-init.js`, zero inline `<script>` tags) + accessible `[data-theme-toggle]` button resolve `localStorage["polymd-theme"]` -> `data-theme-mode` (`light | dark | auto`) -> `prefers-color-scheme`.
+  - Offline typography presets (`html[data-font="editorial" | "serif" | "sans"]`) using local system stacks only.
+  - 2-tier Command Header: dark `#0f172a` `.studio-top` bar (brand/logo, course switcher pills covering `listed: true` courses plus the active unlisted course, role badge, language pill, theme toggle) above sticky `.studio-subbar` navigation bar with live **Drip Content** progress pill (`[data-drip-progress-pill]`) on course pages.
+  - Course branding URLs (`/c/{slug}/theme/logo`, `/c/{slug}/theme/favicon`) are only emitted when `perms.can_view_course` is true, preventing redirect leaks on password-gated `/c/{slug}/login` pages.
 - HTTP responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` (required so precompiled Marp slide HTML renders inside the slide viewer `<iframe>`), and `Referrer-Policy: strict-origin-when-cross-origin`.
 - Semantic HTML5 (`header`, `nav`, `main`, `aside`, `footer`), skip-to-content link targeting `#main-content`, `aria-selected` tab panels, `aria-expanded` collapsibles, `aria-live="polite"` feedback regions, `:focus-visible` outlines, and WCAG AA contrast.
 - Respects `prefers-reduced-motion`.

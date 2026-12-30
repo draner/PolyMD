@@ -5,6 +5,7 @@ from polymd.config.course import (
     CollectionConfig,
     CourseManifest,
     DripDefaultsConfig,
+    LayoutConfig,
     ReportConfig,
     ResourcePageConfig,
     ResourcesConfig,
@@ -33,6 +34,7 @@ from polymd.config.platform import (
     Language,
     LocalCourseSource,
     PlatformConfig,
+    PlatformThemeConfig,
     PolymdConfig,
     load_platform_config,
 )
@@ -42,6 +44,12 @@ from polymd.config.settings import (
     build_default_database_url,
     load_settings,
     resolve_env_secret,
+)
+from polymd.config.wcag import (
+    accessible_ink,
+    compute_accessible_dark_accent,
+    contrast_ratio,
+    relative_luminance,
 )
 
 __all__ = [
@@ -63,9 +71,11 @@ __all__ = [
     "EnvName",
     "GitCourseSource",
     "Language",
+    "LayoutConfig",
     "LocalCourseSource",
     "PathTraversalError",
     "PlatformConfig",
+    "PlatformThemeConfig",
     "PolymdConfig",
     "ReportConfig",
     "ResourcePageConfig",
@@ -74,10 +84,14 @@ __all__ = [
     "SessionConfig",
     "SlidesConfig",
     "ThemeConfig",
+    "accessible_ink",
     "build_default_database_url",
+    "compute_accessible_dark_accent",
+    "contrast_ratio",
     "load_course_manifest",
     "load_platform_config",
     "load_settings",
+    "relative_luminance",
     "resolve_env_secret",
     "resolve_safe_path",
     "validate_relative_path",
