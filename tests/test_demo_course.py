@@ -165,6 +165,33 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         assert asset_resp.status_code == 200
         assert "POLY-101" in asset_resp.text
 
+        # Raw slide HTML injects <base> so relative slide assets resolve inside the iframe.
+        raw_s1 = client.get("/c/demo-course/slides/s1/raw")
+        assert raw_s1.status_code == 200
+        base_href = "/c/demo-course/slides/s1/assets/"
+        assert f'<base href="{base_href}">' in raw_s1.text
+        from urllib.parse import urljoin
+
+        resolved_badge = urljoin(base_href, "images/badge.svg")
+        assert client.get(resolved_badge).status_code == 200
+
+        # Rendered Markdown HTML views rewrite local relative images to /c/{slug}/assets/...
+        for md_route in (
+            "/c/demo-course/session/s1?tab=lesson",
+            "/c/demo-course/session/s1?tab=solution",
+            "/c/demo-course/resources",
+        ):
+            page_html = client.get(md_route).text
+            assert 'src="../assets/architecture.svg"' not in page_html, (
+                f"Unrewritten relative image src found on {md_route}"
+            )
+            assert 'src="/c/demo-course/assets/assets/architecture.svg"' in page_html, (
+                f"Expected rewritten course asset URL on {md_route}"
+            )
+        course_img = client.get("/c/demo-course/assets/assets/architecture.svg")
+        assert course_img.status_code == 200
+        assert "image/svg+xml" in course_img.headers["content-type"]
+
         # Assessments Cohort Report shows tied rank #1, #1, #3 cleanly.
         assessments_html = client.get("/c/demo-course/assessments").text
         assert "Team Alpha" in assessments_html
@@ -175,6 +202,8 @@ def test_demo_course_all_routes_render_200_with_zero_external_cdns(tmp_path: Pat
         rank_badges = re.findall(r'class="polymd-rank-badge">#(\d+)<', assessments_html)
         assert rank_badges[:3] == ["1", "1", "3"]
         assert "<script>" not in assessments_html
+        # Single-attempt notice should appear once (in the warning alert banner).
+        assert assessments_html.count("Single attempt only") == 1
 
 
 def test_demo_course_downloads_collection_search_and_quiz_grading(tmp_path: Path) -> None:

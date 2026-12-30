@@ -49,6 +49,45 @@
 {% endif %}
 
 {% if tabs %}
+{% macro render_markdown_doc_panel(doc, download_url) %}
+    <div class="polymd-doc-layout">
+      <article class="polymd-card polymd-doc-article" data-reading-article>
+        <div class="polymd-doc-toolbar">
+          <div class="polymd-doc-meta">
+            {% if doc.duration %}
+            <span class="polymd-badge polymd-badge-muted">{{ doc.duration }}</span>
+            {% endif %}
+            {% if doc.summary %}
+            <span class="polymd-muted">{{ doc.summary }}</span>
+            {% endif %}
+          </div>
+          <a href="{{ download_url }}" class="polymd-btn polymd-btn-secondary">
+            {{ t(lang, "session.download_markdown") }}
+          </a>
+        </div>
+        <div class="polymd-prose">
+          {{ doc.html | safe }}
+        </div>
+      </article>
+
+      {% if doc.toc %}
+      <aside class="polymd-toc-sidebar">
+        <div class="polymd-card polymd-toc-card">
+          <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
+          <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
+            <ul class="polymd-toc-list">
+              {% for entry in doc.toc %}
+              <li class="polymd-toc-item polymd-toc-level-{{ entry.level }}">
+                <a href="#{{ entry.id }}" class="polymd-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
+              </li>
+              {% endfor %}
+            </ul>
+          </nav>
+        </div>
+      </aside>
+      {% endif %}
+    </div>
+{% endmacro %}
 <div class="polymd-tabs-shell">
   <div class="polymd-tablist" role="tablist" aria-label="{{ t(lang, 'a11y.session_tabs') }}">
     {% for tab_item in tabs %}
@@ -62,9 +101,7 @@
       class="polymd-tab {% if tab_item.is_active %}polymd-tab-active{% endif %} {% if tab_item.is_locked %}polymd-tab-locked{% endif %}"
     >
       <span>{{ tab_item.label }}</span>
-      {% if tab_item.is_locked %}
-      <span class="polymd-tab-lock-badge">{{ t(lang, "course.locked_badge") }}</span>
-      {% elif not tab_item.is_visible %}
+      {% if tab_item.is_locked or not tab_item.is_visible %}
       <span class="polymd-tab-lock-badge">{{ t(lang, "course.locked_badge") }}</span>
       {% endif %}
     </a>
@@ -86,81 +123,9 @@
       <p class="polymd-muted">{{ t(lang, "session.locked_body") }}</p>
     </div>
     {% elif tab_item.is_active and tab_item.content_type == "lesson" and lesson_doc %}
-    <div class="polymd-doc-layout">
-      <article class="polymd-card polymd-doc-article" data-reading-article>
-        <div class="polymd-doc-toolbar">
-          <div class="polymd-doc-meta">
-            {% if lesson_doc.duration %}
-            <span class="polymd-badge polymd-badge-muted">{{ lesson_doc.duration }}</span>
-            {% endif %}
-            {% if lesson_doc.summary %}
-            <span class="polymd-muted">{{ lesson_doc.summary }}</span>
-            {% endif %}
-          </div>
-          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/lesson" class="polymd-btn polymd-btn-secondary">
-            {{ t(lang, "session.download_markdown") }}
-          </a>
-        </div>
-        <div class="polymd-prose">
-          {{ lesson_doc.html | safe }}
-        </div>
-      </article>
-
-      {% if lesson_doc.toc %}
-      <aside class="polymd-toc-sidebar" aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
-        <div class="polymd-card polymd-toc-card">
-          <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
-          <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
-            <ul class="polymd-toc-list">
-              {% for entry in lesson_doc.toc %}
-              <li class="polymd-toc-item polymd-toc-level-{{ entry.level }}">
-                <a href="#{{ entry.id }}" class="polymd-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
-              </li>
-              {% endfor %}
-            </ul>
-          </nav>
-        </div>
-      </aside>
-      {% endif %}
-    </div>
+    {{ render_markdown_doc_panel(lesson_doc, "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ "/lesson") }}
     {% elif tab_item.is_active and tab_item.content_type == "solution" and solution_doc %}
-    <div class="polymd-doc-layout">
-      <article class="polymd-card polymd-doc-article" data-reading-article>
-        <div class="polymd-doc-toolbar">
-          <div class="polymd-doc-meta">
-            {% if solution_doc.duration %}
-            <span class="polymd-badge polymd-badge-muted">{{ solution_doc.duration }}</span>
-            {% endif %}
-            {% if solution_doc.summary %}
-            <span class="polymd-muted">{{ solution_doc.summary }}</span>
-            {% endif %}
-          </div>
-          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/solution" class="polymd-btn polymd-btn-secondary">
-            {{ t(lang, "session.download_markdown") }}
-          </a>
-        </div>
-        <div class="polymd-prose">
-          {{ solution_doc.html | safe }}
-        </div>
-      </article>
-
-      {% if solution_doc.toc %}
-      <aside class="polymd-toc-sidebar" aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
-        <div class="polymd-card polymd-toc-card">
-          <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
-          <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
-            <ul class="polymd-toc-list">
-              {% for entry in solution_doc.toc %}
-              <li class="polymd-toc-item polymd-toc-level-{{ entry.level }}">
-                <a href="#{{ entry.id }}" class="polymd-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
-              </li>
-              {% endfor %}
-            </ul>
-          </nav>
-        </div>
-      </aside>
-      {% endif %}
-    </div>
+    {{ render_markdown_doc_panel(solution_doc, "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ "/solution") }}
     {% elif tab_item.is_active and tab_item.content_type == "slides" and slides_doc %}
     <div class="polymd-card polymd-doc-article">
       <div class="polymd-doc-toolbar">
@@ -265,7 +230,7 @@
       </article>
 
       {% if lab_doc.toc %}
-      <aside class="polymd-toc-sidebar" aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
+      <aside class="polymd-toc-sidebar">
         <div class="polymd-card polymd-toc-card">
           <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
           <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
@@ -299,7 +264,7 @@
 {% endif %}
 
 {% if prev_session or next_session %}
-<nav aria-label="{{ t(lang, 'nav.main_label') }}" class="polymd-session-pager">
+<nav aria-label="{{ t(lang, 'nav.session_pagination') }}" class="polymd-session-pager">
   <div>
     {% if prev_session %}
     <a href="/c/{{ course_slug }}/session/{{ prev_session.id }}" class="polymd-btn polymd-btn-secondary">

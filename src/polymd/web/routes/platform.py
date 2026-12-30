@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from polymd.auth import (
     ADMIN_COOKIE_NAME,
+    COURSE_COOKIE_PREFIX,
     Role,
     course_cookie_name,
     create_session_token,
@@ -18,7 +19,7 @@ from polymd.auth import (
     verify_admin_key,
 )
 from polymd.i18n import t
-from polymd.web.deps import get_state, load_cached_manifest, render_template
+from polymd.web.deps import DEFAULT_ACCENT, get_state, load_cached_manifest, render_template
 
 router = APIRouter()
 
@@ -86,7 +87,7 @@ async def catalog(request: Request) -> HTMLResponse:
                     organization="",
                     duration="",
                     language=lang,
-                    accent="#1e3a8a",
+                    accent=DEFAULT_ACCENT,
                     mode=course.access.mode,
                     source_type=course.source.type,
                     session_count=0,
@@ -238,6 +239,6 @@ async def logout(
     redirect.delete_cookie(key=ADMIN_COOKIE_NAME, path="/")
     if all:
         for cookie_key in list(request.cookies.keys()):
-            if cookie_key.startswith("polymd_course_"):
+            if cookie_key.startswith(COURSE_COOKIE_PREFIX):
                 redirect.delete_cookie(key=cookie_key, path="/")
     return redirect

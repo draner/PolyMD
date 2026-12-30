@@ -3,6 +3,7 @@
 from polymd.auth.access import check_course_permissions, resolve_course_role
 from polymd.auth.cookies import (
     ADMIN_COOKIE_NAME,
+    COURSE_COOKIE_PREFIX,
     DEFAULT_SESSION_TTL_SECONDS,
     course_cookie_name,
     create_session_token,
@@ -40,6 +41,7 @@ from polymd.auth.validators import (
 
 __all__ = [
     "ADMIN_COOKIE_NAME",
+    "COURSE_COOKIE_PREFIX",
     "DEFAULT_LOCKOUT_COOLDOWN_SECONDS",
     "DEFAULT_LOCKOUT_MAX_FAILURES",
     "DEFAULT_LOGIN_RATE_LIMIT",

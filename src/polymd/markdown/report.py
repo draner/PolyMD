@@ -12,7 +12,7 @@ from polymd.markdown.exceptions import DocumentParseError
 from polymd.markdown.exporter import confine_path_to_course
 from polymd.markdown.frontmatter import split_frontmatter
 from polymd.markdown.models import Diagnostic
-from polymd.markdown.renderer import render_markdown
+from polymd.markdown.renderer import RenderLabels, render_markdown
 
 
 @dataclass(frozen=True)
@@ -358,6 +358,8 @@ def _parse_summary(
     safe_dir: Path,
     root: Path,
     diagnostics: list[Diagnostic],
+    *,
+    render_labels: RenderLabels | None = None,
 ) -> CohortSummary:
     readme_candidate = next(
         (p for p in safe_dir.iterdir() if p.name.lower() == "readme.md"),
@@ -408,7 +410,7 @@ def _parse_summary(
         )
 
     sanitized_body = sanitize_report_markdown(parsed.body)
-    rendered = render_markdown(sanitized_body)
+    rendered = render_markdown(sanitized_body, labels=render_labels)
     return CohortSummary(
         cohort=_as_str(meta.get("cohort")),
         date=_as_str(meta.get("date")),
@@ -440,7 +442,12 @@ def _assign_competition_ranks(reports: list[TeamReport]) -> tuple[TeamReport, ..
     return tuple(ranked)
 
 
-def parse_cohort_report(dir_path: Path, course_root: Path) -> CohortReportDocument:
+def parse_cohort_report(
+    dir_path: Path,
+    course_root: Path,
+    *,
+    render_labels: RenderLabels | None = None,
+) -> CohortReportDocument:
     """Parse a Cohort Report directory (``README.md`` + ``report_*.md``) confined to ``course_root``.
 
     - Reads cohort summary frontmatter from ``README.md`` (emitting a ``warning``
@@ -457,7 +464,7 @@ def parse_cohort_report(dir_path: Path, course_root: Path) -> CohortReportDocume
 
     root = course_root.resolve()
     diagnostics: list[Diagnostic] = []
-    summary = _parse_summary(safe_dir, root, diagnostics)
+    summary = _parse_summary(safe_dir, root, diagnostics, render_labels=render_labels)
 
     report_files = sorted(
         (
@@ -510,7 +517,7 @@ def parse_cohort_report(dir_path: Path, course_root: Path) -> CohortReportDocume
         level = _as_str(meta.get("level"))
 
         sanitized = sanitize_report_markdown(parsed.body)
-        rendered = render_markdown(sanitized)
+        rendered = render_markdown(sanitized, labels=render_labels)
 
         reports.append(
             TeamReport(

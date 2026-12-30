@@ -21,7 +21,7 @@
   <header class="polymd-admin-header">
     <div>
       <h1 class="polymd-page-title">{{ t(lang, "admin.course_heading") }} — {{ manifest.title }}</h1>
-      <p class="polymd-muted" data-drip-summary-text>
+      <p class="polymd-muted" data-drip-summary-text data-summary-template="{{ t(lang, 'course.progress_summary') }}">
         {{ t(lang, "course.progress_summary", unlocked=drip_summary.unlocked, total=drip_summary.total, percentage=drip_summary.percentage) }}
       </p>
     </div>
@@ -58,7 +58,11 @@
       <div>
         <span class="polymd-metric-label">{{ t(lang, "admin.col_status") }}</span>
         {% set status_val = sync_state.status if sync_state else "never" %}
-        <span class="polymd-badge polymd-status-{{ status_val }}" data-sync-status="{{ course_slug }}">
+        <span
+          class="polymd-badge polymd-status-{{ status_val }}"
+          data-sync-status="{{ course_slug }}"
+          data-status-labels='{{ {"ok": t(lang, "admin.status_ok"), "local": t(lang, "admin.status_local"), "error": t(lang, "admin.status_error"), "never": t(lang, "admin.status_never")} | tojson }}'
+        >
           {{ t(lang, "admin.status_" ~ status_val) }}
         </span>
       </div>

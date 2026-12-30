@@ -183,3 +183,34 @@ def test_render_handles_crlf_input() -> None:
     rendered = render_markdown(md)
     assert rendered.toc == (TocEntry(level=2, id="section", text="Section"),)
     assert 'class="polymd-alert polymd-alert-tip"' in rendered.html
+
+
+def test_render_supports_localized_labels_and_data_copied_label() -> None:
+    from polymd.markdown.renderer import RenderLabels
+
+    fr_labels = RenderLabels(
+        copy="Copier",
+        copied="Copié",
+        copy_code="Copier l'extrait de code",
+        diagram="Diagramme",
+        alert_titles={
+            "note": "Note",
+            "tip": "Astuce",
+            "important": "Important",
+            "warning": "Avertissement",
+            "caution": "Prudence",
+        },
+    )
+    md = (
+        "> [!WARNING]\n> Attention.\n\n"
+        "```python\nx = 1\n```\n\n"
+        "```mermaid\ngraph LR\n    A-->B\n```\n"
+    )
+    rendered = render_markdown(md, labels=fr_labels)
+    assert '<p class="polymd-alert-title">Avertissement</p>' in rendered.html
+    assert 'aria-label="Copier l&#x27;extrait de code"' in rendered.html or (
+        'aria-label="Copier l\'extrait de code"' in rendered.html
+    )
+    assert 'data-copied-label="Copié"' in rendered.html
+    assert ">Copier</button>" in rendered.html
+    assert 'aria-label="Diagramme"' in rendered.html

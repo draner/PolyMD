@@ -51,3 +51,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated `README.md` to link to `ROADMAP.md`, `CONTRIBUTING.md`, GitHub Releases, and GitHub Discussions instead of the internal Forgejo backlog.
 - Updated `AGENTS.md` and `docs/agents/issue-tracker.md` to document the `ROADMAP.md` update requirement and the GitHub Public Mirror intake/anti-divergence workflow.
+- Updated `ROADMAP.md` (`Course Synchronization` and `v0.1.0` status set to `Done`), `README.md` status banner (`v0.1.0`), and `docs/architecture.md` wording and routing map to reflect the implemented `v0.1.0` platform.
+- Improved accessibility and maintainability in `session.html` (distinct session pagination `<nav>` ARIA label, deduplicated TOC landmark labels, collapsed identical lock-badge branches, and Jinja2 macro for `lesson`/`solution` panels) and `quiz_form.html` (removed duplicate `single_attempt_notice` badge).
+- Reused shared constants/helpers across `auth/cookies.py` (`COURSE_COOKIE_PREFIX`), `web/routes/platform.py` (`DEFAULT_ACCENT`), and `web/routes/resources.py` (`_load_page_doc`).
+
+### Fixed
+
+- Injected `<base href="/c/{slug}/slides/{session_id}/assets/">` into precompiled Marp `.html` served by `GET /c/{slug}/slides/{session_id}/raw` (handling missing `<head>` tags and avoiding duplicate `<base>` tags) so relative slide assets resolve cleanly inside the viewer `<iframe>`.
+- Added course-confined `GET /c/{slug}/assets/{asset_path:path}` route (enforcing Course Access Mode and rejecting dotfiles, `.git`, path traversal, and escaping symlinks with `403`) and rewrote local relative `<img src="...">` URLs in rendered `lesson`, `solution`, `lab`, and `page` HTML views so inline local images display without 404s.
+- Changed `Dockerfile` `CMD` to `["polymd", "serve"]` so runtime `HOST` and `PORT` environment variables are honored instead of being overridden by hardcoded flags.
+- Tightened Drip Content admin write validation in `POST /api/c/{slug}/admin/toggle` and `POST /api/c/{slug}/admin/drip/import` to reject unknown `session_id`s and unconfigured `content_type`s with `400` without writing orphan `drip_states` rows.
+- Updated `[data-drip-summary-text]` live from `data.summary` after toggle, bulk preset, and JSON import operations in `polymd.js` using a localized `data-summary-template` attribute.
+- Localized remaining user-facing `HTTPException` error messages (`course.py`, `downloads.py`, `deps.py`), Markdown renderer UI labels (`RenderLabels` for copy/copied/copy_code, diagram `aria-label`, and alert titles in `renderer.py` + `en.yaml`/`fr.yaml`), and `polymd.js` copy/sync status updates so French courses render fully in French.
+- Validated `CourseManifest.repo_url` to require `http://` or `https://` with a host, rejecting unsafe schemes such as `javascript:` and `data:`.
+- Emitted a warning and disabled `reload` in `polymd.cli._run_server()` when invoked with `reload=True` on an in-process FastAPI instance, since Uvicorn requires an import string for auto-reload.

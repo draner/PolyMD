@@ -11,7 +11,7 @@ from polymd.markdown.exceptions import DocumentParseError
 from polymd.markdown.exporter import confine_path_to_course
 from polymd.markdown.frontmatter import split_frontmatter
 from polymd.markdown.models import Diagnostic
-from polymd.markdown.renderer import render_markdown
+from polymd.markdown.renderer import RenderLabels, render_markdown
 
 
 @dataclass(frozen=True)
@@ -177,6 +177,7 @@ def parse_collection(
     course_root: Path,
     *,
     strict: bool = False,
+    render_labels: RenderLabels | None = None,
 ) -> CollectionDocument:
     """Parse a ``collection`` directory of Markdown items confined to ``course_root``.
 
@@ -226,7 +227,7 @@ def parse_collection(
         tags = _extract_tags(meta, rel_path=rel_path, diagnostics=diagnostics)
         summary = _extract_optional_str(meta, "summary", rel_path=rel_path, diagnostics=diagnostics)
         item_meta = _extract_metadata_map(meta, rel_path=rel_path, diagnostics=diagnostics)
-        rendered = render_markdown(parsed.body)
+        rendered = render_markdown(parsed.body, labels=render_labels)
 
         items.append(
             CollectionItem(

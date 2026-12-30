@@ -60,7 +60,10 @@
         try {
           await navigator.clipboard.writeText(text);
           const original = btn.textContent;
-          btn.textContent = btn.getAttribute("data-copied-label") || "Copied";
+          const copiedLabel = btn.getAttribute("data-copied-label");
+          if (copiedLabel) {
+            btn.textContent = copiedLabel;
+          }
           btn.setAttribute("aria-live", "polite");
           window.setTimeout(function () {
             btn.textContent = original;
@@ -358,6 +361,25 @@
     el.appendChild(box);
   }
 
+  function updateDripSummary(summary) {
+    if (!summary || typeof summary !== "object") {
+      return;
+    }
+    const summaryEl = document.querySelector("[data-drip-summary-text]");
+    if (!summaryEl) {
+      return;
+    }
+    const template = summaryEl.getAttribute("data-summary-template");
+    if (!template) {
+      return;
+    }
+    summaryEl.textContent = formatLabel(template, {
+      unlocked: summary.unlocked,
+      total: summary.total,
+      percentage: summary.percentage,
+    });
+  }
+
   function applyDripMatrixToDom(matrix) {
     if (!matrix || typeof matrix !== "object") {
       return;
@@ -400,7 +422,19 @@
             ? document.querySelector('[data-sync-status="' + slug + '"]')
             : null;
           if (statusEl && data.status) {
-            statusEl.textContent = String(data.status).toUpperCase();
+            let localizedStatus = String(data.status);
+            const rawLabels = statusEl.getAttribute("data-status-labels");
+            if (rawLabels) {
+              try {
+                const statusMap = JSON.parse(rawLabels);
+                if (statusMap && typeof statusMap[data.status] === "string") {
+                  localizedStatus = statusMap[data.status];
+                }
+              } catch (_err) {
+                // Keep raw status value if labels JSON is malformed.
+              }
+            }
+            statusEl.textContent = localizedStatus;
             statusEl.className = "polymd-badge polymd-status-" + String(data.status);
           }
           const commitEl = slug
@@ -448,11 +482,15 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ session_id: sid, content_type: ct, is_visible: desired }),
           });
+          const data = await resp.json().catch(function () {
+            return {};
+          });
           if (!resp.ok) {
             input.checked = !desired;
             showAdminFeedback(feedbackId, errLabel, true);
             return;
           }
+          updateDripSummary(data.summary);
           showAdminFeedback(feedbackId, okLabel, false);
         } catch (_err) {
           input.checked = !desired;
@@ -480,6 +518,7 @@
             return;
           }
           applyDripMatrixToDom(data.matrix);
+          updateDripSummary(data.summary);
           showAdminFeedback(feedbackId, okLabel, false);
         } catch (_err) {
           showAdminFeedback(feedbackId, errLabel, true);
@@ -517,6 +556,7 @@
             return;
           }
           applyDripMatrixToDom(data.matrix);
+          updateDripSummary(data.summary);
           showAdminFeedback(feedbackId, okLabel, false);
         } catch (_err) {
           showAdminFeedback(feedbackId, errLabel, true);

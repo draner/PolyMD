@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import html as html_lib
+import re
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -28,12 +30,70 @@ from polymd.config import (
 )
 from polymd.db import SessionDripSpec
 from polymd.i18n import t
+from polymd.markdown import RenderLabels
 
 if TYPE_CHECKING:
     from polymd.web.app import AppState
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 DEFAULT_ACCENT = "#1e3a8a"
+_IMG_SRC_RE = re.compile(
+    r'(<img\b[^>]*?\bsrc=)(["\'])([^"\']+)\2',
+    re.IGNORECASE,
+)
+_URI_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
+
+def rewrite_relative_image_urls(
+    rendered_html: str,
+    *,
+    course_slug: str,
+    doc_path: Path,
+    course_root: Path,
+) -> str:
+    """Rewrite local relative ``<img src="...">`` URLs to ``/c/{slug}/assets/...``.
+
+    Leaves absolute URLs (``http://``, ``https://``, ``data:``, ``//``, ``/``),
+    fragments, dotfiles, and paths escaping ``course_root`` untouched.
+    """
+    root = course_root.resolve()
+    doc_dir = doc_path.resolve().parent
+    slug_segment = quote(course_slug, safe="")
+
+    def _replace(match: re.Match[str]) -> str:
+        prefix, quote_char, raw_src = match.group(1), match.group(2), match.group(3)
+        unescaped = html_lib.unescape(raw_src).strip()
+        if (
+            not unescaped
+            or unescaped.startswith(("/", "\\", "#"))
+            or _URI_SCHEME_RE.match(unescaped)
+        ):
+            return match.group(0)
+
+        suffix = ""
+        path_part = unescaped
+        for sep in ("#", "?"):
+            if sep in path_part:
+                path_part, rest = path_part.split(sep, 1)
+                suffix = f"{sep}{rest}{suffix}"
+
+        decoded = unquote(path_part)
+        if not decoded or "\x00" in decoded:
+            return match.group(0)
+
+        candidate = (doc_dir / decoded).resolve()
+        if candidate == root or not candidate.is_relative_to(root):
+            return match.group(0)
+
+        rel_posix = candidate.relative_to(root).as_posix()
+        if any(part.startswith(".") for part in PurePosixPath(rel_posix).parts):
+            return match.group(0)
+
+        rewritten = f"/c/{slug_segment}/assets/{quote(rel_posix, safe='/')}{suffix}"
+        escaped_url = html_lib.escape(rewritten, quote=True)
+        return f"{prefix}{quote_char}{escaped_url}{quote_char}"
+
+    return _IMG_SRC_RE.sub(_replace, rendered_html)
 
 
 def create_templates() -> Jinja2Templates:
@@ -147,17 +207,34 @@ def build_course_login_redirect(request: Request, slug: str) -> RedirectResponse
     )
 
 
+def build_render_labels(lang: str) -> RenderLabels:
+    """Build localized Markdown renderer UI labels from the FR/EN i18n catalog."""
+    return RenderLabels(
+        copy=t(lang, "common.copy"),
+        copied=t(lang, "common.copied"),
+        copy_code=t(lang, "a11y.copy_code"),
+        diagram=t(lang, "a11y.diagram"),
+        alert_titles={
+            "note": t(lang, "alerts.note"),
+            "tip": t(lang, "alerts.tip"),
+            "important": t(lang, "alerts.important"),
+            "warning": t(lang, "alerts.warning"),
+            "caution": t(lang, "alerts.caution"),
+        },
+    )
+
+
 def require_course_and_manifest(
     state: AppState,
     slug: str,
 ) -> tuple[CourseEntry, CourseManifest]:
     """Return ``(course, manifest)`` or raise ``404`` / ``503``."""
+    lang = state.config.platform.default_language
     course = state.config.get_course(slug)
     if course is None:
-        raise HTTPException(status_code=404, detail="Course not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.course_not_found"))
     manifest = load_cached_manifest(state, course)
     if manifest is None:
-        lang = state.config.platform.default_language
         raise HTTPException(status_code=503, detail=t(lang, "catalog.manifest_error"))
     return course, manifest
 

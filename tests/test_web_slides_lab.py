@@ -448,6 +448,109 @@ def test_lab_file_and_zip_downloads_exclude_internal_dirs(tmp_path: Path) -> Non
         # Missing download, out-of-range index, and undeclared files return 404.
         assert client.get("/c/lab-course/download/session/s1/lab/2").status_code == 404
         assert client.get("/c/lab-course/download/session/s1/lab/99").status_code == 404
+
+
+def test_slides_raw_base_tag_edge_cases_and_course_assets_security(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEST_ASSET_STU_PW", "stu-pw")
+    course_dir = tmp_path / "courses" / "asset-sec"
+    slides_dir = course_dir / "slides"
+    assets_dir = course_dir / "assets"
+    git_dir = course_dir / ".git"
+    slides_dir.mkdir(parents=True)
+    assets_dir.mkdir(parents=True)
+    git_dir.mkdir(parents=True)
+
+    (assets_dir / "diagram.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><text>OK</text></svg>',
+        encoding="utf-8",
+    )
+    (git_dir / "config").write_text("secret", encoding="utf-8")
+    (course_dir / ".env").write_text("KEY=SECRET", encoding="utf-8")
+    outside_secret = tmp_path / "outside-secret.svg"
+    outside_secret.write_text("<svg>SECRET</svg>", encoding="utf-8")
+    try:
+        os.symlink(outside_secret, assets_dir / "escape.svg")
+    except OSError:
+        pass
+
+    # Slide 1 has no <head> tag; Slide 2 already has a <base> tag.
+    (slides_dir / "s1.html").write_text(
+        "<html><body><img src='badge.svg'></body></html>",
+        encoding="utf-8",
+    )
+    (slides_dir / "s2.html").write_text(
+        '<!doctype html><html><head><base href="https://example.invalid/"></head><body>ok</body></html>',
+        encoding="utf-8",
+    )
+    (course_dir / "course.yaml").write_text(
+        """\
+schema_version: "1"
+title: "Asset Security"
+language: "en"
+defaults:
+  unlock_all: true
+sessions:
+  - id: s1
+    title: "No head"
+    slides:
+      html: slides/s1.html
+  - id: s2
+    title: "Existing base"
+    slides:
+      html: slides/s2.html
+""",
+        encoding="utf-8",
+    )
+
+    entry = CourseEntry(
+        slug="asset-sec",
+        source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir.resolve()),
+        listed=True,
+        access=CourseAccessConfig(mode="password", student_password_env="TEST_ASSET_STU_PW"),
+    )
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        # Unauthenticated request to password-mode course asset redirects to login.
+        unauth = client.get("/c/asset-sec/assets/assets/diagram.svg", follow_redirects=False)
+        assert unauth.status_code == 303
+        assert unauth.headers["location"].startswith("/c/asset-sec/login")
+
+        assert (
+            client.post(
+                "/c/asset-sec/login",
+                data={"password": "stu-pw"},
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
+
+        # Slide without <head> still gets <base> injected cleanly.
+        s1_raw = client.get("/c/asset-sec/slides/s1/raw")
+        assert s1_raw.status_code == 200
+        assert '<head><base href="/c/asset-sec/slides/s1/assets/"></head>' in s1_raw.text
+
+        # Slide with existing <base> does NOT get double-injected.
+        s2_raw = client.get("/c/asset-sec/slides/s2/raw")
+        assert s2_raw.status_code == 200
+        assert s2_raw.text.lower().count("<base") == 1
+
+        # Valid course asset returns 200 SVG.
+        ok = client.get("/c/asset-sec/assets/assets/diagram.svg")
+        assert ok.status_code == 200
+        assert "image/svg+xml" in ok.headers["content-type"]
+
+        # Hidden files, .git, traversal, and escaping symlinks are rejected with 403.
+        assert client.get("/c/asset-sec/assets/.git/config").status_code == 403
+        assert client.get("/c/asset-sec/assets/.env").status_code == 403
+        assert client.get("/c/asset-sec/assets/%2e%2e/outside-secret.svg").status_code == 403
+        if (assets_dir / "escape.svg").is_symlink():
+            assert client.get("/c/asset-sec/assets/assets/escape.svg").status_code == 403
+        assert client.get("/c/asset-sec/assets/assets/missing.svg").status_code == 404
         undeclared = client.get("/c/lab-course/download/session/s1/lab/undeclared.txt")
         assert undeclared.status_code == 404
         assert "UNDECLARED SECRET" not in undeclared.text

@@ -96,7 +96,16 @@ def _run_server(
     """Start the Uvicorn ASGI server for the given FastAPI application."""
     import uvicorn
 
-    uvicorn.run(fastapi_app, host=host, port=port, reload=reload)
+    effective_reload = reload
+    if reload:
+        typer.echo(
+            "[WARNING] '--reload' requires an ASGI import string when starting Uvicorn; "
+            "disabling auto-reload for the in-process app instance.",
+            err=True,
+        )
+        effective_reload = False
+
+    uvicorn.run(fastapi_app, host=host, port=port, reload=effective_reload)
 
 
 def _copy_scaffold_file(

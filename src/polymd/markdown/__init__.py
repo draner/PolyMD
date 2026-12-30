@@ -36,7 +36,9 @@ from polymd.markdown.quiz import (
     parse_quiz,
 )
 from polymd.markdown.renderer import (
+    DEFAULT_RENDER_LABELS,
     RenderedMarkdown,
+    RenderLabels,
     TocEntry,
     normalize_symbols,
     render_markdown,
@@ -51,6 +53,7 @@ from polymd.markdown.report import (
 )
 
 __all__ = [
+    "DEFAULT_RENDER_LABELS",
     "CohortReportDocument",
     "CohortSummary",
     "CollectionDocument",
@@ -70,6 +73,7 @@ __all__ = [
     "QuizOption",
     "QuizQuestion",
     "QuizQuestionResult",
+    "RenderLabels",
     "RenderedMarkdown",
     "ReportCriterion",
     "SlidesDocument",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 
@@ -28,10 +28,12 @@ from polymd.markdown import (
 from polymd.web.deps import (
     build_course_context,
     build_course_login_redirect,
+    build_render_labels,
     get_course_permissions,
     get_state,
     render_template,
     require_course_and_manifest,
+    rewrite_relative_image_urls,
 )
 from polymd.web.routes.quiz import FINAL_EXAM_QUIZ_ID
 
@@ -140,7 +142,9 @@ def _load_collection_doc(
 ) -> CollectionDocument:
     try:
         safe_dir = resolve_safe_path(course_root, course_root_rel_dir, must_exist=True)
-        return parse_collection(safe_dir, course_root, strict=False)
+        return parse_collection(
+            safe_dir, course_root, strict=False, render_labels=build_render_labels(lang)
+        )
     except PathTraversalError as exc:
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
@@ -149,16 +153,31 @@ def _load_collection_doc(
         raise HTTPException(status_code=500, detail=t(lang, "errors.message_500")) from exc
 
 
-def _load_page_doc(course_root: Path, rel_path: str, lang: str) -> PageDocument:
+def _load_page_doc(
+    course_root: Path,
+    rel_path: str,
+    lang: str,
+    *,
+    course_slug: str,
+) -> PageDocument:
     try:
         safe_page = resolve_safe_path(course_root, rel_path, must_exist=True)
-        return parse_page(safe_page, course_root)
+        doc = parse_page(safe_page, course_root, render_labels=build_render_labels(lang))
     except PathTraversalError as exc:
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=t(lang, "errors.message_404")) from exc
     except MarkdownError as exc:
         raise HTTPException(status_code=500, detail=t(lang, "errors.message_500")) from exc
+    return replace(
+        doc,
+        html=rewrite_relative_image_urls(
+            doc.html,
+            course_slug=course_slug,
+            doc_path=safe_page,
+            course_root=course_root,
+        ),
+    )
 
 
 def _load_quiz_doc(course_root: Path, rel_path: str, lang: str) -> QuizDocument:
@@ -188,7 +207,9 @@ def _load_report_dashboard(
 ) -> CohortReportDashboardView:
     try:
         safe_dir = resolve_safe_path(course_root, rel_dir, must_exist=True)
-        doc: CohortReportDocument = parse_cohort_report(safe_dir, course_root)
+        doc: CohortReportDocument = parse_cohort_report(
+            safe_dir, course_root, render_labels=build_render_labels(lang)
+        )
     except PathTraversalError as exc:
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
@@ -252,21 +273,9 @@ async def course_resources(request: Request, slug: str) -> Response:
     course_root = state.sync_service.resolve_course_root(course)
     pages: list[ResourcePageView] = []
     for page_cfg in manifest.resources.pages:
-        try:
-            safe_page = resolve_safe_path(course_root, page_cfg.file, must_exist=True)
-            page_doc = parse_page(safe_page, course_root)
-        except PathTraversalError as exc:
-            raise HTTPException(
-                status_code=403, detail=t(manifest.language, "errors.message_403")
-            ) from exc
-        except FileNotFoundError as exc:
-            raise HTTPException(
-                status_code=404, detail=t(manifest.language, "errors.message_404")
-            ) from exc
-        except MarkdownError as exc:
-            raise HTTPException(
-                status_code=500, detail=t(manifest.language, "errors.message_500")
-            ) from exc
+        page_doc = _load_page_doc(
+            course_root, page_cfg.file, manifest.language, course_slug=course.slug
+        )
 
         pages.append(
             ResourcePageView(
@@ -382,12 +391,14 @@ async def course_assessments(request: Request, slug: str) -> Response:
     course_root = state.sync_service.resolve_course_root(course)
     assess = manifest.assessments
     rubric_doc = (
-        _load_page_doc(course_root, assess.rubric, manifest.language)
+        _load_page_doc(course_root, assess.rubric, manifest.language, course_slug=course.slug)
         if assess.rubric is not None
         else None
     )
     peer_review_doc = (
-        _load_page_doc(course_root, assess.peer_review, manifest.language)
+        _load_page_doc(
+            course_root, assess.peer_review, manifest.language, course_slug=course.slug
+        )
         if assess.peer_review is not None
         else None
     )

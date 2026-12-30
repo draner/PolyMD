@@ -15,7 +15,7 @@ This roadmap tracks **PolyMD**'s public product milestones.
 
 ---
 
-## `v0.1.0` — Initial MVP (`In Progress`)
+## `v0.1.0` — Initial MVP (`Done`)
 
 The first complete, self-hostable release of PolyMD capable of hosting multiple Git-backed Markdown courses with progressive release, server-graded quizzes, and bilingual offline-first rendering.
 
@@ -25,7 +25,7 @@ The first complete, self-hostable release of PolyMD capable of hosting multiple 
 | Configuration Schemas | Pydantic v2 validation and loader for `polymd.yaml` and `course.yaml`, environment variable settings, and safe path traversal guards. | **Done** |
 | Persistence Layer | SQLAlchemy 2.x + Alembic database layer scoped by `course_slug` (SQLite default, PostgreSQL-ready via `DATABASE_URL`). | **Done** |
 | Markdown Engine | Renderer and parsers for all 8 document types: `lesson`, `slides`, `lab`, `solution`, `quiz`, `page`, `collection`, and `report`. | **Done** |
-| Course Synchronization | Multi-course Git clone/pull service, local `path:` authoring loader, and secret-authenticated push webhooks. | **In Progress** |
+| Course Synchronization | Multi-course Git clone/pull service, local `path:` authoring loader, and secret-authenticated push webhooks. | **Done** |
 | Access Control | Zero-registration Super-Admin and per-course `public`/`password` auth modes, HMAC-signed cookies, and anti-bruteforce protection. | **Done** |
 | Web UI, i18n & A11y | Multi-course FastAPI interface with Drip Content, Exam Mode, full-text search, FR/EN i18n, WCAG accessibility, and vendored offline assets. | **Done** |
 | Unified CLI | `polymd init` (scaffolding Forgejo & GitHub Marp CI workflows), `polymd validate`, `polymd serve`, and `polymd build-slides`. | **Done** |

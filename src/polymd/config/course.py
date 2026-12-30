@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -246,6 +247,21 @@ class CourseManifest(BaseModel):
     @classmethod
     def _check_title(cls, value: str) -> str:
         return _validate_non_empty_str(value, "title")
+
+    @field_validator("repo_url")
+    @classmethod
+    def _check_repo_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Invalid repo_url; must be a non-empty http:// or https:// URL.")
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            raise ValueError(
+                f"Invalid repo_url {value!r}; must use http:// or https:// with a host."
+            )
+        return cleaned
 
     @model_validator(mode="after")
     def _check_unique_session_ids(self) -> CourseManifest:
