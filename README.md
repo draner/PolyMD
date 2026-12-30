@@ -3,7 +3,7 @@
 **An open-source, multi-course Markdown teaching platform powered by Git repositories.**
 
 > [!NOTE]
-> **Status:** `v0.1.0` — Initial MVP complete. Follow milestones on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
+> **Status:** `v0.2.0` — Post-MVP & Authoring Ergonomics complete. Follow milestones on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
 
 PolyMD turns standalone Git repositories of Markdown files into a polished, accessible, and self-hostable course portal. Course authors keep writing plain Markdown, Marp slides, and quizzes in their own Git repositories (public or private), while PolyMD handles multi-course routing, progressive content release (*Drip Content*), server-graded quizzes, full-text search, bilingual UI (`en` / `fr`), and offline-safe rendering with zero external runtime CDNs.
 

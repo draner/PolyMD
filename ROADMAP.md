@@ -36,9 +36,9 @@ The first complete, self-hostable release of PolyMD capable of hosting multiple 
 
 ---
 
-## `v0.2.0` — Post-MVP & Authoring Ergonomics (`Planned`)
+## `v0.2.0` — Post-MVP & Authoring Ergonomics (`Done`)
 
-Planned follow-ups once `v0.1.0` is stable in production:
+Implemented and released on `main`:
 
 - Privacy-preserving **Gradebook** and per-quiz analytics (**Score Aggregation Policy** `best`/`latest`/`first`, distractor breakdowns, archived quiz visibility, single-submission deletion) plus Excel-ready CSV and structured JSON exports (see [ADR-0007](docs/adr/0007-privacy-preserving-gradebook-and-score-aggregation.md)).
 - *Polytechnique Studio* default UI refresh with warm light/dark mode, declarative **Course Theme** (`accent`, `accent_dark`, `mode`, `logo`, `favicon`, offline `font`), **Course Layout** presets in `course.yaml`, and optional `platform.theme` in `polymd.yaml` (see [ADR-0008](docs/adr/0008-declarative-course-theming-and-layout.md)).
