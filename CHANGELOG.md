@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Upgraded the demo **Course** (`examples/demo-course/slides/session_01.md`, `session_02.md`) and bilingual **Starter Template** (`src/polymd/templates_scaffold/full/{en,fr}/slides/session_01.md`) decks from static HTML placeholders to rich 6-slide Marp presentations with code blocks, tables, local SVG imagery, and speaker notes, precompiled offline with `@marp-team/marp-cli` v4.5.1 into real Bespoke `.html` (with embedded `.bespoke-marp-note` markup and zero external runtime CDN dependencies) and `.pdf` artifacts (demo **Course**). Updated `README.md`, `tests/test_cli.py`, and `tests/test_demo_course.py` while keeping [ADR-0003](docs/adr/0003-precompiled-marp-slides-with-ci-workflows.md) intact (no Node.js/Marp runtime dependency).
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
