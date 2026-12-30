@@ -178,3 +178,25 @@ test("alert creates persistent role=alert element that only closes on dismiss", 
   dismissBtn.dispatchEvent("click");
   assert.equal(container.children.length, 0);
 });
+
+test("toast and alert read localized data-label-dismiss from regions when dismissLabel is omitted", () => {
+  const doc = makeFakeDocument();
+  const toastRegion = doc.registerElement("sas-toast-region", makeFakeElement("div"));
+  toastRegion.setAttribute("data-label-dismiss", "Fermer");
+  const alertRegion = doc.registerElement("sas-alert-region", makeFakeElement("div"));
+  alertRegion.setAttribute("data-label-dismiss", "Fermer");
+
+  const toastEl = feedback.toast("Enregistré", {
+    doc,
+    duration: 0,
+  });
+  const toastBtn = toastEl.children.find((c) => c.tagName === "BUTTON");
+  assert.equal(toastBtn.getAttribute("aria-label"), "Fermer");
+
+  const alertEl = feedback.alert("Erreur réseau", {
+    doc,
+    container: alertRegion,
+  });
+  const alertBtn = alertEl.children.find((c) => c.tagName === "BUTTON");
+  assert.equal(alertBtn.getAttribute("aria-label"), "Fermer");
+});

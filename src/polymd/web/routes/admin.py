@@ -357,6 +357,7 @@ def _build_admin_js_labels(lang: str) -> dict[str, str]:
         "row_hide": t(lang, "admin.row_hide"),
         "sort_ascending": t(lang, "admin.sort_ascending"),
         "sort_descending": t(lang, "admin.sort_descending"),
+        "sorted_announcement": t(lang, "admin.sorted_announcement"),
         "sort_by_aria": t(lang, "admin.sort_by_aria"),
         "select_quiz_aria": t(lang, "admin.select_quiz_aria"),
         "dismiss_label": t(lang, "admin.dismiss_label"),

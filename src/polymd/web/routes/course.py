@@ -559,15 +559,6 @@ async def session_view(
         else:
             active_tab = configured[0]
 
-    session_links = [
-        SessionLinkView(
-            id=cfg.id,
-            badge=cfg.label or t(lang, "session.badge", index=idx),
-            title=cfg.title,
-        )
-        for idx, cfg in enumerate(manifest.sessions, start=1)
-    ]
-
     tabs: list[SessionTabView] = []
     for ct in configured:
         raw_visible = bool(session_matrix.get(ct, False))
@@ -651,7 +642,6 @@ async def session_view(
             "role_banner": role_banner,
             "prev_session": prev_session,
             "next_session": next_session,
-            "session_links": session_links,
         }
     )
     html_fragments: list[str | None] = [
@@ -662,7 +652,6 @@ async def session_view(
     if quiz_doc is not None:
         for question in quiz_doc.questions:
             html_fragments.append(question.prompt)
-            html_fragments.append(question.explanation)
             html_fragments.extend(opt.text for opt in question.options)
     needs_mermaid, needs_katex = detect_rich_assets(*html_fragments)
 

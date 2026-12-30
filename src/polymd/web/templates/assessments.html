@@ -503,4 +503,7 @@
 
 {% block scripts_extra %}
 <script defer src="/static/js/assessments-ui.js"></script>
+{% if quiz_doc %}
+<script defer src="/static/js/quiz-engine.js"></script>
+{% endif %}
 {% endblock %}

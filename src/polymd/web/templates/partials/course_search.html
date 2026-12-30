@@ -31,7 +31,7 @@
         spellcheck="false"
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded="true"
+        aria-expanded="false"
         aria-controls="sas-course-search-results"
         data-course-search-input
       >
@@ -50,7 +50,7 @@
         data-course-search-close
         aria-label="{{ t(lang, 'search.close_label') }}"
       >
-        <kbd class="sas-kbd">Esc</kbd>
+        <kbd class="sas-kbd">{{ t(lang, "search.key_escape") }}</kbd>
       </button>
     </div>
 
@@ -75,7 +75,7 @@
     <div class="sas-search-footer" aria-hidden="true">
       <span class="sas-search-hint"><kbd class="sas-kbd">↑↓</kbd> {{ t(lang, "search.hint_navigate") }}</span>
       <span class="sas-search-hint"><kbd class="sas-kbd">↵</kbd> {{ t(lang, "search.hint_open") }}</span>
-      <span class="sas-search-hint"><kbd class="sas-kbd">Esc</kbd> {{ t(lang, "search.hint_close") }}</span>
+      <span class="sas-search-hint"><kbd class="sas-kbd">{{ t(lang, "search.key_escape") }}</kbd> {{ t(lang, "search.hint_close") }}</span>
     </div>
   </div>
 </div>

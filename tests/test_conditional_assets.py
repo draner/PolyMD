@@ -139,3 +139,65 @@ courses:
         assert "katex.min.css" in resources_html
         assert "katex.min.js" in resources_html
 
+
+def test_quiz_explanation_rich_assets_do_not_load_pre_submit(tmp_path: Path) -> None:
+    course_dir = tmp_path / "quiz-course"
+    course_dir.mkdir(parents=True, exist_ok=True)
+    (course_dir / "q.md").write_text(
+        """---
+title: "Plain Quiz"
+---
+
+## Q1
+
+What is 1 + 1?
+
+- [x] A) 2
+- [ ] B) 3
+
+> Explanation: In math, $1 + 1 = 2$.
+""",
+        encoding="utf-8",
+    )
+    (course_dir / "course.yaml").write_text(
+        """schema_version: "1"
+title: "Quiz Course"
+code: "QZ-1"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "Session 1"
+    quiz: "q.md"
+    default_visible:
+      quiz: true
+assessments:
+  final_exam: "q.md"
+""",
+        encoding="utf-8",
+    )
+    cfg_path = tmp_path / "polymd-quiz.yaml"
+    cfg_path.write_text(
+        f"""platform:
+  title: "Quiz Studio"
+  default_language: "en"
+  data_dir: "{(tmp_path / 'qdata').as_posix()}"
+  sync_on_startup: false
+courses:
+  - slug: "qc"
+    listed: true
+    source:
+      type: "local"
+      path: "{course_dir.as_posix()}"
+    access:
+      mode: "public"
+""",
+        encoding="utf-8",
+    )
+    with TestClient(create_app(load_platform_config(cfg_path), _test_settings(tmp_path))) as client:
+        for path in ("/c/qc/session/s1?tab=quiz", "/c/qc/assessments?view=final_exam"):
+            html = client.get(path).text
+            assert "katex.min.js" not in html, f"Explanation leaked KaTeX load on {path}"
+            assert "mermaid.min.js" not in html, f"Explanation leaked Mermaid load on {path}"
+            assert html.count('src="/static/js/quiz-engine.js"') == 1
+
+

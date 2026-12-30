@@ -16,9 +16,20 @@
     }, template || "");
   }
 
+  function getDismissLabel(container) {
+    var region = container || document.getElementById("sas-toast-region") || document.getElementById("sas-alert-region");
+    if (region && typeof region.getAttribute === "function") {
+      return region.getAttribute("data-label-dismiss") || undefined;
+    }
+    return undefined;
+  }
+
   function showToast(message, type) {
     if (window.PolyMDFeedback && typeof window.PolyMDFeedback.toast === "function") {
-      window.PolyMDFeedback.toast(message, { type: type || "success" });
+      window.PolyMDFeedback.toast(message, {
+        type: type || "success",
+        dismissLabel: getDismissLabel(document.getElementById("sas-toast-region")),
+      });
       return;
     }
     var fallback = document.getElementById("platform-admin-feedback");
@@ -34,6 +45,7 @@
       window.PolyMDFeedback.alert(message, {
         type: type || "error",
         container: container || null,
+        dismissLabel: getDismissLabel(container || document.getElementById("sas-alert-region")),
       });
       return;
     }

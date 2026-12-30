@@ -208,7 +208,7 @@
     ) {
       window.PolyMDFeedback.toast(message, {
         type: "success",
-        dismissLabel: (labels && labels.dismiss_label) || "Dismiss",
+        dismissLabel: (labels && labels.dismiss_label) || undefined,
       });
       return;
     }
@@ -230,7 +230,7 @@
       window.PolyMDFeedback.alert(message, {
         type: "error",
         container: document.getElementById("sas-alert-region") || null,
-        dismissLabel: (labels && labels.dismiss_label) || "Dismiss",
+        dismissLabel: (labels && labels.dismiss_label) || undefined,
       });
       return;
     }
@@ -269,20 +269,68 @@
         total: summary.total,
       });
     }
-    var pill = document.querySelector("[data-drip-progress-pill]");
-    if (pill) {
-      pill.setAttribute("data-unlocked", String(summary.unlocked));
-      pill.setAttribute("data-total", String(summary.total));
-      var pillTpl =
-        root.getAttribute("data-drip-pill-template") ||
-        labels.drip_pill_template ||
-        "{unlocked}/{total} open ({percentage}%)";
-      pill.textContent = fmt(pillTpl, {
-        unlocked: summary.unlocked,
-        total: summary.total,
-        percentage: summary.percentage,
-      });
+  }
+
+  function syncSidebarSessionState(sessionId, isOpen) {
+    if (typeof document === "undefined" || !sessionId) {
+      return;
     }
+    var links = document.querySelectorAll("[data-sidebar-session-state]");
+    Array.prototype.forEach.call(links, function (link) {
+      if (link.getAttribute("data-session-id") !== sessionId) {
+        return;
+      }
+      var state = isOpen ? "open" : "locked";
+      link.setAttribute("data-sidebar-session-state", state);
+      link.classList.toggle("is-locked", !isOpen);
+
+      var iconWrap = link.querySelector(".sas-sidebar-session-icon");
+      if (iconWrap) {
+        iconWrap.textContent = "";
+        var icon = document.createElement("i");
+        icon.setAttribute("data-lucide", isOpen ? "book-open" : "lock");
+        icon.className = isOpen ? "sas-sidebar-icon-open" : "sas-sidebar-icon-locked";
+        iconWrap.appendChild(icon);
+        refreshIcons(iconWrap);
+      }
+
+      var metaSr = link.querySelector(".sas-sidebar-state-meta .sr-only");
+      if (metaSr) {
+        var openLabel = link.getAttribute("data-label-open") || "Open";
+        var lockedLabel = link.getAttribute("data-label-locked") || "Locked";
+        metaSr.textContent = " — " + (isOpen ? openLabel : lockedLabel);
+      }
+    });
+  }
+
+  function syncSidebarFromMatrix(matrix) {
+    if (!matrix || typeof matrix !== "object") {
+      return;
+    }
+    Object.keys(matrix).forEach(function (sid) {
+      var row = matrix[sid];
+      if (!row || typeof row !== "object") {
+        return;
+      }
+      var isOpen = Object.keys(row).some(function (ct) {
+        return Boolean(row[ct]);
+      });
+      syncSidebarSessionState(sid, isOpen);
+    });
+  }
+
+  function syncSidebarFromRowPills(root, sessionId) {
+    if (!root || !sessionId) {
+      return;
+    }
+    var buttons = root.querySelectorAll("button[data-drip-toggle]");
+    var anyOpen = false;
+    Array.prototype.forEach.call(buttons, function (btn) {
+      if (btn.getAttribute("data-session-id") === sessionId && btn.getAttribute("aria-pressed") === "true") {
+        anyOpen = true;
+      }
+    });
+    syncSidebarSessionState(sessionId, anyOpen);
   }
 
   function applyPillState(btn, contentType, visible, labels) {
@@ -344,6 +392,7 @@
             return;
           }
           applyPillState(btn, ct, Boolean(data.is_visible), labels);
+          syncSidebarFromRowPills(root, sid);
           updateDripSummaryUi(root, labels, data.summary);
           showSuccess(feedbackEl, labels.toggle_updated || "Visibility updated.", labels);
         } catch (_err) {
@@ -378,6 +427,7 @@
             return;
           }
           applyMatrixToPills(root, data.matrix, labels);
+          syncSidebarFromMatrix(data.matrix);
           updateDripSummaryUi(root, labels, data.summary);
           showSuccess(
             feedbackEl,
@@ -408,6 +458,7 @@
             return;
           }
           applyMatrixToPills(root, data.matrix, labels);
+          syncSidebarFromMatrix(data.matrix);
           updateDripSummaryUi(root, labels, data.summary);
           showSuccess(feedbackEl, labels.toggle_updated || "Visibility updated.", labels);
         } catch (_err) {
@@ -448,6 +499,7 @@
             return;
           }
           applyMatrixToPills(root, data.matrix, labels);
+          syncSidebarFromMatrix(data.matrix);
           updateDripSummaryUi(root, labels, data.summary);
           showSuccess(feedbackEl, labels.import_success || "Imported.", labels);
         } catch (_err) {
@@ -829,14 +881,18 @@
         state.gbSortKey = next.key;
         state.gbSortDir = next.dir;
         if (state.data && state.data.gradebook) {
-          renderGradebook(state.data.gradebook.quizzes || [], state.data.gradebook.rows || []);
+          renderGradebook(state.data.gradebook.quizzes || [], state.data.gradebook.rows || [], {
+            restoreFocusKey: sortKey,
+            announceLabel: labelText,
+          });
         }
       });
       th.appendChild(btn);
       return th;
     }
 
-    function renderGradebook(gbCols, gbRows) {
+    function renderGradebook(gbCols, gbRows, options) {
+      var opts = options || {};
       var gbHead = root.querySelector("[data-gb-table-head]");
       if (gbHead) {
         gbHead.textContent = "";
@@ -881,6 +937,30 @@
           );
         }
         gbHead.appendChild(headTr);
+
+        if (opts.restoreFocusKey) {
+          var sortButtons = gbHead.querySelectorAll("button[data-gb-sort-key]");
+          for (var i = 0; i < sortButtons.length; i += 1) {
+            if (sortButtons[i].getAttribute("data-gb-sort-key") === opts.restoreFocusKey) {
+              sortButtons[i].focus();
+              break;
+            }
+          }
+        }
+      }
+
+      if (opts.announceLabel) {
+        var sortStatus = root.querySelector("[data-gb-sort-status]");
+        if (sortStatus) {
+          var dirLabel =
+            state.gbSortDir === "asc"
+              ? labels.sort_ascending || "ascending"
+              : labels.sort_descending || "descending";
+          sortStatus.textContent = fmt(
+            labels.sorted_announcement || "Sorted by {column}, {direction}",
+            { column: opts.announceLabel, direction: dirLabel }
+          );
+        }
       }
 
       var gbBody = root.querySelector("[data-gb-table-body]");
@@ -1339,12 +1419,13 @@
             tr.appendChild(el("td", "sas-cell-center sas-mono", scoreText));
 
             var actTd = el("td", "sas-cell-num");
-            var delBtn = el(
-              "button",
-              "sas-btn sas-btn-sm sas-btn-danger",
-              labels.sub_delete_button || "Delete"
-            );
+            var delBtn = el("button", "sas-btn sas-btn-sm sas-btn-danger");
             delBtn.type = "button";
+            var trashIcon = document.createElement("i");
+            trashIcon.setAttribute("data-lucide", "trash-2");
+            trashIcon.setAttribute("aria-hidden", "true");
+            delBtn.appendChild(trashIcon);
+            delBtn.appendChild(el("span", "", labels.sub_delete_button || "Delete"));
             delBtn.setAttribute("data-delete-submission-btn", "");
             delBtn.setAttribute("data-submission-id", String(sub.id));
             delBtn.setAttribute("data-submission-student", sub.student_name);
@@ -1361,6 +1442,7 @@
             tr.appendChild(actTd);
             subBody.appendChild(tr);
           });
+          refreshIcons(subBody);
           bindDeleteButtons();
         }
         applySubmissionFilter();
@@ -1443,7 +1525,9 @@
             modal.querySelectorAll(
               'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
             )
-          );
+          ).filter(function (node) {
+            return !node.hidden && node.offsetParent !== null;
+          });
           if (!focusables.length) {
             return;
           }

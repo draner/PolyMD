@@ -154,7 +154,8 @@ test("initCopyButtons copies target text, updates live region, notifies toast, a
   assert.deepEqual(copiedTexts, ["uv run pytest -v"]);
   assert.equal(labelSpan.textContent, "Copied!");
   assert.equal(btnClasses.has("is-copied"), true);
-  assert.equal(liveRegion.textContent, "Copied command: Run pytest");
+  // Single polite announcement via toast when PolyMDFeedback.toast is available.
+  assert.equal(liveRegion.textContent, "");
   assert.equal(toasts.length, 1);
   assert.equal(toasts[0].msg, "Copied command: Run pytest");
   assert.equal(toasts[0].opts.type, "success");
@@ -164,4 +165,47 @@ test("initCopyButtons copies target text, updates live region, notifies toast, a
   scheduled[0].fn();
   assert.equal(labelSpan.textContent, "Copy");
   assert.equal(btnClasses.has("is-copied"), false);
+});
+
+test("initCopyButtons falls back to [data-copy-live] when feedbackApi.toast is unavailable", async () => {
+  const listeners = {};
+  const btnAttrs = {
+    "data-copy-target": "lab-cmd-1",
+    "data-copied-label": "Copié",
+    "data-copied-toast": "Commande copiée : Lancer pytest",
+  };
+  const labelSpan = { textContent: "Copier" };
+  const btn = {
+    textContent: "Copier",
+    getAttribute: (name) => btnAttrs[name] || null,
+    setAttribute: (name, value) => {
+      btnAttrs[name] = value;
+    },
+    querySelector: (sel) => (sel === "[data-copy-label]" ? labelSpan : null),
+    closest: () => null,
+    classList: {
+      add: () => {},
+      remove: () => {},
+    },
+    addEventListener: (type, handler) => {
+      listeners[type] = handler;
+    },
+  };
+  const liveRegion = { textContent: "" };
+  const targetCode = { textContent: "pytest" };
+  const doc = {
+    querySelectorAll: (sel) => (sel === "[data-copy-target], .polymd-copy-btn" ? [btn] : []),
+    querySelector: (sel) => (sel === "[data-copy-live]" ? liveRegion : null),
+    getElementById: (id) => (id === "lab-cmd-1" ? targetCode : null),
+  };
+
+  initCopyButtons({
+    doc,
+    clipboard: { writeText: async () => {} },
+    feedbackApi: null,
+    setTimeoutFn: () => 1,
+  });
+
+  await listeners.click();
+  assert.equal(liveRegion.textContent, "Commande copiée : Lancer pytest");
 });

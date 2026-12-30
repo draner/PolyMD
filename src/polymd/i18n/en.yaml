@@ -384,6 +384,7 @@ search:
   hint_navigate: "Navigate"
   hint_open: "Open"
   hint_close: "Close"
+  key_escape: "Esc"
 
 assessments:
   page_title: "Assessments — {course_title}"
@@ -582,6 +583,7 @@ admin:
   sync_no_error: "No sync errors reported."
   sort_ascending: "ascending"
   sort_descending: "descending"
+  sorted_announcement: "Sorted by {column}, {direction}"
   sort_by_aria: "Sort by {column}"
   select_quiz_aria: "Inspect analytics for {title}"
   dismiss_label: "Dismiss"

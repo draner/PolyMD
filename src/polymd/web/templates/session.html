@@ -118,6 +118,7 @@
 
   <span class="sr-only" role="status" aria-live="polite" data-copy-live></span>
 
+  {% set active_doc = lesson_doc if active_tab == "lesson" else (solution_doc if active_tab == "solution" else None) %}
   <section class="sas-session-header">
     <div class="sas-session-header-top">
       <div class="sas-session-header-info">
@@ -129,16 +130,20 @@
             <span>{{ t(lang, "session.official_solution_badge") }}</span>
           </span>
           {% endif %}
-          {% if layout.show_durations and session.duration %}
+          {% set display_duration = (active_doc.duration if (active_doc and active_doc.duration) else session.duration) %}
+          {% if layout.show_durations and display_duration %}
           <span class="sas-badge" data-duration-badge>
             <i data-lucide="clock" aria-hidden="true"></i>
-            <span>{{ session.duration }}</span>
+            <span>{{ display_duration }}</span>
           </span>
           {% endif %}
         </div>
         <h1 class="sas-session-title">{{ session.title }}</h1>
         {% if session.subtitle %}
         <p class="sas-session-subtitle">{{ session.subtitle }}</p>
+        {% endif %}
+        {% if active_doc and active_doc.summary %}
+        <p class="sas-session-summary" data-doc-summary>{{ active_doc.summary }}</p>
         {% endif %}
       </div>
 
@@ -264,7 +269,7 @@
         </div>
         {% endif %}
         {% if slides_doc.has_html %}
-        <div class="sas-slides-frame-wrap polymd-slides-preview-16x9">
+        <div class="sas-slides-frame-wrap">
           <iframe
             src="/c/{{ course_slug }}/slides/{{ session.id }}/raw?embed=preview"
             title="{{ t(lang, 'slides.iframe_title', session_title=session.title) }}"
@@ -428,4 +433,7 @@
 {% block scripts_extra %}
 <script defer src="/static/js/reading-progress.js"></script>
 <script defer src="/static/js/session-reader.js"></script>
+{% if quiz_doc %}
+<script defer src="/static/js/quiz-engine.js"></script>
+{% endif %}
 {% endblock %}

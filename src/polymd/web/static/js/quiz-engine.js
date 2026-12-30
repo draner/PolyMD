@@ -255,7 +255,18 @@
 
   function notifyToast(message, type) {
     if (root && root.PolyMDFeedback && typeof root.PolyMDFeedback.toast === "function") {
-      root.PolyMDFeedback.toast(message, { type: type || "info" });
+      const region =
+        root.document && typeof root.document.getElementById === "function"
+          ? root.document.getElementById("sas-toast-region")
+          : null;
+      const dismissLabel =
+        region && typeof region.getAttribute === "function"
+          ? region.getAttribute("data-label-dismiss") || undefined
+          : undefined;
+      root.PolyMDFeedback.toast(message, {
+        type: type || "info",
+        dismissLabel: dismissLabel,
+      });
     }
   }
 
@@ -323,18 +334,18 @@
       return;
     }
     const title = doc.createElement("h3");
-    title.className = "sas-quiz-error-summary-title polymd-quiz-error-summary-title";
+    title.className = "sas-quiz-error-summary-title";
     title.textContent = model.heading;
     summaryEl.appendChild(title);
 
     const list = doc.createElement("ul");
-    list.className = "sas-quiz-error-summary-list polymd-quiz-error-summary-list";
+    list.className = "sas-quiz-error-summary-list";
     model.items.forEach(function (err) {
       const li = doc.createElement("li");
       if (err.fieldId) {
         const link = doc.createElement("a");
         link.href = "#" + err.fieldId;
-        link.className = "sas-quiz-error-link polymd-quiz-error-link";
+        link.className = "sas-quiz-error-link";
         link.textContent = err.message;
         link.addEventListener("click", function (ev) {
           ev.preventDefault();
@@ -421,11 +432,11 @@
       }
       slot.textContent = "";
       const header = doc.createElement("div");
-      header.className = "sas-quiz-inline-review-header polymd-quiz-review-header";
+      header.className = "sas-quiz-inline-review-header";
 
       const badge = doc.createElement("span");
       badge.className =
-        "sas-quiz-review-badge polymd-quiz-review-badge " +
+        "sas-quiz-review-badge " +
         (normalized.isCorrect ? "is-correct" : "is-incorrect");
       const glyph = doc.createElement("span");
       glyph.setAttribute("aria-hidden", "true");
@@ -436,20 +447,20 @@
 
       if (normalized.isBonus) {
         const bonus = doc.createElement("span");
-        bonus.className = "sas-badge sas-badge-warning polymd-badge polymd-badge-bonus";
+        bonus.className = "sas-badge sas-badge-warning";
         bonus.textContent = normalized.bonusText;
         header.appendChild(bonus);
       }
       slot.appendChild(header);
 
       const meta = doc.createElement("p");
-      meta.className = "sas-quiz-inline-review-meta polymd-quiz-review-meta";
+      meta.className = "sas-quiz-inline-review-meta";
       meta.textContent = normalized.yoursText + " • " + normalized.expectedText;
       slot.appendChild(meta);
 
       if (normalized.explanationText) {
         const expl = doc.createElement("p");
-        expl.className = "sas-quiz-inline-review-explanation polymd-quiz-review-explanation";
+        expl.className = "sas-quiz-inline-review-explanation";
         const strong = doc.createElement("strong");
         strong.textContent = normalized.explanationLabel + ": ";
         expl.appendChild(strong);
@@ -465,15 +476,15 @@
       feedback.setAttribute("role", "status");
 
       const summary = doc.createElement("div");
-      summary.className = "sas-quiz-summary polymd-quiz-summary";
+      summary.className = "sas-quiz-summary";
 
       const summaryTitle = doc.createElement("h3");
-      summaryTitle.className = "sas-quiz-summary-title polymd-quiz-summary-title";
+      summaryTitle.className = "sas-quiz-summary-title";
       summaryTitle.textContent = labels.resultHeading || "Your score";
       summary.appendChild(summaryTitle);
 
       const summaryScore = doc.createElement("p");
-      summaryScore.className = "sas-quiz-summary-score polymd-quiz-summary-score";
+      summaryScore.className = "sas-quiz-summary-score";
       summaryScore.textContent = formatLabel(
         labels.resultSummary || "{score} / {total} ({percentage}%)",
         { score: data.score, total: data.total, percentage: data.percentage }
@@ -485,7 +496,7 @@
           return Boolean(r && r.is_correct);
         }).length;
         const stats = doc.createElement("p");
-        stats.className = "sas-quiz-summary-stats polymd-quiz-summary-stats";
+        stats.className = "sas-quiz-summary-stats";
         stats.textContent = formatLabel(
           labels.resultBreakdown || "{correct} / {total} correct",
           { correct: correctCount, total: results.length }
@@ -606,7 +617,7 @@
     const sessionStore = opts.sessionStorage !== undefined ? opts.sessionStorage : safeGetStorage("sessionStorage");
     const fetchFn = opts.fetchFn || (root && typeof root.fetch === "function" ? root.fetch.bind(root) : null);
 
-    const card = form.closest("[data-quiz-card], .polymd-quiz-card");
+    const card = form.closest("[data-quiz-card]");
     const courseSlug = form.getAttribute("data-course-slug") || "default";
     const quizId = form.getAttribute("data-quiz-id") || form.getAttribute("data-quiz-session-id") || "quiz";
     const isSingleAttempt = shouldConfirmSubmission(form.getAttribute("data-single-attempt"));
@@ -795,7 +806,6 @@
             buildErrorSummaryModel(items, labels.errorSummaryHeading),
             true
           );
-          notifyToast(detail, "error");
           return;
         }
 
@@ -817,7 +827,6 @@
           buildErrorSummaryModel([{ fieldId: "", message: labels.errorGeneric }], labels.errorSummaryHeading),
           true
         );
-        notifyToast(labels.errorGeneric, "error");
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;

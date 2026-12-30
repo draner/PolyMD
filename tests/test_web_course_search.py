@@ -451,3 +451,40 @@ def test_resources_deep_link_state_mobile_back_and_conditional_rich_assets(tmp_p
         assert 'id="tab-res-page-glossary"' in fb_html
         assert 'data-mobile-pane="master"' in fb_html
 
+
+def test_balance_group_results_prevents_collection_starvation() -> None:
+    from polymd.web.routes.search import _balance_group_results
+
+    sessions = [{"title": f"S{i}"} for i in range(15)]
+    resources = [{"title": f"R{i}"} for i in range(15)]
+    collections = [{"title": f"C{i}"} for i in range(15)]
+
+    balanced = _balance_group_results(
+        [
+            ("sessions", "Sessions", sessions),
+            ("resources", "Resources", resources),
+            ("collections", "Collections", collections),
+        ],
+        max_total=30,
+    )
+    by_key = {group["key"]: len(group["items"]) for group in balanced}
+    assert sum(by_key.values()) == 30
+    assert by_key["sessions"] == 10
+    assert by_key["resources"] == 10
+    assert by_key["collections"] == 10
+
+    # Unused slots from a smaller group flow to remaining groups.
+    uneven = _balance_group_results(
+        [
+            ("sessions", "Sessions", sessions),
+            ("resources", "Resources", resources[:2]),
+            ("collections", "Collections", collections),
+        ],
+        max_total=30,
+    )
+    uneven_by_key = {group["key"]: len(group["items"]) for group in uneven}
+    assert sum(uneven_by_key.values()) == 30
+    assert uneven_by_key["resources"] == 2
+    assert uneven_by_key["sessions"] == 14
+    assert uneven_by_key["collections"] == 14
+

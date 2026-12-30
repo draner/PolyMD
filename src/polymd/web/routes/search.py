@@ -16,6 +16,7 @@ from polymd.config import PathTraversalError, resolve_safe_path
 from polymd.i18n import t
 from polymd.markdown import (
     MarkdownError,
+    RenderLabels,
     parse_collection,
     parse_lab,
     parse_lesson,
@@ -183,6 +184,88 @@ def _safe_load_doc(loader: Any) -> Any | None:
         return None
 
 
+def _match_markdown_session_doc(
+    *,
+    doc_type: str,
+    rel_path: str,
+    course_root: Path,
+    parser: Any,
+    labels: RenderLabels,
+    badge: str,
+    session: Any,
+    slug_quoted: str,
+    sid_quoted: str,
+    tokens: list[str],
+    lang: str,
+    extra_text_fn: Any | None = None,
+) -> dict[str, str] | None:
+    """Parse, search, and format a single Session Markdown item (lesson/lab/solution)."""
+    doc = _safe_load_doc(
+        lambda: parser(
+            resolve_safe_path(course_root, rel_path, must_exist=True),
+            course_root,
+            render_labels=labels,
+        )
+    )
+    if doc is None:
+        return None
+    plain_body = _html_to_plain_text(doc.html)
+    title_text = doc.title or session.title
+    extra_text = extra_text_fn(doc) if extra_text_fn is not None else (getattr(doc, "summary", None) or "")
+    searchable = " ".join(
+        part
+        for part in (badge, session.title, session.subtitle, title_text, extra_text, plain_body)
+        if part
+    )
+    if not _matches_all_tokens(searchable, tokens):
+        return None
+    return {
+        "title": f"{badge} — {title_text}",
+        "type": doc_type,
+        "badge": t(lang, f"session.tab_{doc_type}"),
+        "url": f"/c/{slug_quoted}/session/{sid_quoted}?tab={doc_type}",
+        "excerpt": _build_excerpt(plain_body or extra_text or session.subtitle or "", tokens),
+        "meta": badge,
+    }
+
+
+def _balance_group_results(
+    candidates: list[tuple[str, str, list[dict[str, str]]]],
+    *,
+    max_total: int = MAX_TOTAL_ITEMS,
+) -> list[dict[str, Any]]:
+    """Allocate ``max_total`` slots fairly across non-empty groups so none is starved."""
+    non_empty = [(key, label, items) for key, label, items in candidates if items]
+    if not non_empty or max_total <= 0:
+        return []
+
+    allocations = {key: 0 for key, _, _ in non_empty}
+    remaining = max_total
+    active = list(non_empty)
+    while remaining > 0 and active:
+        share = max(1, remaining // len(active))
+        next_active: list[tuple[str, str, list[dict[str, str]]]] = []
+        for key, label, items in active:
+            if remaining <= 0:
+                break
+            already = allocations[key]
+            avail = len(items) - already
+            if avail <= 0:
+                continue
+            grant = min(avail, share, remaining)
+            allocations[key] += grant
+            remaining -= grant
+            if len(items) - allocations[key] > 0:
+                next_active.append((key, label, items))
+        active = next_active
+
+    return [
+        {"key": key, "label": label, "items": items[: allocations[key]]}
+        for key, label, items in non_empty
+        if allocations[key] > 0
+    ]
+
+
 def _search_session_items(
     *,
     course_slug: str,
@@ -209,58 +292,40 @@ def _search_session_items(
 
         # Lesson
         if session.lesson and _is_open("lesson"):
-            doc = _safe_load_doc(
-                lambda s=session: parse_lesson(
-                    resolve_safe_path(course_root, s.lesson, must_exist=True),
-                    course_root,
-                    render_labels=labels,
-                )
+            hit = _match_markdown_session_doc(
+                doc_type="lesson",
+                rel_path=session.lesson,
+                course_root=course_root,
+                parser=parse_lesson,
+                labels=labels,
+                badge=badge,
+                session=session,
+                slug_quoted=slug_quoted,
+                sid_quoted=sid_quoted,
+                tokens=tokens,
+                lang=lang,
             )
-            if doc is not None:
-                plain_body = _html_to_plain_text(doc.html)
-                title_text = doc.title or session.title
-                searchable = " ".join(
-                    part for part in (badge, session.title, session.subtitle, title_text, doc.summary or "", plain_body) if part
-                )
-                if _matches_all_tokens(searchable, tokens):
-                    results.append(
-                        {
-                            "title": f"{badge} — {title_text}",
-                            "type": "lesson",
-                            "badge": t(lang, "session.tab_lesson"),
-                            "url": f"/c/{slug_quoted}/session/{sid_quoted}?tab=lesson",
-                            "excerpt": _build_excerpt(plain_body or doc.summary or session.subtitle or "", tokens),
-                            "meta": badge,
-                        }
-                    )
+            if hit is not None:
+                results.append(hit)
 
         # Lab
         if len(results) < MAX_ITEMS_PER_GROUP and session.lab and _is_open("lab"):
-            doc = _safe_load_doc(
-                lambda s=session: parse_lab(
-                    resolve_safe_path(course_root, s.lab, must_exist=True),
-                    course_root,
-                    render_labels=labels,
-                )
+            hit = _match_markdown_session_doc(
+                doc_type="lab",
+                rel_path=session.lab,
+                course_root=course_root,
+                parser=parse_lab,
+                labels=labels,
+                badge=badge,
+                session=session,
+                slug_quoted=slug_quoted,
+                sid_quoted=sid_quoted,
+                tokens=tokens,
+                lang=lang,
+                extra_text_fn=lambda d: " ".join(f"{c.label} {c.command}" for c in d.commands),
             )
-            if doc is not None:
-                plain_body = _html_to_plain_text(doc.html)
-                cmd_text = " ".join(f"{c.label} {c.command}" for c in doc.commands)
-                title_text = doc.title or session.title
-                searchable = " ".join(
-                    part for part in (badge, session.title, session.subtitle, title_text, cmd_text, plain_body) if part
-                )
-                if _matches_all_tokens(searchable, tokens):
-                    results.append(
-                        {
-                            "title": f"{badge} — {title_text}",
-                            "type": "lab",
-                            "badge": t(lang, "session.tab_lab"),
-                            "url": f"/c/{slug_quoted}/session/{sid_quoted}?tab=lab",
-                            "excerpt": _build_excerpt(plain_body or cmd_text or session.subtitle or "", tokens),
-                            "meta": badge,
-                        }
-                    )
+            if hit is not None:
+                results.append(hit)
 
         # Slides (titles & safe deck metadata only — never speaker notes or raw HTML body)
         if len(results) < MAX_ITEMS_PER_GROUP and session.slides is not None and _is_open("slides"):
@@ -323,30 +388,21 @@ def _search_session_items(
 
         # Solution (strictly Drip-gated)
         if len(results) < MAX_ITEMS_PER_GROUP and session.solution and _is_open("solution"):
-            doc = _safe_load_doc(
-                lambda s=session: parse_solution(
-                    resolve_safe_path(course_root, s.solution, must_exist=True),
-                    course_root,
-                    render_labels=labels,
-                )
+            hit = _match_markdown_session_doc(
+                doc_type="solution",
+                rel_path=session.solution,
+                course_root=course_root,
+                parser=parse_solution,
+                labels=labels,
+                badge=badge,
+                session=session,
+                slug_quoted=slug_quoted,
+                sid_quoted=sid_quoted,
+                tokens=tokens,
+                lang=lang,
             )
-            if doc is not None:
-                plain_body = _html_to_plain_text(doc.html)
-                title_text = doc.title or session.title
-                searchable = " ".join(
-                    part for part in (badge, session.title, session.subtitle, title_text, doc.summary or "", plain_body) if part
-                )
-                if _matches_all_tokens(searchable, tokens):
-                    results.append(
-                        {
-                            "title": f"{badge} — {title_text}",
-                            "type": "solution",
-                            "badge": t(lang, "session.tab_solution"),
-                            "url": f"/c/{slug_quoted}/session/{sid_quoted}?tab=solution",
-                            "excerpt": _build_excerpt(plain_body or doc.summary or session.subtitle or "", tokens),
-                            "meta": badge,
-                        }
-                    )
+            if hit is not None:
+                results.append(hit)
 
     return results
 
@@ -464,18 +520,14 @@ async def search_course(
                     }
                 )
 
-    groups: list[dict[str, Any]] = []
-    remaining = MAX_TOTAL_ITEMS
-    for key, label_key, items in (
-        ("sessions", "search.group_sessions", session_items),
-        ("resources", "search.group_resources", resource_items),
-        ("collections", "search.group_collections", collection_items),
-    ):
-        if not items or remaining <= 0:
-            continue
-        clipped = items[:remaining]
-        remaining -= len(clipped)
-        groups.append({"key": key, "label": t(lang, label_key), "items": clipped})
+    groups = _balance_group_results(
+        [
+            ("sessions", t(lang, "search.group_sessions"), session_items),
+            ("resources", t(lang, "search.group_resources"), resource_items),
+            ("collections", t(lang, "search.group_collections"), collection_items),
+        ],
+        max_total=MAX_TOTAL_ITEMS,
+    )
 
     total = sum(len(g["items"]) for g in groups)
     return JSONResponse(

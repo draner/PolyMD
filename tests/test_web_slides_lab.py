@@ -159,7 +159,8 @@ def test_slides_viewer_serves_precompiled_html_and_pdf_link(
         assert 'src="/c/slides-course/slides/s1/raw?embed=preview"' in tab.text
         assert 'href="/c/slides-course/slides/s1"' not in tab.text
         assert "allowfullscreen" not in tab.text.lower()
-        assert "polymd-slides-preview-16x9" in tab.text
+        assert "sas-slides-frame-wrap" in tab.text
+        assert "polymd-slides-preview-16x9" not in tab.text
         assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in tab.text
 
         # Raw bare route preserves precompiled HTML cleanly; embed modes inject targeted CSS.
