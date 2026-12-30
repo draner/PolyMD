@@ -20,6 +20,7 @@ class Diagnostic:
     message: str
     path: str | None = None
     line: int | None = None
+    hint: str | None = None
 
 
 @dataclass(frozen=True)
