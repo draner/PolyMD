@@ -20,6 +20,7 @@ from polymd.markdown import (
     MarkdownError,
     PageDocument,
     QuizDocument,
+    detect_rich_assets,
     parse_cohort_report,
     parse_collection,
     parse_page,
@@ -330,7 +331,18 @@ async def course_resources(request: Request, slug: str) -> Response:
             "collections": collections,
         }
     )
-    return render_template(request, "resources.html", context)
+    rich_fragments: list[str | None] = [page.doc.html for page in pages]
+    for coll in collections:
+        rich_fragments.extend(item.html for item in coll.items)
+    needs_mermaid, needs_katex = detect_rich_assets(*rich_fragments)
+
+    return render_template(
+        request,
+        "resources.html",
+        context,
+        needs_mermaid=needs_mermaid,
+        needs_katex=needs_katex,
+    )
 
 
 @router.get("/api/c/{slug}/collections/{collection_id}/search")
@@ -449,4 +461,24 @@ async def course_assessments(request: Request, slug: str) -> Response:
             "report_dashboard": report_dashboard,
         }
     )
-    return render_template(request, "assessments.html", context)
+    assess_fragments: list[str | None] = [
+        rubric_doc.html if rubric_doc is not None else None,
+        peer_review_doc.html if peer_review_doc is not None else None,
+    ]
+    if final_exam_doc is not None:
+        for question in final_exam_doc.questions:
+            assess_fragments.append(question.prompt)
+            assess_fragments.append(question.explanation)
+            assess_fragments.extend(opt.text for opt in question.options)
+    if report_dashboard is not None:
+        assess_fragments.append(report_dashboard.summary.html)
+        assess_fragments.extend(report.html for report in report_dashboard.reports)
+    needs_mermaid, needs_katex = detect_rich_assets(*assess_fragments)
+
+    return render_template(
+        request,
+        "assessments.html",
+        context,
+        needs_mermaid=needs_mermaid,
+        needs_katex=needs_katex,
+    )

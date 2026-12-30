@@ -1,0 +1,79 @@
+/* Swiss Academic Studio — Admin Console Layer (reserved for Tickets #57/#58). */
+
+@layer admin {
+  .sas-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 640px) {
+    .sas-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .sas-kpi-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .sas-kpi-card {
+    padding: var(--space-5);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+  }
+
+  .sas-kpi-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+
+  .sas-kpi-value {
+    margin-top: var(--space-1);
+    font-size: var(--text-3xl);
+    font-weight: 700;
+    color: var(--ink);
+    line-height: var(--leading-tight);
+  }
+
+  .sas-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+  }
+
+  .sas-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .sas-table thead th {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    background-color: var(--bg-paper-2);
+    color: var(--ink);
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .sas-table tbody td {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--ink-body);
+    vertical-align: middle;
+  }
+
+  .sas-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+}

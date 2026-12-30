@@ -131,6 +131,7 @@ async def catalog(request: Request) -> HTMLResponse:
             "courses": cards,
             "course_count": len(cards),
         },
+        use_legacy_css=False,
     )
 
 
@@ -158,6 +159,7 @@ def _render_platform_login(
             "error_message": error_message,
         },
         status_code=status_code,
+        use_legacy_css=False,
     )
     if headers:
         for key, value in headers.items():

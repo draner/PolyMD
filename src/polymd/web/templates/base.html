@@ -8,14 +8,30 @@
   <link rel="icon" href="{{ theme.favicon_url }}">
   {% endif %}
   <script src="/static/js/theme-init.js"></script>
+  {% if use_legacy_css %}
   <link rel="stylesheet" href="/static/vendor/tailwind/tailwind.min.css">
+  {% if needs_katex %}
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  {% endif %}
   <link rel="stylesheet" href="/static/css/polymd.css">
+  {% else %}
+  <link rel="stylesheet" href="/static/css/fonts.css">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/prose.css">
+  <link rel="stylesheet" href="/static/css/admin.css">
+  {% if needs_katex %}
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  {% endif %}
+  {% endif %}
   {% block head_extra %}{% endblock %}
 </head>
-<body class="polymd-body min-h-screen flex flex-col" style="--polymd-accent: {{ course_accent }}; --accent: {{ theme.accent }}; --accent-dark: {{ theme.accent_dark }}; --accent-ink: {{ theme.accent_ink }}; --accent-dark-ink: {{ theme.accent_dark_ink }};">
+<body class="{% if use_legacy_css %}polymd-body min-h-screen flex flex-col{% else %}sas-body{% endif %}" style="--polymd-accent: {{ course_accent }}; --accent: {{ theme.accent }}; --accent-dark: {{ theme.accent_dark }}; --accent-ink: {{ theme.accent_ink }}; --accent-dark-ink: {{ theme.accent_dark_ink }};">
   <a class="skip-link" href="#main-content">{{ t(lang, "a11y.skip_to_content") }}</a>
 
+  {% if use_legacy_css %}
   <div class="studio-top">
     <div class="studio-top-inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="studio-top-left">
@@ -113,9 +129,120 @@
   {% block breadcrumb %}{% endblock %}
 
   <main id="main-content" tabindex="-1" class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 focus:outline-none">
+  {% else %}
+  <header class="sas-topbar">
+    <div class="sas-container sas-topbar-inner">
+      <div class="sas-topbar-left">
+        <a href="/" class="sas-brand">
+          {% if theme.logo_url %}
+          <img src="{{ theme.logo_url }}" alt="{{ course_title if theme.scope.startswith('course:') and course_title else platform.title }}" class="sas-brand-logo">
+          {% else %}
+          <span class="sas-brand-mark" aria-hidden="true">Σ</span>
+          {% endif %}
+          <span class="sas-brand-title">{{ platform.title }}</span>
+        </a>
+
+        {% if course_switcher and (course_switcher|length > 1 or course_title) %}
+        <span class="sas-topbar-divider" aria-hidden="true"></span>
+        <div class="sas-switcher" data-course-switcher>
+          <button
+            type="button"
+            class="sas-topbar-btn sas-topbar-btn-outlined sas-switcher-trigger"
+            data-switcher-trigger
+            aria-expanded="false"
+            aria-controls="sas-course-switcher-menu"
+            aria-label="{{ t(lang, 'nav.course_switcher_label') }}"
+          >
+            <i data-lucide="book-open" aria-hidden="true"></i>
+            <span class="sas-switcher-trigger-label">
+              {% if course_title %}{{ course_title }}{% else %}{{ t(lang, "nav.courses_menu_label") }}{% endif %}
+            </span>
+            <i data-lucide="chevron-down" aria-hidden="true"></i>
+          </button>
+          <ul id="sas-course-switcher-menu" class="sas-switcher-menu" data-switcher-menu hidden>
+            {% for item in course_switcher %}
+            <li>
+              <a
+                href="/c/{{ item.slug }}"
+                class="sas-switcher-item"
+                {% if item.is_active %}aria-current="true"{% endif %}
+              >
+                <span class="sas-switcher-item-title">{{ item.title }}</span>
+                <span class="sas-switcher-item-code">{{ item.label }}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% elif course_title %}
+        <span class="sas-topbar-divider" aria-hidden="true"></span>
+        <span class="sas-brand-title">{{ course_title }}</span>
+        {% endif %}
+
+        <div class="sas-topbar-breadcrumb">{{ self.breadcrumb() }}</div>
+      </div>
+
+      <div class="sas-topbar-right">
+        <div class="sas-topbar-search-slot">{% block topbar_search %}{% endblock %}</div>
+
+        {% if active_role %}
+        <span class="sas-topbar-role">
+          <i data-lucide="shield" aria-hidden="true"></i>
+          <span>{{ active_role.label }}</span>
+        </span>
+        {% endif %}
+
+        <span class="sas-topbar-lang" aria-label="{{ t(lang, 'nav.language_badge', language=lang|upper) }}">
+          {{ lang|upper }}
+        </span>
+
+        <button
+          type="button"
+          class="sas-topbar-btn"
+          data-theme-toggle
+          aria-pressed="false"
+          aria-label="{{ t(lang, 'theme.switch_to_dark') }}"
+          data-label-light="{{ t(lang, 'theme.switch_to_light') }}"
+          data-label-dark="{{ t(lang, 'theme.switch_to_dark') }}"
+          data-text-light="{{ t(lang, 'theme.light') }}"
+          data-text-dark="{{ t(lang, 'theme.dark') }}"
+        >
+          <i data-lucide="moon" data-theme-icon aria-hidden="true"></i>
+          <span class="sas-theme-label" data-theme-text>{{ t(lang, "theme.dark") }}</span>
+        </button>
+
+        <nav class="sas-topbar-nav" aria-label="{{ t(lang, 'nav.main_label') }}">
+          {% if admin_session %}
+          <a href="/admin" class="sas-topbar-link" {% if current_path == '/admin' %}aria-current="page"{% endif %}>
+            <span>{{ t(lang, "nav.platform_admin") }}</span>
+          </a>
+          <a href="/logout" class="sas-topbar-link">
+            <i data-lucide="log-out" aria-hidden="true"></i>
+            <span class="sas-theme-label">{{ t(lang, "nav.logout") }}</span>
+          </a>
+          {% elif course_session %}
+          <a href="/logout?course={{ course_slug }}" class="sas-topbar-link">
+            <i data-lucide="log-out" aria-hidden="true"></i>
+            <span class="sas-theme-label">{{ t(lang, "nav.logout") }}</span>
+          </a>
+          {% else %}
+          <a href="/login" class="sas-topbar-link sas-topbar-btn-outlined" {% if current_path == '/login' %}aria-current="page"{% endif %}>
+            <i data-lucide="log-in" aria-hidden="true"></i>
+            <span>{{ t(lang, "nav.login") }}</span>
+          </a>
+          {% endif %}
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1" class="sas-main sas-container">
+    <div id="sas-alert-region" class="sas-alert-region"></div>
+  {% endif %}
     {% block content %}{% endblock %}
   </main>
 
+  {% if use_legacy_css %}
   <footer class="studio-footer mt-auto">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
       <p>{{ t(lang, "common.powered_by") }}</p>
@@ -125,11 +252,36 @@
 
   <script defer src="/static/vendor/alpine/alpine.min.js"></script>
   <script defer src="/static/vendor/lucide/lucide.min.js"></script>
+  {% if needs_katex %}
   <script defer src="/static/vendor/katex/katex.min.js"></script>
   <script defer src="/static/vendor/katex/auto-render.min.js"></script>
+  {% endif %}
+  {% if needs_mermaid %}
   <script defer src="/static/vendor/mermaid/mermaid.min.js"></script>
+  {% endif %}
   <script defer src="/static/js/reading-progress.js"></script>
   <script defer src="/static/js/polymd.js"></script>
+  {% else %}
+  <footer class="sas-footer">
+    <div class="sas-container sas-footer-inner">
+      <p>{{ t(lang, "common.powered_by") }}</p>
+      <p>{{ t(lang, "common.version", version=polymd_version) }}</p>
+    </div>
+  </footer>
+
+  <div id="sas-toast-region" class="sas-toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script defer src="/static/vendor/lucide/lucide.min.js"></script>
+  {% if needs_katex %}
+  <script defer src="/static/vendor/katex/katex.min.js"></script>
+  <script defer src="/static/vendor/katex/auto-render.min.js"></script>
+  {% endif %}
+  {% if needs_mermaid %}
+  <script defer src="/static/vendor/mermaid/mermaid.min.js"></script>
+  {% endif %}
+  <script defer src="/static/js/ui-feedback.js"></script>
+  <script defer src="/static/js/topbar.js"></script>
+  {% endif %}
   {% block scripts_extra %}{% endblock %}
 </body>
 </html>

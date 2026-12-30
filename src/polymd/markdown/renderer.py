@@ -51,6 +51,8 @@ _INLINE_DOLLAR_RE = re.compile(
 )
 _HEADING_RE = re.compile(r"<h([23])(?:\s[^>]*)?>(.*?)</h\1>", re.DOTALL | re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_CODE_BLOCK_STRIP_RE = re.compile(r"<(?:pre|code)\b[^>]*>.*?</(?:pre|code)>", re.DOTALL | re.IGNORECASE)
+_MERMAID_MARKER_RE = re.compile(r'class=["\'][^"\']*\b(?:polymd-mermaid|mermaid)\b[^"\']*["\']', re.IGNORECASE)
 _TASK_ITEM_RE = re.compile(r"(<li(?P<attrs>[^>]*)>)(?P<lead>\s*(?:<p>)?)\[(?P<mark>[ xX])\]\s+")
 _ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
 _NBSP_RE = re.compile(r"[\u00a0\u202f]")
@@ -394,3 +396,30 @@ def render_markdown(
     restored_blocks = _unwrap_block_placeholders(with_anchors, block_store)
     final_html = _restore_inline_placeholders(restored_blocks, inline_store)
     return RenderedMarkdown(html=final_html, toc=toc)
+
+
+def detect_rich_assets(*html_fragments: str | None) -> tuple[bool, bool]:
+    """Return ``(needs_mermaid, needs_katex)`` by inspecting rendered HTML fragments.
+
+    Checks for Mermaid container/pre classes and KaTeX math delimiters outside
+    ``<pre>`` and ``<code>`` elements so plain pages avoid loading heavy runtimes.
+    """
+    needs_mermaid = False
+    needs_katex = False
+    for fragment in html_fragments:
+        if not fragment:
+            continue
+        if not needs_mermaid and _MERMAID_MARKER_RE.search(fragment):
+            needs_mermaid = True
+        if not needs_katex:
+            stripped = _CODE_BLOCK_STRIP_RE.sub(" ", fragment)
+            if (
+                _DISPLAY_DOLLAR_RE.search(stripped)
+                or _DISPLAY_BRACKET_RE.search(stripped)
+                or _INLINE_PAREN_RE.search(stripped)
+                or _INLINE_DOLLAR_RE.search(stripped)
+            ):
+                needs_katex = True
+        if needs_mermaid and needs_katex:
+            break
+    return needs_mermaid, needs_katex

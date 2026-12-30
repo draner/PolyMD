@@ -1,0 +1,461 @@
+/* Swiss Academic Studio — App Shell Layout, Topbar, Container, Grid & Footer. */
+
+@layer layout {
+  .sas-container {
+    width: 100%;
+    max-width: var(--container-max);
+    margin-inline: auto;
+    padding-inline: var(--space-4);
+  }
+
+  @media (min-width: 640px) {
+    .sas-container {
+      padding-inline: var(--space-6);
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .sas-container {
+      padding-inline: var(--space-8);
+    }
+  }
+
+  /* Single compact sticky topbar (52-56px). */
+  .sas-topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-topbar);
+    height: var(--topbar-height);
+    background-color: var(--topbar-bg);
+    color: var(--topbar-ink);
+    border-bottom: 1px solid var(--topbar-border);
+  }
+
+  .sas-topbar-inner {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .sas-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .sas-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .sas-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target-desktop);
+    padding-inline: var(--space-1);
+    color: var(--topbar-ink);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: var(--text-sm);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .sas-brand:hover {
+    color: var(--topbar-ink);
+    text-decoration: none;
+    background-color: var(--topbar-hover);
+  }
+
+  .sas-brand:focus-visible {
+    outline-color: var(--topbar-ink);
+  }
+
+  .sas-brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--emblem-bg);
+    color: var(--emblem-ink);
+    font-family: var(--font-serif);
+    font-size: var(--text-base);
+    font-weight: 700;
+    line-height: 1;
+    border: 1px solid var(--topbar-border);
+    flex-shrink: 0;
+  }
+
+  .sas-brand-logo {
+    height: 1.75rem;
+    width: auto;
+    max-width: 7rem;
+    object-fit: contain;
+    border-radius: var(--radius-xs);
+    flex-shrink: 0;
+  }
+
+  .sas-brand-title {
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sas-topbar-divider {
+    width: 1px;
+    height: 1.25rem;
+    background-color: var(--topbar-border);
+    flex-shrink: 0;
+  }
+
+  .sas-topbar-breadcrumb {
+    display: none;
+    align-items: center;
+    min-width: 0;
+    color: var(--topbar-ink-muted);
+    font-size: var(--text-sm);
+  }
+
+  @media (min-width: 768px) {
+    .sas-topbar-breadcrumb {
+      display: flex;
+    }
+  }
+
+  .sas-topbar-search-slot {
+    display: none;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  @media (min-width: 1024px) {
+    .sas-topbar-search-slot:not(:empty) {
+      display: flex;
+    }
+  }
+
+  .sas-topbar-nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .sas-topbar-link,
+  .sas-topbar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-height: var(--target-desktop);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--topbar-ink);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-topbar-link:hover,
+  .sas-topbar-btn:hover {
+    background-color: var(--topbar-hover);
+    color: var(--topbar-ink);
+    text-decoration: none;
+  }
+
+  .sas-topbar-link[aria-current="page"] {
+    background-color: var(--topbar-surface);
+    border-color: var(--topbar-border);
+  }
+
+  .sas-topbar-link:focus-visible,
+  .sas-topbar-btn:focus-visible {
+    outline-color: var(--topbar-ink);
+  }
+
+  .sas-topbar-btn svg,
+  .sas-topbar-link svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+
+  .sas-topbar-btn-outlined {
+    border-color: var(--topbar-border);
+    background-color: var(--topbar-surface);
+  }
+
+  .sas-topbar-lang {
+    display: none;
+    align-items: center;
+    height: 1.625rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--topbar-border);
+    color: var(--topbar-ink-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  @media (min-width: 640px) {
+    .sas-topbar-lang {
+      display: inline-flex;
+    }
+  }
+
+  .sas-topbar-role {
+    display: none;
+    align-items: center;
+    gap: var(--space-1);
+    height: 1.625rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--topbar-border);
+    background-color: var(--topbar-surface);
+    color: var(--topbar-ink);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .sas-topbar-role svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+
+  @media (min-width: 768px) {
+    .sas-topbar-role {
+      display: inline-flex;
+    }
+  }
+
+  .sas-theme-label {
+    display: none;
+  }
+
+  @media (min-width: 640px) {
+    .sas-theme-label {
+      display: inline;
+    }
+  }
+
+  /* Course switcher dropdown in topbar. */
+  .sas-switcher {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .sas-switcher-trigger {
+    max-width: 12rem;
+  }
+
+  .sas-switcher-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sas-switcher-menu {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    z-index: var(--z-sidebar);
+    min-width: 15rem;
+    max-width: 22rem;
+    padding: var(--space-1);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+    list-style: none;
+    margin: 0;
+  }
+
+  .sas-switcher-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: var(--target-desktop);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: var(--text-sm);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-switcher-item:hover {
+    background-color: var(--bg-hover);
+    text-decoration: none;
+  }
+
+  .sas-switcher-item[aria-current="true"] {
+    background-color: var(--accent-soft);
+    color: var(--accent-active);
+    font-weight: 600;
+  }
+
+  .sas-switcher-item-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sas-switcher-item-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  /* Main content shell. */
+  .sas-main {
+    flex: 1 0 auto;
+    padding-block: var(--space-8);
+  }
+
+  @media (min-width: 768px) {
+    .sas-main {
+      padding-block: var(--space-10);
+    }
+  }
+
+  /* Catalog grid. */
+  .sas-page-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-bottom: var(--space-6);
+    margin-bottom: var(--space-8);
+    border-bottom: 1px solid var(--border);
+  }
+
+  @media (min-width: 768px) {
+    .sas-page-header {
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+  }
+
+  .sas-page-header-copy {
+    max-width: 46rem;
+  }
+
+  .sas-display-title {
+    font-size: var(--text-4xl);
+    font-weight: 700;
+    line-height: var(--leading-tight);
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+
+  .sas-subtitle {
+    margin-top: var(--space-2);
+    font-size: var(--text-lg);
+    line-height: var(--leading-relaxed);
+    color: var(--ink-muted);
+  }
+
+  .sas-catalog-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+  }
+
+  .sas-course-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  @media (min-width: 768px) {
+    .sas-course-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .sas-course-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* Centered auth & error shells. */
+  .sas-centered-shell {
+    width: 100%;
+    max-width: 28rem;
+    margin-inline: auto;
+    padding-block: var(--space-6);
+  }
+
+  .sas-error-shell {
+    width: 100%;
+    max-width: 34rem;
+    margin-inline: auto;
+    padding-block: var(--space-10);
+  }
+
+  /* Footer. */
+  .sas-footer {
+    margin-top: auto;
+    border-top: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+    color: var(--ink-muted);
+    font-size: var(--text-xs);
+  }
+
+  .sas-footer-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-5);
+    text-align: center;
+  }
+
+  @media (min-width: 640px) {
+    .sas-footer-inner {
+      flex-direction: row;
+      text-align: left;
+    }
+  }
+
+  /* Touch target expansion on coarse pointers. */
+  @media (pointer: coarse) {
+    .sas-topbar-link,
+    .sas-topbar-btn,
+    .sas-brand,
+    .sas-switcher-item {
+      min-height: var(--target-touch);
+    }
+  }
+}

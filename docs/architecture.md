@@ -141,14 +141,18 @@ File-backed SQLite URLs automatically create missing parent directories and enab
 
 ---
 
-## 6. Offline Frontend, Polytechnique Studio Design System & Accessibility
+## 6. Offline Frontend, Design System & Accessibility
 
-- Zero external runtime CDNs: all frontend assets are vendored locally under `src/polymd/web/static/vendor/` and served via `/static/`:
-  - `tailwind/tailwind.min.css` — precompiled static Tailwind CSS v3.4.17 bundle (compiled offline from templates/JS and curated utility safelist; rebuild with `tailwindcss -i input.css -o src/polymd/web/static/vendor/tailwind/tailwind.min.css --minify` when introducing new Tailwind classes).
-  - `alpine/alpine.min.js` — Alpine.js 3.14.9.
-  - `lucide/lucide.min.js` — Lucide icons 0.487.0.
-  - `katex/katex.min.css`, `katex/katex.min.js`, `katex/auto-render.min.js`, and `katex/fonts/*.woff2` — KaTeX 0.16.22 with 20 local WOFF2 fonts (CSS trimmed to `.woff2` only so zero 404 font requests occur offline).
-  - `mermaid/mermaid.min.js` — Mermaid 11.6.0.
+The platform is transitioning incrementally from the legacy `polymd.css` / Tailwind subset stack to the **Swiss Academic Studio** design system documented in [`docs/design-system.md`](design-system.md) and [ADR-0011](adr/0011-swiss-academic-studio-design-system.md).
+
+- **Expand-phase stylesheet isolation (`use_legacy_css`)**: `render_template()` defaults to `use_legacy_css=True` so unmigrated views keep loading `tailwind.min.css`, `polymd.css`, and `alpine.min.js`. Migrated views (`catalog.html`, `login.html`, `error.html`) pass `use_legacy_css=False` and load only the pure layered CSS stack (`fonts.css`, `tokens.css`, `base.css`, `layout.css`, `components.css`, `prose.css`, `admin.css` with `@layer tokens, base, layout, components, prose, admin;`), the single compact `56px` sticky topbar (`.sas-topbar`), and pure UMD helpers (`ui-feedback.js`, `topbar.js`).
+- **Conditional heavy runtime loading**: `polymd.markdown.detect_rich_assets(*html_fragments)` returns `(needs_mermaid, needs_katex)` by inspecting rendered HTML fragments (ignoring `<pre>`/`<code>` blocks for math delimiters). `render_template()` emits KaTeX CSS/JS and Mermaid JS only when required; on `resources.html`, all collection items are inspected so dynamic preview swaps remain supported.
+- Zero external runtime CDNs: all frontend assets are vendored locally under `src/polymd/web/static/` and served via `/static/`:
+  - `fonts/*.woff2` — OFL-1.1 variable fonts (Latin + Latin-ext, normal + italic) for `Newsreader`, `Inter`, and `JetBrains Mono` with local license notices (`OFL-*.txt`) and `font-display: swap`.
+  - `vendor/katex/` — KaTeX 0.16.22 with 20 local WOFF2 fonts (loaded conditionally).
+  - `vendor/mermaid/mermaid.min.js` — Mermaid 11.6.0 (loaded conditionally).
+  - `vendor/lucide/lucide.min.js` — Lucide icons 0.487.0.
+  - `vendor/tailwind/tailwind.min.css` and `vendor/alpine/alpine.min.js` — retained temporarily for unmigrated views only.
 - **Polytechnique Studio (Variant C) theming (`polymd.css`, `polymd.js`, `base.html`)**:
   - Warm academic paper light palette (`--bg-page: #fbfaf8`, `--bg-card: #ffffff`, `--ink: #1c1917`, `--border: #e7e5e4`, ochre inline code chips, olive green published/correct, crimson `#991b1b` solution accents, One-Dark `#18181b` code blocks) and warm charcoal dark mode (`[data-theme="dark"]`: `--bg-page: #141311`, `--bg-card: #1c1b18`, `--ink: #f5f3ef`, `--border: #302d28`).
   - Inline `--polymd-accent`, `--accent`, `--accent-dark` (explicit or deterministic WCAG AA fallback via `compute_accessible_dark_accent()`), `--accent-ink`, and `--accent-dark-ink` tokens honor `platform.theme` on `/`, `/login`, and `/admin`, and `course.theme` on `/c/{slug}/...`.
