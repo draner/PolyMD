@@ -33,6 +33,14 @@ polymd init mon-cours --lang fr --force
 # Validate course.yaml, path confinement, all 8 document types, and quiz integrity
 polymd validate my-course            # Exits 0 on warnings (e.g. uncompiled slides), 1 on errors
 polymd validate --strict my-course   # Exits 1 on errors OR warnings
+
+# Compile Marp slide decks locally (uses `marp` on PATH, or falls back to `npx --yes @marp-team/marp-cli`)
+polymd build-slides my-course
+polymd build-slides my-course --format html --session s1
+
+# Start the web server (multi-course config or zero-config single-course local preview)
+polymd serve --config polymd.yaml
+polymd serve --course my-course --host 127.0.0.1 --port 8080 --reload
 ```
 
 `polymd init` options:
@@ -44,6 +52,19 @@ polymd validate --strict my-course   # Exits 1 on errors OR warnings
 Generated files include `course.yaml`, `README.md`, `.gitignore`, `.forgejo/workflows/build-slides.yml`, `.github/workflows/build-slides.yml`, and sample `lesson`, Marp `slides`, `lab` (+ attachment), `quiz`, `solution`, resource `page`, and `collection` item files. Templates are stored under non-dot names inside `src/polymd/templates_scaffold/` so wheel distributions always include them.
 
 `polymd validate` checks `course.yaml` schema, existence and course-root confinement of all declared paths (including symlink escapes and `lab` downloads), frontmatter validity, all 8 document types (including `assessments.rubric`, `peer_review`, `final_exam`, and `reports`), declared `slides.html`/`slides.pdf` artifacts, and quiz integrity (duplicate question numbers, missing/conflicting correct answers, `< 2` options). Exit codes: `0` when valid (warnings allowed without `--strict`), `1` on errors or on warnings when `--strict` is set.
+
+`polymd build-slides <course_dir>` options:
+- `--format all|html|pdf` (default: `all`) — Output format(s) to compile.
+- `--session <id|all>` (default: `all`) — Compile a single session by ID or all sessions with `slides.source`.
+
+Runs Marp with `shell=False` and `--allow-local-files`, preferring a local `marp` binary on `PATH` and falling back to `npx --yes @marp-team/marp-cli`. Outputs are written to declared `slides.html` / `slides.pdf` paths (or alongside `slides.source` when omitted). If neither `marp` nor `npx` is installed, it exits `1` with instructions for local installation and the bundled Forgejo/GitHub CI workflows.
+
+`polymd serve` options:
+- `--config` / `-c <path>` — Path to `polymd.yaml` (defaults to `POLYMD_CONFIG` or `./polymd.yaml`). Mutually exclusive with `--course`.
+- `--course <dir>` — Preview a single local course without `polymd.yaml` (synthesizes an in-memory `public`, `listed`, `local`-source config with `sync_on_startup: false` and a local SQLite database under `<dir>/.polymd/`).
+- `--host <host>` — Bind address (defaults to `HOST` env var or `0.0.0.0`).
+- `--port <port>` — Bind port, `1`–`65535` (defaults to `PORT` env var or `8000`).
+- `--reload` — Enable Uvicorn auto-reload for local development.
 
 ## Quick Start (Bootstrap Skeleton)
 
