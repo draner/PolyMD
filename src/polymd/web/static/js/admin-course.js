@@ -1,10 +1,28 @@
-/* PolyMD v0.2.0 Course Admin Console controller (offline, zero external deps). */
+/* PolyMD Swiss Academic Studio — Course Admin Console Controller (UMD, offline). */
 
-(function () {
+(function (root, factory) {
+  "use strict";
+  var api = factory();
+  if (typeof module === "object" && module.exports) {
+    module.exports = api;
+  }
+  if (root) {
+    root.PolyMDAdminCourse = api;
+  }
+})(typeof window !== "undefined" ? window : null, function () {
   "use strict";
 
   var OPTION_LETTERS = ["A", "B", "C", "D"];
   var BUCKET_KEYS = ["0_49", "50_74", "75_89", "90_100"];
+  var VALID_SECTIONS = { drip: true, analytics: true, sync: true };
+  var VALID_TABS = { quiz: true, gradebook: true, submissions: true };
+  var VALID_AGGREGATIONS = { best: true, latest: true, first: true };
+  var STATUS_BADGE_CLASSES = {
+    ok: "sas-badge sas-badge-success",
+    local: "sas-badge sas-badge-info",
+    error: "sas-badge sas-badge-danger",
+    never: "sas-badge",
+  };
 
   function fmt(template, params) {
     return Object.keys(params || {}).reduce(function (acc, key) {
@@ -20,6 +38,143 @@
     return s;
   }
 
+  /* Pure URL-state helpers (tested via node --test). */
+  function parseAdminUrlState(search) {
+    var params = new URLSearchParams(search || "");
+    var rawSection = String(params.get("section") || "").trim().toLowerCase();
+    var rawTab = String(params.get("tab") || "").trim().toLowerCase();
+    var rawAgg = String(params.get("aggregation") || "").trim().toLowerCase();
+
+    var tab = VALID_TABS[rawTab] ? rawTab : "quiz";
+    var section;
+    if (VALID_SECTIONS[rawSection]) {
+      section = rawSection;
+    } else if (VALID_TABS[rawTab]) {
+      section = "analytics";
+    } else {
+      section = "drip";
+    }
+    var aggregation = VALID_AGGREGATIONS[rawAgg] ? rawAgg : "best";
+    return {
+      section: section,
+      tab: tab,
+      aggregation: aggregation,
+    };
+  }
+
+  function buildAdminUrl(currentHref, patch) {
+    var url = new URL(currentHref);
+    var changes = patch || {};
+    if (Object.prototype.hasOwnProperty.call(changes, "section")) {
+      if (changes.section && VALID_SECTIONS[changes.section]) {
+        url.searchParams.set("section", changes.section);
+      } else if (changes.section === null) {
+        url.searchParams.delete("section");
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, "tab")) {
+      if (changes.tab && VALID_TABS[changes.tab]) {
+        url.searchParams.set("tab", changes.tab);
+      } else if (changes.tab === null) {
+        url.searchParams.delete("tab");
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, "aggregation")) {
+      if (changes.aggregation && VALID_AGGREGATIONS[changes.aggregation]) {
+        url.searchParams.set("aggregation", changes.aggregation);
+      } else if (changes.aggregation === null) {
+        url.searchParams.delete("aggregation");
+      }
+    }
+    return url.toString();
+  }
+
+  /* Pure Gradebook sorting helpers (tested via node --test). */
+  function nextSortState(currentKey, currentDir, clickedKey) {
+    if (currentKey === clickedKey) {
+      return {
+        key: clickedKey,
+        dir: currentDir === "asc" ? "desc" : "asc",
+      };
+    }
+    return {
+      key: clickedKey,
+      dir: clickedKey === "student" ? "asc" : "desc",
+    };
+  }
+
+  function getSortValue(row, sortKey) {
+    if (!row || typeof row !== "object") {
+      return null;
+    }
+    if (sortKey === "student") {
+      return foldText(row.student_name || row.student_key || "");
+    }
+    if (sortKey === "completed") {
+      return typeof row.completed === "number" ? row.completed : null;
+    }
+    if (sortKey === "avg_attempted_pct") {
+      return typeof row.avg_attempted_pct === "number" ? row.avg_attempted_pct : null;
+    }
+    if (sortKey === "avg_all_pct") {
+      return typeof row.avg_all_pct === "number" ? row.avg_all_pct : null;
+    }
+    if (sortKey === "cohort_report_score") {
+      return typeof row.cohort_report_score === "number" ? row.cohort_report_score : null;
+    }
+    if (typeof sortKey === "string" && sortKey.indexOf("quiz:") === 0) {
+      var qid = sortKey.slice(5);
+      var cell = row.scores && row.scores[qid] ? row.scores[qid] : null;
+      if (cell && typeof cell.percentage === "number") {
+        return cell.percentage;
+      }
+      if (cell && typeof cell.score === "number") {
+        return cell.score;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  function compareGradebookRows(a, b, sortKey, dir) {
+    var va = getSortValue(a, sortKey);
+    var vb = getSortValue(b, sortKey);
+    var aNull = va === null || va === undefined || (typeof va === "number" && isNaN(va));
+    var bNull = vb === null || vb === undefined || (typeof vb === "number" && isNaN(vb));
+
+    // Null / missing values always stay at the bottom regardless of sort direction.
+    if (aNull && bNull) {
+      return foldText(a.student_key).localeCompare(foldText(b.student_key));
+    }
+    if (aNull) {
+      return 1;
+    }
+    if (bNull) {
+      return -1;
+    }
+
+    var cmp = 0;
+    if (typeof va === "number" && typeof vb === "number") {
+      cmp = va - vb;
+    } else {
+      cmp = String(va).localeCompare(String(vb));
+    }
+    if (cmp === 0) {
+      return foldText(a.student_key).localeCompare(foldText(b.student_key));
+    }
+    return dir === "desc" ? -cmp : cmp;
+  }
+
+  function sortGradebookRows(rows, sortKey, dir) {
+    if (!Array.isArray(rows)) {
+      return [];
+    }
+    return rows.slice().sort(function (a, b) {
+      return compareGradebookRows(a, b, sortKey || "student", dir === "desc" ? "desc" : "asc");
+    });
+  }
+
+  /* DOM helpers. */
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) {
@@ -31,19 +186,61 @@
     return node;
   }
 
-  function showFeedback(feedbackEl, message, isError) {
+  function refreshIcons(scope) {
+    if (
+      typeof window !== "undefined" &&
+      window.lucide &&
+      typeof window.lucide.createIcons === "function"
+    ) {
+      try {
+        window.lucide.createIcons(scope ? { root: scope } : undefined);
+      } catch (_err) {
+        // Ignore icon hydration errors in minimal environments.
+      }
+    }
+  }
+
+  function showSuccess(feedbackEl, message, labels) {
+    if (
+      typeof window !== "undefined" &&
+      window.PolyMDFeedback &&
+      typeof window.PolyMDFeedback.toast === "function"
+    ) {
+      window.PolyMDFeedback.toast(message, {
+        type: "success",
+        dismissLabel: (labels && labels.dismiss_label) || "Dismiss",
+      });
+      return;
+    }
     if (!feedbackEl) {
       return;
     }
     feedbackEl.textContent = "";
     feedbackEl.hidden = false;
-    feedbackEl.setAttribute("role", isError ? "alert" : "status");
-    var box = el(
-      "div",
-      "polymd-alert " + (isError ? "polymd-alert-caution" : "polymd-alert-tip"),
-      message
-    );
-    feedbackEl.appendChild(box);
+    feedbackEl.setAttribute("role", "status");
+    feedbackEl.appendChild(el("div", "sas-alert sas-alert-success", message));
+  }
+
+  function showError(feedbackEl, message, labels) {
+    if (
+      typeof window !== "undefined" &&
+      window.PolyMDFeedback &&
+      typeof window.PolyMDFeedback.alert === "function"
+    ) {
+      window.PolyMDFeedback.alert(message, {
+        type: "error",
+        container: document.getElementById("sas-alert-region") || null,
+        dismissLabel: (labels && labels.dismiss_label) || "Dismiss",
+      });
+      return;
+    }
+    if (!feedbackEl) {
+      return;
+    }
+    feedbackEl.textContent = "";
+    feedbackEl.hidden = false;
+    feedbackEl.setAttribute("role", "alert");
+    feedbackEl.appendChild(el("div", "sas-alert sas-alert-error", message));
   }
 
   function updateDripSummaryUi(root, labels, summary) {
@@ -89,11 +286,26 @@
   }
 
   function applyPillState(btn, contentType, visible, labels) {
-    btn.className = "drip-pill " + (visible ? "is-on-" + contentType : "is-off");
+    btn.className = "sas-drip-pill " + (visible ? "is-on-" + contentType : "is-off");
     btn.setAttribute("aria-pressed", visible ? "true" : "false");
-    btn.textContent = visible
+    var labelEl = btn.querySelector("[data-drip-pill-label]");
+    var labelText = visible
       ? labels.drip_published || "Published"
       : labels.drip_hidden || "Hidden";
+    if (labelEl) {
+      labelEl.textContent = labelText;
+    } else {
+      btn.textContent = labelText;
+    }
+    var existingIcon = btn.querySelector("svg, [data-drip-pill-icon]");
+    if (existingIcon && typeof document !== "undefined") {
+      var replacement = document.createElement("i");
+      replacement.setAttribute("data-lucide", visible ? "eye" : "eye-off");
+      replacement.setAttribute("data-drip-pill-icon", "");
+      replacement.setAttribute("aria-hidden", "true");
+      existingIcon.replaceWith(replacement);
+      refreshIcons(btn);
+    }
   }
 
   function applyMatrixToPills(root, matrix, labels) {
@@ -128,14 +340,54 @@
             return {};
           });
           if (!resp.ok) {
-            showFeedback(feedbackEl, data.detail || labels.toggle_error || "Update failed.", true);
+            showError(feedbackEl, data.detail || labels.toggle_error || "Update failed.", labels);
             return;
           }
           applyPillState(btn, ct, Boolean(data.is_visible), labels);
           updateDripSummaryUi(root, labels, data.summary);
-          showFeedback(feedbackEl, labels.toggle_updated || "Visibility updated.", false);
+          showSuccess(feedbackEl, labels.toggle_updated || "Visibility updated.", labels);
         } catch (_err) {
-          showFeedback(feedbackEl, labels.toggle_error || "Update failed.", true);
+          showError(feedbackEl, labels.toggle_error || "Update failed.", labels);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    root.querySelectorAll("button[data-drip-row-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        var url = btn.getAttribute("data-toggle-session-url") || "";
+        var sid = btn.getAttribute("data-session-id") || "";
+        var sessionTitle = btn.getAttribute("data-session-title") || sid;
+        var desired = btn.getAttribute("data-is-visible") === "true";
+        if (!url || !sid) {
+          return;
+        }
+        btn.disabled = true;
+        try {
+          var resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: sid, is_visible: desired }),
+          });
+          var data = await resp.json().catch(function () {
+            return {};
+          });
+          if (!resp.ok) {
+            showError(feedbackEl, data.detail || labels.toggle_error || "Update failed.", labels);
+            return;
+          }
+          applyMatrixToPills(root, data.matrix, labels);
+          updateDripSummaryUi(root, labels, data.summary);
+          showSuccess(
+            feedbackEl,
+            fmt(labels.row_toggle_updated || "Session visibility updated ({session}).", {
+              session: sessionTitle,
+            }),
+            labels
+          );
+        } catch (_err) {
+          showError(feedbackEl, labels.toggle_error || "Update failed.", labels);
         } finally {
           btn.disabled = false;
         }
@@ -152,14 +404,14 @@
             return {};
           });
           if (!resp.ok) {
-            showFeedback(feedbackEl, data.detail || labels.toggle_error || "Update failed.", true);
+            showError(feedbackEl, data.detail || labels.toggle_error || "Update failed.", labels);
             return;
           }
           applyMatrixToPills(root, data.matrix, labels);
           updateDripSummaryUi(root, labels, data.summary);
-          showFeedback(feedbackEl, labels.toggle_updated || "Visibility updated.", false);
+          showSuccess(feedbackEl, labels.toggle_updated || "Visibility updated.", labels);
         } catch (_err) {
-          showFeedback(feedbackEl, labels.toggle_error || "Update failed.", true);
+          showError(feedbackEl, labels.toggle_error || "Update failed.", labels);
         } finally {
           btn.disabled = false;
         }
@@ -175,7 +427,7 @@
         try {
           parsed = JSON.parse(textarea ? textarea.value : "");
         } catch (_err) {
-          showFeedback(feedbackEl, labels.import_error || "Invalid JSON payload.", true);
+          showError(feedbackEl, labels.import_error || "Invalid JSON payload.", labels);
           return;
         }
         try {
@@ -188,67 +440,255 @@
             return {};
           });
           if (!resp.ok) {
-            showFeedback(feedbackEl, data.detail || labels.import_error || "Invalid JSON payload.", true);
+            showError(
+              feedbackEl,
+              data.detail || labels.import_error || "Invalid JSON payload.",
+              labels
+            );
             return;
           }
           applyMatrixToPills(root, data.matrix, labels);
           updateDripSummaryUi(root, labels, data.summary);
-          showFeedback(feedbackEl, labels.import_success || "Imported.", false);
+          showSuccess(feedbackEl, labels.import_success || "Imported.", labels);
         } catch (_err) {
-          showFeedback(feedbackEl, labels.import_error || "Invalid JSON payload.", true);
+          showError(feedbackEl, labels.import_error || "Invalid JSON payload.", labels);
         }
       });
     }
   }
 
-  function initAdminTabs(root) {
-    var tabs = Array.from(root.querySelectorAll('[data-admin-tab][role="tab"]'));
-    var panels = Array.from(root.querySelectorAll('[data-admin-panel][role="tabpanel"]'));
-    if (!tabs.length || !panels.length) {
+  function initSyncButton(root, feedbackEl, labels) {
+    var buttons = root.querySelectorAll("[data-sync-trigger]");
+    Array.prototype.forEach.call(buttons, function (btn) {
+      btn.addEventListener("click", async function () {
+        var url = btn.getAttribute("data-sync-url") || "";
+        var slug = btn.getAttribute("data-sync-slug") || "";
+        var labelDefault = btn.getAttribute("data-label-default") || btn.textContent;
+        var labelBusy = btn.getAttribute("data-label-busy") || "Syncing...";
+        var labelSuccess = btn.getAttribute("data-label-success") || "Sync completed ({status}).";
+        var labelError = btn.getAttribute("data-label-error") || "Sync failed: {error}";
+        if (!url) {
+          return;
+        }
+        btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
+        var labelSpan = btn.querySelector("[data-sync-btn-label]");
+        if (labelSpan) {
+          labelSpan.textContent = labelBusy;
+        }
+        try {
+          var resp = await fetch(url, {
+            method: "POST",
+            headers: { Accept: "application/json" },
+          });
+          var data = await resp.json().catch(function () {
+            return {};
+          });
+          if (!resp.ok) {
+            showError(
+              feedbackEl,
+              fmt(labelError, { error: data.detail || resp.statusText || "HTTP " + resp.status }),
+              labels
+            );
+            return;
+          }
+          var statusBadge = root.querySelector('[data-sync-status="' + slug + '"]');
+          if (statusBadge && data.status) {
+            var sLabels = {};
+            try {
+              sLabels = JSON.parse(statusBadge.getAttribute("data-status-labels") || "{}") || {};
+            } catch (_err) {
+              sLabels = {};
+            }
+            statusBadge.className = STATUS_BADGE_CLASSES[data.status] || "sas-badge";
+            statusBadge.textContent = sLabels[data.status] || data.status;
+          }
+          var commitEl = root.querySelector('[data-sync-commit="' + slug + '"]');
+          if (commitEl) {
+            commitEl.textContent = data.commit_sha ? String(data.commit_sha).slice(0, 7) : "—";
+          }
+          var timeEl = root.querySelector('[data-sync-time="' + slug + '"]');
+          if (timeEl) {
+            timeEl.textContent = data.synced_at
+              ? String(data.synced_at).slice(0, 19).replace("T", " ")
+              : "—";
+          }
+          var errBox = root.querySelector("[data-sync-error-box]");
+          var errText = root.querySelector('[data-sync-error="' + slug + '"]');
+          var noErr = root.querySelector("[data-sync-no-error]");
+          if (data.last_error) {
+            if (errText) {
+              errText.textContent = data.last_error;
+            }
+            if (errBox) {
+              errBox.hidden = false;
+            }
+            if (noErr) {
+              noErr.hidden = true;
+            }
+            showError(feedbackEl, fmt(labelError, { error: data.last_error }), labels);
+          } else {
+            if (errText) {
+              errText.textContent = "";
+            }
+            if (errBox) {
+              errBox.hidden = true;
+            }
+            if (noErr) {
+              noErr.hidden = false;
+            }
+            showSuccess(feedbackEl, fmt(labelSuccess, { status: data.status }), labels);
+          }
+        } catch (err) {
+          showError(
+            feedbackEl,
+            fmt(labelError, { error: err && err.message ? err.message : "Network error" }),
+            labels
+          );
+        } finally {
+          btn.disabled = false;
+          btn.removeAttribute("aria-busy");
+          if (labelSpan) {
+            labelSpan.textContent = labelDefault;
+          }
+        }
+      });
+    });
+  }
+
+  function bindTablistKeyboard(tablist, tabs, onActivate) {
+    if (!tablist || !tabs.length) {
       return;
     }
+    tablist.addEventListener("keydown", function (event) {
+      var idx = tabs.indexOf(document.activeElement);
+      if (idx === -1) {
+        return;
+      }
+      var next = -1;
+      if (event.key === "ArrowRight") {
+        next = (idx + 1) % tabs.length;
+      } else if (event.key === "ArrowLeft") {
+        next = (idx - 1 + tabs.length) % tabs.length;
+      } else if (event.key === "Home") {
+        next = 0;
+      } else if (event.key === "End") {
+        next = tabs.length - 1;
+      }
+      if (next !== -1) {
+        event.preventDefault();
+        onActivate(tabs[next], true);
+      }
+    });
+  }
 
-    function activate(tabName, moveFocus) {
-      tabs.forEach(function (tab) {
-        var active = tab.getAttribute("data-admin-tab") === tabName;
+  function initUrlSyncedNavigation(root) {
+    var sectionTabs = Array.from(root.querySelectorAll('[data-admin-section-tab][role="tab"]'));
+    var sectionPanels = Array.from(
+      root.querySelectorAll('[data-admin-section-panel][role="tabpanel"]')
+    );
+    var subTabs = Array.from(root.querySelectorAll('[data-admin-tab][role="tab"]'));
+    var subPanels = Array.from(root.querySelectorAll('[data-admin-panel][role="tabpanel"]'));
+
+    function applySection(sectionName, moveFocus) {
+      var target = VALID_SECTIONS[sectionName] ? sectionName : "drip";
+      sectionTabs.forEach(function (tab) {
+        var active = tab.getAttribute("data-admin-section-tab") === target;
         tab.setAttribute("aria-selected", active ? "true" : "false");
         tab.setAttribute("tabindex", active ? "0" : "-1");
         if (active && moveFocus) {
           tab.focus();
         }
       });
-      panels.forEach(function (panel) {
-        panel.hidden = panel.getAttribute("data-admin-panel") !== tabName;
+      sectionPanels.forEach(function (panel) {
+        panel.hidden = panel.getAttribute("data-admin-section-panel") !== target;
       });
+      return target;
     }
 
-    tabs.forEach(function (tab) {
+    function applySubTab(tabName, moveFocus) {
+      var target = VALID_TABS[tabName] ? tabName : "quiz";
+      subTabs.forEach(function (tab) {
+        var active = tab.getAttribute("data-admin-tab") === target;
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.setAttribute("tabindex", active ? "0" : "-1");
+        if (active && moveFocus) {
+          tab.focus();
+        }
+      });
+      subPanels.forEach(function (panel) {
+        panel.hidden = panel.getAttribute("data-admin-panel") !== target;
+      });
+      return target;
+    }
+
+    function pushUrlPatch(patch) {
+      if (
+        typeof window !== "undefined" &&
+        window.history &&
+        typeof window.history.pushState === "function" &&
+        window.location &&
+        window.location.href
+      ) {
+        var nextHref = buildAdminUrl(window.location.href, patch);
+        if (nextHref !== window.location.href) {
+          window.history.pushState({}, "", nextHref);
+        }
+      }
+    }
+
+    sectionTabs.forEach(function (tab) {
       tab.addEventListener("click", function () {
-        activate(tab.getAttribute("data-admin-tab"), false);
+        var nextSection = applySection(tab.getAttribute("data-admin-section-tab"), false);
+        pushUrlPatch({
+          section: nextSection,
+          tab: nextSection === "analytics" ? undefined : null,
+        });
       });
     });
 
-    var tablist = tabs[0].closest('[role="tablist"]');
-    if (tablist) {
-      tablist.addEventListener("keydown", function (event) {
-        var idx = tabs.indexOf(document.activeElement);
-        if (idx === -1) {
-          return;
+    if (sectionTabs.length) {
+      bindTablistKeyboard(
+        sectionTabs[0].closest('[role="tablist"]'),
+        sectionTabs,
+        function (targetTab, moveFocus) {
+          var nextSection = applySection(
+            targetTab.getAttribute("data-admin-section-tab"),
+            moveFocus
+          );
+          pushUrlPatch({
+            section: nextSection,
+            tab: nextSection === "analytics" ? undefined : null,
+          });
         }
-        var next = -1;
-        if (event.key === "ArrowRight") {
-          next = (idx + 1) % tabs.length;
-        } else if (event.key === "ArrowLeft") {
-          next = (idx - 1 + tabs.length) % tabs.length;
-        } else if (event.key === "Home") {
-          next = 0;
-        } else if (event.key === "End") {
-          next = tabs.length - 1;
+      );
+    }
+
+    subTabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        applySection("analytics", false);
+        var nextTab = applySubTab(tab.getAttribute("data-admin-tab"), false);
+        pushUrlPatch({ section: "analytics", tab: nextTab });
+      });
+    });
+
+    if (subTabs.length) {
+      bindTablistKeyboard(
+        subTabs[0].closest('[role="tablist"]'),
+        subTabs,
+        function (targetTab, moveFocus) {
+          applySection("analytics", false);
+          var nextTab = applySubTab(targetTab.getAttribute("data-admin-tab"), moveFocus);
+          pushUrlPatch({ section: "analytics", tab: nextTab });
         }
-        if (next !== -1) {
-          event.preventDefault();
-          activate(tabs[next].getAttribute("data-admin-tab"), true);
-        }
+      );
+    }
+
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", function () {
+        var parsed = parseAdminUrlState(window.location ? window.location.search : "");
+        applySection(parsed.section, false);
+        applySubTab(parsed.tab, false);
       });
     }
   }
@@ -259,22 +699,22 @@
 
   function avgBadgeClass(pct) {
     if (pct >= 70) {
-      return "badge polymd-mono badge-green";
+      return "sas-badge sas-mono sas-badge-success";
     }
     if (pct >= 50) {
-      return "badge polymd-mono badge-accent";
+      return "sas-badge sas-mono sas-badge-info";
     }
-    return "badge polymd-mono badge-crimson";
+    return "sas-badge sas-mono sas-badge-danger";
   }
 
   function accuracyBadgeClass(acc) {
     if (acc >= 70) {
-      return "badge badge-green";
+      return "sas-badge sas-badge-success";
     }
     if (acc >= 50) {
-      return "badge badge-amber";
+      return "sas-badge sas-badge-warning";
     }
-    return "badge badge-crimson";
+    return "sas-badge sas-badge-danger";
   }
 
   function initAnalyticsApp(root, feedbackEl, labels) {
@@ -290,6 +730,8 @@
       hasCohort: root.getAttribute("data-has-cohort") === "true",
       excelFr: false,
       gbSearch: "",
+      gbSortKey: "student",
+      gbSortDir: "asc",
       subFilter: "all",
       data: null,
       pendingDeleteId: null,
@@ -362,6 +804,153 @@
       });
     }
 
+    function makeSortHeaderCell(labelText, sortKey, cellClass, badgeText) {
+      var th = el("th", cellClass || "");
+      th.setAttribute("scope", "col");
+      var isActive = state.gbSortKey === sortKey;
+      th.setAttribute("aria-sort", isActive ? (state.gbSortDir === "asc" ? "ascending" : "descending") : "none");
+
+      var btn = el("button", "sas-sort-btn");
+      btn.type = "button";
+      btn.setAttribute("data-gb-sort-key", sortKey);
+      btn.setAttribute(
+        "aria-label",
+        fmt(labels.sort_by_aria || "Sort by {column}", { column: labelText })
+      );
+      btn.appendChild(el("span", "", labelText));
+      if (badgeText) {
+        btn.appendChild(el("span", "sas-badge sas-badge-warning", badgeText));
+      }
+      var indicator = el("span", "sas-sort-indicator", isActive ? (state.gbSortDir === "asc" ? "▲" : "▼") : "↕");
+      indicator.setAttribute("aria-hidden", "true");
+      btn.appendChild(indicator);
+      btn.addEventListener("click", function () {
+        var next = nextSortState(state.gbSortKey, state.gbSortDir, sortKey);
+        state.gbSortKey = next.key;
+        state.gbSortDir = next.dir;
+        if (state.data && state.data.gradebook) {
+          renderGradebook(state.data.gradebook.quizzes || [], state.data.gradebook.rows || []);
+        }
+      });
+      th.appendChild(btn);
+      return th;
+    }
+
+    function renderGradebook(gbCols, gbRows) {
+      var gbHead = root.querySelector("[data-gb-table-head]");
+      if (gbHead) {
+        gbHead.textContent = "";
+        var headTr = el("tr");
+        headTr.appendChild(
+          makeSortHeaderCell(labels.student_column || "Student", "student", "sas-sticky-col")
+        );
+        gbCols.forEach(function (col) {
+          headTr.appendChild(
+            makeSortHeaderCell(
+              col.quiz_id,
+              "quiz:" + col.quiz_id,
+              "sas-cell-center",
+              col.archived ? labels.archived_short || "arch." : null
+            )
+          );
+        });
+        headTr.appendChild(
+          makeSortHeaderCell(
+            labels.gb_completed_col || "Completed",
+            "completed",
+            "sas-cell-center"
+          )
+        );
+        headTr.appendChild(
+          makeSortHeaderCell(
+            labels.gb_avg_attempted_col || "Avg (att.)",
+            "avg_attempted_pct",
+            "sas-cell-num"
+          )
+        );
+        headTr.appendChild(
+          makeSortHeaderCell(labels.gb_avg_all_col || "Avg (all)", "avg_all_pct", "sas-cell-num")
+        );
+        if (state.hasCohort) {
+          headTr.appendChild(
+            makeSortHeaderCell(
+              labels.gb_cohort_col || "Report",
+              "cohort_report_score",
+              "sas-cell-num"
+            )
+          );
+        }
+        gbHead.appendChild(headTr);
+      }
+
+      var gbBody = root.querySelector("[data-gb-table-body]");
+      if (gbBody) {
+        gbBody.textContent = "";
+        var sortedRows = sortGradebookRows(gbRows, state.gbSortKey, state.gbSortDir);
+        if (!sortedRows.length) {
+          var emptyTr = el("tr");
+          var emptyTd = el("td", "sas-admin-muted", labels.no_submissions || "No submissions.");
+          emptyTd.setAttribute("colspan", String(4 + gbCols.length + (state.hasCohort ? 1 : 0)));
+          emptyTr.appendChild(emptyTd);
+          gbBody.appendChild(emptyTr);
+        } else {
+          sortedRows.forEach(function (row) {
+            var tr = el("tr");
+            tr.setAttribute("data-gb-row", "");
+            tr.setAttribute(
+              "data-gb-search-text",
+              (row.student_name + " " + row.student_key).toLowerCase()
+            );
+            var th = el("th", "sas-sticky-col");
+            th.setAttribute("scope", "row");
+            th.appendChild(el("strong", "", row.student_name));
+            th.appendChild(el("div", "sas-mono sas-table-sub", row.student_key));
+            tr.appendChild(th);
+
+            gbCols.forEach(function (col) {
+              var cell = row.scores ? row.scores[col.quiz_id] : null;
+              var td = el("td", "sas-cell-center sas-mono");
+              if (cell) {
+                td.appendChild(el("strong", "", cell.score + "/" + cell.total));
+                td.appendChild(el("div", "sas-table-sub", cell.percentage + "%"));
+              } else {
+                td.appendChild(el("span", "sas-admin-meta", "—"));
+              }
+              tr.appendChild(td);
+            });
+
+            tr.appendChild(
+              el("td", "sas-cell-center sas-mono", row.completed + "/" + row.total_active)
+            );
+            var avgAttTd = el("td", "sas-cell-num sas-mono");
+            avgAttTd.appendChild(
+              el(
+                "strong",
+                "",
+                row.avg_attempted_pct !== null && row.avg_attempted_pct !== undefined
+                  ? row.avg_attempted_pct + "%"
+                  : "—"
+              )
+            );
+            tr.appendChild(avgAttTd);
+            tr.appendChild(el("td", "sas-cell-num sas-mono sas-admin-meta", row.avg_all_pct + "%"));
+
+            if (state.hasCohort) {
+              var cohortTd = el("td", "sas-cell-num sas-mono");
+              if (row.cohort_report_score !== null && row.cohort_report_score !== undefined) {
+                cohortTd.appendChild(el("span", "sas-badge sas-badge-info", row.cohort_report_score));
+              } else {
+                cohortTd.appendChild(el("span", "sas-admin-meta", "—"));
+              }
+              tr.appendChild(cohortTd);
+            }
+            gbBody.appendChild(tr);
+          });
+        }
+        applyGradebookSearch();
+      }
+    }
+
     function renderDrilldown(quiz) {
       var container = root.querySelector("[data-quiz-drilldown]");
       if (!container) {
@@ -370,25 +959,25 @@
       container.textContent = "";
       if (!quiz) {
         container.appendChild(
-          el("p", "admin-muted text-xs", labels.select_quiz_hint || "Select a quiz.")
+          el("p", "sas-admin-muted", labels.select_quiz_hint || "Select a quiz.")
         );
         return;
       }
 
-      var head = el("div", "admin-drilldown-head");
-      var headLeft = el("div", "admin-inline-row");
+      var head = el("div", "sas-drilldown-head");
+      var headLeft = el("div", "sas-inline-row");
       headLeft.appendChild(el("strong", "", quiz.title));
-      headLeft.appendChild(el("span", "polymd-mono text-xs admin-muted", quiz.quiz_id));
+      headLeft.appendChild(el("span", "sas-mono sas-admin-meta", quiz.quiz_id));
       if (quiz.archived) {
         headLeft.appendChild(
-          el("span", "badge badge-amber", labels.quiz_archived_badge || "Archived")
+          el("span", "sas-badge sas-badge-warning", labels.quiz_archived_badge || "Archived")
         );
       }
       head.appendChild(headLeft);
       head.appendChild(
         el(
           "span",
-          "polymd-mono text-xs admin-muted",
+          "sas-mono sas-admin-meta",
           (labels.quiz_median_label || "Median") +
             ": " +
             quiz.median_percentage +
@@ -403,19 +992,19 @@
       );
       container.appendChild(head);
 
-      var grid = el("div", "split-2");
+      var grid = el("div", "sas-split-2");
 
-      var distCard = el("div", "admin-subcard");
+      var distCard = el("div", "sas-subcard");
       distCard.appendChild(
         el(
           "h3",
-          "admin-subcard-title",
+          "sas-subcard-title",
           fmt(labels.quiz_distribution_heading || "Score distribution ({policy})", {
             policy: state.aggregation,
           })
         )
       );
-      var barList = el("div", "admin-bar-list");
+      var barList = el("div", "sas-bar-list");
       var dist = quiz.distribution || {};
       var maxCount = Math.max.apply(
         null,
@@ -428,42 +1017,42 @@
       BUCKET_KEYS.forEach(function (key) {
         var count = Number(dist[key] || 0);
         var pct = Math.round((count / maxCount) * 100);
-        var row = el("div", "bar-row");
+        var row = el("div", "sas-bar-row");
         row.appendChild(el("span", "", labels["quiz_bucket_" + key] || key));
-        var track = el("div", "bar-track");
+        var track = el("div", "sas-bar-track");
         track.setAttribute("aria-hidden", "true");
-        var fill = el("div", "bar-fill");
+        var fill = el("div", "sas-bar-fill");
         fill.style.width = pct + "%";
         track.appendChild(fill);
         row.appendChild(track);
-        row.appendChild(el("span", "admin-cell-num polymd-mono", count));
+        row.appendChild(el("span", "sas-cell-num sas-mono", count));
         barList.appendChild(row);
       });
       distCard.appendChild(barList);
       grid.appendChild(distCard);
 
-      var qCard = el("div", "admin-subcard");
+      var qCard = el("div", "sas-subcard");
       qCard.appendChild(
         el(
           "h3",
-          "admin-subcard-title",
+          "sas-subcard-title",
           labels.quiz_distractors_heading || "Question accuracy & distractors"
         )
       );
       var perQ = Array.isArray(quiz.per_question) ? quiz.per_question : [];
       if (!perQ.length) {
         qCard.appendChild(
-          el("p", "admin-muted text-xs", labels.quiz_no_attempts || "No submissions.")
+          el("p", "sas-admin-muted", labels.quiz_no_attempts || "No submissions.")
         );
       } else {
-        var qList = el("div", "admin-question-list");
+        var qList = el("div", "sas-question-list");
         perQ.forEach(function (pq) {
-          var item = el("div", "admin-question-item");
-          var top = el("div", "admin-inline-between");
+          var item = el("div", "sas-question-item");
+          var top = el("div", "sas-inline-between");
           top.appendChild(
             el(
               "strong",
-              "text-xs",
+              "",
               fmt(labels.question_label || "Question {number}", {
                 number: pq.question_number,
               })
@@ -478,11 +1067,11 @@
           );
           item.appendChild(top);
 
-          var optsWrap = el("div", "admin-option-badges");
+          var optsWrap = el("div", "sas-option-badges");
           var opts = pq.options || {};
           OPTION_LETTERS.forEach(function (letter) {
             optsWrap.appendChild(
-              el("span", "badge polymd-mono", letter + ":" + Number(opts[letter] || 0))
+              el("span", "sas-badge sas-mono", letter + ":" + Number(opts[letter] || 0))
             );
           });
           Object.keys(opts)
@@ -490,14 +1079,14 @@
             .forEach(function (k) {
               if (OPTION_LETTERS.indexOf(k) === -1) {
                 optsWrap.appendChild(
-                  el("span", "badge polymd-mono", k + ":" + Number(opts[k] || 0))
+                  el("span", "sas-badge sas-mono", k + ":" + Number(opts[k] || 0))
                 );
               }
             });
           optsWrap.appendChild(
             el(
               "span",
-              "badge badge-amber polymd-mono",
+              "sas-badge sas-badge-warning sas-mono",
               fmt(labels.quiz_unanswered_label || "Unanswered: {count}", {
                 count: Number(pq.unanswered || 0),
               })
@@ -512,16 +1101,19 @@
       container.appendChild(grid);
     }
 
-    function bindQuizPickRows() {
-      var rows = Array.from(root.querySelectorAll("[data-quiz-pick]"));
-      rows.forEach(function (row) {
-        var selectRow = function () {
-          var qid = row.getAttribute("data-quiz-pick") || "";
+    function bindQuizPickButtons() {
+      var buttons = Array.from(root.querySelectorAll("button[data-quiz-pick]"));
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var qid = btn.getAttribute("data-quiz-pick") || "";
           state.selectedQuizId = qid;
-          rows.forEach(function (r) {
-            var active = r.getAttribute("data-quiz-pick") === qid;
-            r.classList.toggle("is-selected-row", active);
-            r.setAttribute("aria-pressed", active ? "true" : "false");
+          buttons.forEach(function (b) {
+            var active = b.getAttribute("data-quiz-pick") === qid;
+            b.setAttribute("aria-pressed", active ? "true" : "false");
+            var row = b.closest("tr");
+            if (row) {
+              row.classList.toggle("is-selected-row", active);
+            }
           });
           if (state.data && Array.isArray(state.data.quizzes)) {
             var match = state.data.quizzes.find(function (q) {
@@ -533,13 +1125,6 @@
             return;
           }
           updateExportLinks();
-        };
-        row.addEventListener("click", selectRow);
-        row.addEventListener("keydown", function (event) {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            selectRow();
-          }
         });
       });
     }
@@ -587,7 +1172,14 @@
             return typeof v === "number";
           });
         if (attempted.length) {
-          var mean = Math.round((attempted.reduce(function (a, b) { return a + b; }, 0) / attempted.length) * 100) / 100;
+          var mean =
+            Math.round(
+              (attempted.reduce(function (a, b) {
+                return a + b;
+              }, 0) /
+                attempted.length) *
+                100
+            ) / 100;
           avgSummaryEl.textContent = fmt(
             labels.analytics_avg_summary || "Mean student score ({policy}): {avg}%",
             { policy: state.aggregation, avg: mean }
@@ -620,160 +1212,60 @@
         state.selectedQuizId = "";
       }
 
-      // Render quiz picker table
+      // Render semantic quiz picker table (buttons inside title cell, zero <tr role="button">).
       var quizBody = root.querySelector("[data-quiz-pick-body]");
       if (quizBody) {
         quizBody.textContent = "";
         quizzes.forEach(function (qz) {
           var isSelected = selectedQuiz && qz.quiz_id === selectedQuiz.quiz_id;
-          var tr = el("tr", "is-clickable" + (isSelected ? " is-selected-row" : ""));
-          tr.setAttribute("data-quiz-pick", qz.quiz_id);
-          tr.setAttribute("tabindex", "0");
-          tr.setAttribute("role", "button");
-          tr.setAttribute("aria-pressed", isSelected ? "true" : "false");
+          var tr = el("tr", isSelected ? "is-selected-row" : "");
+          tr.setAttribute("data-quiz-row", qz.quiz_id);
 
-          var th = el("th", "polymd-table-rowhead");
+          var th = el("th", "sas-sticky-col");
           th.setAttribute("scope", "row");
-          th.appendChild(el("strong", "", qz.title));
-          var meta = el("div", "admin-quiz-meta");
-          meta.appendChild(el("span", "polymd-mono text-xs admin-muted", qz.quiz_id));
+          var pickBtn = el("button", "sas-quiz-pick-btn");
+          pickBtn.type = "button";
+          pickBtn.setAttribute("data-quiz-pick", qz.quiz_id);
+          pickBtn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+          pickBtn.setAttribute(
+            "aria-label",
+            fmt(labels.select_quiz_aria || "Inspect analytics for {title}", { title: qz.title })
+          );
+          pickBtn.appendChild(el("strong", "", qz.title));
+          var meta = el("span", "sas-quiz-pick-meta");
+          meta.appendChild(el("span", "sas-mono sas-table-sub", qz.quiz_id));
           if (qz.archived) {
             meta.appendChild(
-              el("span", "badge badge-amber", labels.quiz_archived_badge || "Archived")
+              el("span", "sas-badge sas-badge-warning", labels.quiz_archived_badge || "Archived")
             );
           }
-          th.appendChild(meta);
+          pickBtn.appendChild(meta);
+          th.appendChild(pickBtn);
           tr.appendChild(th);
-          tr.appendChild(el("td", "polymd-cell-center polymd-mono", qz.attempt_count));
-          tr.appendChild(el("td", "polymd-cell-center polymd-mono", qz.distinct_students));
+          tr.appendChild(el("td", "sas-cell-center sas-mono", qz.attempt_count));
+          tr.appendChild(el("td", "sas-cell-center sas-mono", qz.distinct_students));
 
-          var avgTd = el("td", "polymd-cell-center");
-          avgTd.appendChild(el("span", avgBadgeClass(Number(qz.avg_percentage || 0)), qz.avg_percentage + "%"));
+          var avgTd = el("td", "sas-cell-center");
+          avgTd.appendChild(
+            el("span", avgBadgeClass(Number(qz.avg_percentage || 0)), qz.avg_percentage + "%")
+          );
           tr.appendChild(avgTd);
-          tr.appendChild(el("td", "polymd-cell-center polymd-mono", qz.pass_rate + "%"));
+          tr.appendChild(el("td", "sas-cell-center sas-mono", qz.pass_rate + "%"));
           quizBody.appendChild(tr);
         });
-        bindQuizPickRows();
+        bindQuizPickButtons();
       }
       renderDrilldown(selectedQuiz || null);
 
-      // Render gradebook head & body together so archived quiz removal stays aligned.
-      var gbHead = root.querySelector("[data-gb-table-head]");
-      if (gbHead) {
-        gbHead.textContent = "";
-        var headTr = el("tr");
-        var studentTh = el("th", "", labels.student_column || "Student");
-        studentTh.setAttribute("scope", "col");
-        headTr.appendChild(studentTh);
-
-        gbCols.forEach(function (col) {
-          var qTh = el("th", "polymd-cell-center");
-          qTh.setAttribute("scope", "col");
-          qTh.appendChild(document.createTextNode(col.quiz_id));
-          if (col.archived) {
-            qTh.appendChild(document.createTextNode(" "));
-            qTh.appendChild(
-              el("span", "badge badge-amber", labels.archived_short || "arch.")
-            );
-          }
-          headTr.appendChild(qTh);
-        });
-
-        var compTh = el("th", "polymd-cell-center", labels.gb_completed_col || "Completed");
-        compTh.setAttribute("scope", "col");
-        headTr.appendChild(compTh);
-
-        var avgAttTh = el("th", "admin-cell-num", labels.gb_avg_attempted_col || "Avg (att.)");
-        avgAttTh.setAttribute("scope", "col");
-        headTr.appendChild(avgAttTh);
-
-        var avgAllTh = el("th", "admin-cell-num", labels.gb_avg_all_col || "Avg (all)");
-        avgAllTh.setAttribute("scope", "col");
-        headTr.appendChild(avgAllTh);
-
-        if (state.hasCohort) {
-          var cohortTh = el("th", "admin-cell-num", labels.gb_cohort_col || "Report");
-          cohortTh.setAttribute("scope", "col");
-          headTr.appendChild(cohortTh);
-        }
-        gbHead.appendChild(headTr);
-      }
-
-      var gbBody = root.querySelector("[data-gb-table-body]");
-      if (gbBody) {
-        gbBody.textContent = "";
-        if (!gbRows.length) {
-          var emptyTr = el("tr");
-          var emptyTd = el("td", "admin-muted", labels.no_submissions || "No submissions.");
-          emptyTd.setAttribute("colspan", String(4 + gbCols.length + (state.hasCohort ? 1 : 0)));
-          emptyTr.appendChild(emptyTd);
-          gbBody.appendChild(emptyTr);
-        } else {
-          gbRows.forEach(function (row) {
-            var tr = el("tr");
-            tr.setAttribute("data-gb-row", "");
-            tr.setAttribute(
-              "data-gb-search-text",
-              (row.student_name + " " + row.student_key).toLowerCase()
-            );
-            var th = el("th", "polymd-table-rowhead");
-            th.setAttribute("scope", "row");
-            th.appendChild(el("strong", "", row.student_name));
-            th.appendChild(el("div", "polymd-mono admin-muted admin-key-sub", row.student_key));
-            tr.appendChild(th);
-
-            gbCols.forEach(function (col) {
-              var cell = row.scores ? row.scores[col.quiz_id] : null;
-              var td = el("td", "polymd-cell-center polymd-mono");
-              if (cell) {
-                td.appendChild(el("strong", "", cell.score + "/" + cell.total));
-                td.appendChild(el("div", "admin-muted admin-key-sub", cell.percentage + "%"));
-              } else {
-                td.appendChild(el("span", "admin-muted", "—"));
-              }
-              tr.appendChild(td);
-            });
-
-            tr.appendChild(
-              el("td", "polymd-cell-center polymd-mono", row.completed + "/" + row.total_active)
-            );
-            var avgAttTd = el("td", "admin-cell-num polymd-mono");
-            avgAttTd.appendChild(
-              el(
-                "strong",
-                "",
-                row.avg_attempted_pct !== null && row.avg_attempted_pct !== undefined
-                  ? row.avg_attempted_pct + "%"
-                  : "—"
-              )
-            );
-            tr.appendChild(avgAttTd);
-            tr.appendChild(el("td", "admin-cell-num polymd-mono admin-muted", row.avg_all_pct + "%"));
-
-            if (state.hasCohort) {
-              var cohortTd = el("td", "admin-cell-num polymd-mono");
-              if (row.cohort_report_score !== null && row.cohort_report_score !== undefined) {
-                cohortTd.appendChild(el("span", "badge badge-accent", row.cohort_report_score));
-              } else {
-                cohortTd.appendChild(el("span", "admin-muted", "—"));
-              }
-              tr.appendChild(cohortTd);
-            }
-            gbBody.appendChild(tr);
-          });
-        }
-        applyGradebookSearch();
-      }
+      renderGradebook(gbCols, gbRows);
 
       var policyNote = root.querySelector("[data-gb-policy-note]");
       if (policyNote) {
-        policyNote.textContent = fmt(
-          labels.gb_cohort_note || "Active policy: {policy}.",
-          { policy: state.aggregation }
-        );
+        policyNote.textContent = fmt(labels.gb_cohort_note || "Active policy: {policy}.", {
+          policy: state.aggregation,
+        });
       }
 
-      // Render submission filter options + body
       if (subFilterSelect) {
         var prev = state.subFilter;
         subFilterSelect.textContent = "";
@@ -807,7 +1299,7 @@
         subBody.textContent = "";
         if (!subs.length) {
           var noSubTr = el("tr");
-          var noSubTd = el("td", "admin-muted", labels.no_submissions || "No submissions.");
+          var noSubTd = el("td", "sas-admin-muted", labels.no_submissions || "No submissions.");
           noSubTd.setAttribute("colspan", "5");
           noSubTr.appendChild(noSubTd);
           subBody.appendChild(noSubTr);
@@ -816,34 +1308,42 @@
             var tr = el("tr");
             tr.setAttribute("data-sub-row", "");
             tr.setAttribute("data-sub-quiz", sub.quiz_id);
-            tr.appendChild(el("td", "polymd-mono polymd-table-date", formatTimestamp(sub.submitted_at)));
-            var sTh = el("th", "polymd-table-rowhead");
+            tr.appendChild(el("td", "sas-mono sas-cell-date", formatTimestamp(sub.submitted_at)));
+            var sTh = el("th", "sas-sticky-col");
             sTh.setAttribute("scope", "row");
             sTh.appendChild(el("strong", "", sub.student_name));
-            sTh.appendChild(el("div", "polymd-mono admin-muted admin-key-sub", sub.student_key));
+            sTh.appendChild(el("div", "sas-mono sas-table-sub", sub.student_key));
             tr.appendChild(sTh);
 
             var qTd = el("td");
-            qTd.appendChild(el("span", "polymd-mono", sub.quiz_id));
+            qTd.appendChild(el("span", "sas-mono", sub.quiz_id));
             if (sub.archived) {
               qTd.appendChild(document.createTextNode(" "));
               qTd.appendChild(
-                el("span", "badge badge-amber", labels.quiz_archived_badge || "Archived")
+                el("span", "sas-badge sas-badge-warning", labels.quiz_archived_badge || "Archived")
               );
             }
             if (sub.is_single_attempt) {
               qTd.appendChild(document.createTextNode(" "));
               qTd.appendChild(
-                el("span", "badge badge-accent", labels.quiz_single_attempt_badge || "Single attempt")
+                el(
+                  "span",
+                  "sas-badge sas-badge-info",
+                  labels.quiz_single_attempt_badge || "Single attempt"
+                )
               );
             }
             tr.appendChild(qTd);
 
             var scoreText = sub.score + " / " + sub.total + " (" + sub.percentage + "%)";
-            tr.appendChild(el("td", "polymd-cell-center polymd-mono", scoreText));
+            tr.appendChild(el("td", "sas-cell-center sas-mono", scoreText));
 
-            var actTd = el("td", "admin-cell-num");
-            var delBtn = el("button", "btn btn-xs btn-crimson", labels.sub_delete_button || "Delete");
+            var actTd = el("td", "sas-cell-num");
+            var delBtn = el(
+              "button",
+              "sas-btn sas-btn-sm sas-btn-danger",
+              labels.sub_delete_button || "Delete"
+            );
             delBtn.type = "button";
             delBtn.setAttribute("data-delete-submission-btn", "");
             delBtn.setAttribute("data-submission-id", String(sub.id));
@@ -916,7 +1416,11 @@
       }
       modal.hidden = true;
       state.pendingDeleteId = null;
-      if (restoreFocus && state.lastDeleteTrigger && document.body.contains(state.lastDeleteTrigger)) {
+      if (
+        restoreFocus &&
+        state.lastDeleteTrigger &&
+        document.body.contains(state.lastDeleteTrigger)
+      ) {
         state.lastDeleteTrigger.focus();
       }
       state.lastDeleteTrigger = null;
@@ -936,7 +1440,9 @@
         }
         if (event.key === "Tab") {
           var focusables = Array.from(
-            modal.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+            modal.querySelectorAll(
+              'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+            )
           );
           if (!focusables.length) {
             return;
@@ -970,19 +1476,27 @@
         try {
           var resp = await fetch(targetUrl, { method: "DELETE" });
           if (!resp.ok) {
-            showFeedback(feedbackEl, labels.sub_delete_failed || "Could not delete submission.", true);
+            showError(
+              feedbackEl,
+              labels.sub_delete_failed || "Could not delete submission.",
+              labels
+            );
             closeDeleteModal(true);
             return;
           }
           closeDeleteModal(false);
-          showFeedback(feedbackEl, labels.sub_deleted || "Submission deleted.", false);
+          showSuccess(feedbackEl, labels.sub_deleted || "Submission deleted.", labels);
           await fetchAndRender();
           var subTab = root.querySelector("#admin-tab-submissions");
           if (subTab) {
             subTab.focus();
           }
         } catch (_err) {
-          showFeedback(feedbackEl, labels.sub_delete_failed || "Could not delete submission.", true);
+          showError(
+            feedbackEl,
+            labels.sub_delete_failed || "Could not delete submission.",
+            labels
+          );
           closeDeleteModal(true);
         } finally {
           modalConfirm.disabled = false;
@@ -993,10 +1507,13 @@
     if (aggSelect) {
       aggSelect.addEventListener("change", function () {
         state.aggregation = aggSelect.value || "best";
-        if (window.history && typeof window.history.replaceState === "function") {
-          var nextUrl = new URL(window.location.href);
-          nextUrl.searchParams.set("aggregation", state.aggregation);
-          window.history.replaceState({}, "", nextUrl.toString());
+        if (
+          typeof window !== "undefined" &&
+          window.history &&
+          typeof window.history.replaceState === "function"
+        ) {
+          var nextUrl = buildAdminUrl(window.location.href, { aggregation: state.aggregation });
+          window.history.replaceState({}, "", nextUrl);
         }
         updateExportLinks();
         fetchAndRender();
@@ -1024,15 +1541,14 @@
       });
     }
 
-    bindQuizPickRows();
+    bindQuizPickButtons();
     bindDeleteButtons();
     updateExportLinks();
-    // Hydrate full analytics JSON silently so drilldown switching works instantaneously.
     fetchAndRender();
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    var root = document.querySelector("[data-course-admin]");
+  function bootstrap(doc) {
+    var root = doc.querySelector("[data-course-admin]");
     if (!root) {
       return;
     }
@@ -1045,9 +1561,25 @@
         labels = {};
       }
     }
-    var feedbackEl = document.getElementById("course-admin-feedback");
+    var feedbackEl = doc.getElementById("course-admin-feedback");
     initDripControls(root, feedbackEl, labels);
-    initAdminTabs(root);
+    initSyncButton(root, feedbackEl, labels);
+    initUrlSyncedNavigation(root);
     initAnalyticsApp(root, feedbackEl, labels);
-  });
-})();
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("DOMContentLoaded", function () {
+      bootstrap(document);
+    });
+  }
+
+  return {
+    parseAdminUrlState: parseAdminUrlState,
+    buildAdminUrl: buildAdminUrl,
+    nextSortState: nextSortState,
+    compareGradebookRows: compareGradebookRows,
+    sortGradebookRows: sortGradebookRows,
+    bootstrap: bootstrap,
+  };
+});

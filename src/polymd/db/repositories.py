@@ -527,6 +527,35 @@ class DripRepository:
             session.commit()
             return visible
 
+    def set_session_visibility(
+        self,
+        course_slug: str,
+        session_id: str,
+        content_types: Sequence[ContentType],
+        is_visible: bool,
+    ) -> dict[str, dict[str, bool]]:
+        """Atomically upsert visibility for all ``content_types`` of one Session."""
+        _require_non_empty(course_slug, "course_slug")
+        _require_non_empty(session_id, "session_id")
+        validated_types: list[ContentType] = []
+        for ct in content_types:
+            _validate_content_type(ct)
+            validated_types.append(ct)
+        visible = bool(is_visible)
+        now = datetime.now(UTC)
+        with self._session_factory() as session:
+            for ct in validated_types:
+                _upsert_drip_row(
+                    session,
+                    course_slug=course_slug,
+                    session_id=session_id,
+                    content_type=ct,
+                    is_visible=visible,
+                    updated_at=now,
+                )
+            session.commit()
+            return _fetch_matrix(session, course_slug)
+
     def _apply_preset(
         self,
         course_slug: str,
