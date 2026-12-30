@@ -479,7 +479,7 @@ def test_course_home_hides_durations_when_disabled(tmp_path: Path) -> None:
         assert ">5h<" not in html
 
 
-def test_session_view_studio_frame_toc_selector_and_crimson_solution(
+def test_session_view_swiss_studio_header_responsive_toc_and_crimson_solution(
     tmp_path: Path,
 ) -> None:
     course_dir = _write_studio_course(
@@ -496,22 +496,54 @@ def test_session_view_studio_frame_toc_selector_and_crimson_solution(
     with TestClient(app) as client:
         html = client.get("/c/studio-sess/session/s1").text
         _assert_offline_and_no_inline_scripts(html)
-        assert "studio-session-frame" in html
-        assert "segmented-tabs" in html
+        # Migrated Swiss Academic Studio shell (no legacy CSS or Alpine/Tailwind)
+        assert "sas-topbar" in html
+        assert "studio-subbar" not in html
+        assert "polymd.css" not in html
+        assert "tailwind.min.css" not in html
+        assert "alpine.min.js" not in html
+        assert "/static/js/course-shell.js" in html
+        assert "/static/js/reading-progress.js" in html
+        assert "/static/js/session-reader.js" in html
+        assert 'data-course-sidebar' in html
+        assert 'data-mark-session-visited="s1"' in html
+
+        # Single compact Session header with segmented tabs & ZERO duplicated download controls
+        assert "sas-session-header" in html
+        assert "studio-doc-toolbar" not in html
+        assert html.count('href="/c/studio-sess/download/session/s1/lesson"') == 1
+        assert "sas-segmented-tabs" in html
         assert "is-solution" in html
-        assert "data-quick-session-select" in html
         assert "content-width-wide" in html
         assert "data-duration-badge" not in html
         assert html.count('aria-label="Sommaire"') == 1
         assert html.count('aria-label="Navigation principale"') == 1
-        assert "polymd-reading-progress" in html
+        assert "sas-reading-progress" in html
 
-        # Unlock solution and verify crimson solution styling
+        # Responsive TOC: desktop sticky aside + mobile <details> collapsed by default
+        assert "sas-toc-aside" in html
+        assert re.search(r'<details[^>]*class="sas-toc-mobile"[^>]*data-toc-mobile', html)
+        details_match = re.search(r"<details[^>]*data-toc-mobile[^>]*>", html)
+        assert details_match is not None
+        assert " open" not in details_match.group(0)
+
+        # Full-title Next Session pagination (s1 -> s2 "Advanced Topics")
+        assert "sas-session-pager" in html
+        assert "Advanced Topics" in html
+
+        # Unlock solution and verify crimson solution styling + single download link
         app.state.polymd.drip_repo.set_visibility("studio-sess", "s1", "solution", True)
         sol_html = client.get("/c/studio-sess/session/s1?tab=solution").text
-        assert "toc-card-solution" in sol_html
-        assert "badge-crimson" in sol_html
+        assert "sas-toc-card-solution" in sol_html
+        assert "sas-badge-danger" in sol_html
+        assert sol_html.count('href="/c/studio-sess/download/session/s1/solution"') == 1
         assert "SOLUTION_MARKER_40_XYZ" in sol_html
+
+        # Visiting s2 shows full-title Previous Session pagination ("Foundations")
+        app.state.polymd.drip_repo.set_visibility("studio-sess", "s2", "lesson", True)
+        s2_html = client.get("/c/studio-sess/session/s2").text
+        assert "sas-session-pager" in s2_html
+        assert "Foundations" in s2_html
 
 
 def test_session_view_honors_show_toc_false_and_standard_width(tmp_path: Path) -> None:
@@ -528,7 +560,8 @@ def test_session_view_honors_show_toc_false_and_standard_width(tmp_path: Path) -
         html = client.get("/c/no-toc/session/s1").text
         assert "content-width-standard" in html
         assert 'aria-label="Table of contents"' not in html
-        assert "toc-card" not in html
+        assert "sas-toc-card" not in html
+        assert "sas-toc-mobile" not in html
 
 
 def test_session_view_default_tab_resolution_and_fallbacks(tmp_path: Path) -> None:
@@ -556,6 +589,10 @@ def test_session_view_default_tab_resolution_and_fallbacks(tmp_path: Path) -> No
         assert re.search(r'id="tab-lab"[^>]*aria-selected="true"', lab_html) or re.search(
             r'aria-selected="true"[^>]*id="tab-lab"', lab_html
         )
+        assert "sas-lab-starter" in lab_html
+        assert "Lab Starter Kit" in lab_html
+        assert "data-copy-live" in lab_html
+        assert "data-copied-toast=" in lab_html
         assert 'data-copy-target="lab-cmd-0"' in lab_html
         assert 'data-copy-target="lab-cmd-1"' in lab_html
 
@@ -563,6 +600,7 @@ def test_session_view_default_tab_resolution_and_fallbacks(tmp_path: Path) -> No
         quiz_html = client.get("/c/def-lab/session/s1?tab=quiz").text
         assert "data-quiz-form" in quiz_html
         assert "data-correct" not in quiz_html
+        assert "sas-quiz-wrap" in quiz_html
 
         # Locked default_tab falls back to lesson
         sol_html = client.get("/c/def-sol-locked/session/s1").text
@@ -570,6 +608,11 @@ def test_session_view_default_tab_resolution_and_fallbacks(tmp_path: Path) -> No
             r'aria-selected="true"[^>]*id="tab-lesson"', sol_html
         )
         assert "SOLUTION_MARKER_40_XYZ" not in sol_html
+
+        # Explicit ?tab=solution shows calm semantic locked panel without leaking secret
+        locked_sol_html = client.get("/c/def-sol-locked/session/s1?tab=solution").text
+        assert "sas-locked-panel" in locked_sol_html
+        assert "SOLUTION_MARKER_40_XYZ" not in locked_sol_html
 
 
 def test_resources_split_explorer_filter_pills_preview_and_search_html(
@@ -702,7 +745,7 @@ resources:
     with TestClient(create_app(config, _make_settings(tmp_path), run_startup_sync=False)) as client:
         lab_resp = client.get("/c/lab-meta/session/s1?tab=lab")
         assert lab_resp.status_code == 200
-        assert "studio-reader-single" in lab_resp.text
+        assert "sas-reader-single" in lab_resp.text
 
         res_resp = client.get("/c/lab-meta/resources")
         assert res_resp.status_code == 200
