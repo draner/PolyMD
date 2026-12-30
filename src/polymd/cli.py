@@ -43,6 +43,8 @@ from polymd.markdown import (
 )
 
 SCAFFOLD_ROOT = Path(__file__).resolve().parent / "templates_scaffold"
+DEFAULT_TEMPLATE = "full"
+SUPPORTED_TEMPLATES: tuple[str, ...] = ("full",)
 DEFAULT_TITLES: dict[str, str] = {
     "en": "Introduction to My Course",
     "fr": "Introduction à mon cours",
@@ -132,6 +134,10 @@ def init(
         str,
         typer.Option("--lang", help="Course scaffold language ('en' or 'fr')."),
     ] = "en",
+    template: Annotated[
+        str,
+        typer.Option("--template", help="Starter template name (default: 'full')."),
+    ] = DEFAULT_TEMPLATE,
     title: Annotated[
         str | None,
         typer.Option("--title", help="Course title written to course.yaml and README.md."),
@@ -146,6 +152,14 @@ def init(
     ] = False,
 ) -> None:
     """Scaffold a new PolyMD course repository with Forgejo and GitHub Marp CI workflows."""
+    normalized_template = template.strip().lower()
+    if normalized_template not in SUPPORTED_TEMPLATES:
+        typer.echo(
+            f"Unsupported template '{template}'. Expected one of: {', '.join(SUPPORTED_TEMPLATES)}.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
     normalized_lang = lang.strip().lower()
     if normalized_lang not in DEFAULT_TITLES:
         typer.echo(
@@ -169,7 +183,7 @@ def init(
     resolved_code = code.strip() if code and code.strip() else DEFAULT_COURSE_CODE
 
     target_dir.mkdir(parents=True, exist_ok=True)
-    lang_dir = SCAFFOLD_ROOT / normalized_lang
+    lang_dir = SCAFFOLD_ROOT / normalized_template / normalized_lang
     replacements = {
         "__POLYMD_TITLE_YAML__": json.dumps(resolved_title, ensure_ascii=False),
         "__POLYMD_CODE_YAML__": json.dumps(resolved_code, ensure_ascii=False),
@@ -190,7 +204,9 @@ def init(
         SCAFFOLD_ROOT / "workflows" / "github-build-slides.yml",
         target_dir / ".github" / "workflows" / "build-slides.yml",
     )
-    typer.echo(f"Initialized PolyMD course ({normalized_lang}) at {target_dir}")
+    typer.echo(
+        f"Initialized PolyMD course ({normalized_template}/{normalized_lang}) at {target_dir}"
+    )
 
 
 def _run_validation_check(

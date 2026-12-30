@@ -1,0 +1,64 @@
+schema_version: "1"
+
+title: __POLYMD_TITLE_YAML__
+code: __POLYMD_CODE_YAML__
+subtitle: "Full starter course showcasing all 8 PolyMD document types"
+description: >
+  A starter multi-format Markdown course repository demonstrating lessons,
+  precompiled Marp slides, practical labs, formative quizzes, solutions,
+  resource pages, searchable collections, and cohort evaluation reports.
+organization: "Example Department"
+duration: "2h"
+language: "en"
+
+theme:
+  accent: "#1e3a8a"       # WCAG AA 10.36:1 against #ffffff
+  accent_dark: "#93c5fd"  # WCAG AA 9.55:1 against #1c1b18
+  mode: "auto"            # "light" | "dark" | "auto"
+  font: "editorial"       # "sans" | "serif" | "editorial" (offline font stacks)
+
+layout:
+  sessions_view: "timeline"  # "timeline" | "grid" | "compact"
+  show_toc: true
+  show_durations: true
+  default_tab: null          # Optional: "lesson" | "slides" | "lab" | "quiz" | "solution"
+  content_width: "standard"  # "standard" | "wide"
+
+defaults:
+  first_session_open: true
+  unlock_all: false
+
+sessions:
+  - id: "s1"
+    label: "Session 1"
+    title: "Getting Started with PolyMD"
+    subtitle: "Lessons, Marp slides, labs, quizzes, and solutions"
+    duration: "2h"
+    lesson: "lessons/01_intro.md"
+    slides:
+      source: "slides/session_01.md"
+      html: "slides/session_01.html"
+    lab: "labs/01_lab.md"
+    quiz: "assessments/session_01_quiz.md"
+    solution: "solutions/01_solution.md"
+
+resources:
+  pages:
+    - id: "cheatsheet"
+      title: "Quick Reference Cheatsheet"
+      description: "Common PolyMD authoring commands and conventions."
+      file: "docs/cheatsheet.md"
+  collections:
+    - id: "references"
+      title: "Reference Catalog"
+      description: "Searchable Markdown notes with structured frontmatter."
+      dir: "data/references"
+      category_label: "Category"
+
+assessments:
+  rubric: "assessments/rubric.md"
+  peer_review: "assessments/peer_review.md"
+  final_exam: "assessments/final_exam.md"
+  reports:
+    dir: "evaluations/2026"
+    title: "Cohort 2026 Evaluation Reports"

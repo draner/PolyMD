@@ -1,0 +1,64 @@
+schema_version: "1"
+
+title: __POLYMD_TITLE_YAML__
+code: __POLYMD_CODE_YAML__
+subtitle: "Cours de démarrage complet illustrant les 8 types de documents PolyMD"
+description: >
+  Un dépôt de cours Markdown multi-formats prêt à l'emploi illustrant fiches de cours,
+  diapositives Marp précompilées, TP pratiques, quiz formatifs, corrigés, pages de
+  ressources, collections recherchables et rapports d'évaluation de cohorte.
+organization: "Département Exemple"
+duration: "2h"
+language: "fr"
+
+theme:
+  accent: "#1e3a8a"       # Contraste WCAG AA 10.36:1 sur #ffffff
+  accent_dark: "#93c5fd"  # Contraste WCAG AA 9.55:1 sur #1c1b18
+  mode: "auto"            # "light" | "dark" | "auto"
+  font: "editorial"       # "sans" | "serif" | "editorial" (polices hors ligne)
+
+layout:
+  sessions_view: "timeline"  # "timeline" | "grid" | "compact"
+  show_toc: true
+  show_durations: true
+  default_tab: null          # Optionnel : "lesson" | "slides" | "lab" | "quiz" | "solution"
+  content_width: "standard"  # "standard" | "wide"
+
+defaults:
+  first_session_open: true
+  unlock_all: false
+
+sessions:
+  - id: "s1"
+    label: "Séance 1"
+    title: "Démarrer avec PolyMD"
+    subtitle: "Fiches de cours, slides Marp, TP, quiz et corrigés"
+    duration: "2h"
+    lesson: "lessons/01_intro.md"
+    slides:
+      source: "slides/session_01.md"
+      html: "slides/session_01.html"
+    lab: "labs/01_lab.md"
+    quiz: "assessments/session_01_quiz.md"
+    solution: "solutions/01_solution.md"
+
+resources:
+  pages:
+    - id: "cheatsheet"
+      title: "Aide-mémoire rapide"
+      description: "Commandes et conventions essentielles pour rédiger avec PolyMD."
+      file: "docs/cheatsheet.md"
+  collections:
+    - id: "references"
+      title: "Catalogue de références"
+      description: "Notes Markdown recherchables avec métadonnées YAML structurées."
+      dir: "data/references"
+      category_label: "Catégorie"
+
+assessments:
+  rubric: "assessments/rubric.md"
+  peer_review: "assessments/peer_review.md"
+  final_exam: "assessments/final_exam.md"
+  reports:
+    dir: "evaluations/2026"
+    title: "Rapports d'évaluation de la cohorte 2026"

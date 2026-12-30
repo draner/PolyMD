@@ -4,26 +4,29 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from polymd.config.exceptions import (
     ConfigFileNotFoundError,
     ConfigParseError,
     ConfigValidationError,
+    PathTraversalError,
 )
-from polymd.config.paths import validate_relative_path
+from polymd.config.paths import resolve_safe_path, validate_relative_path
 
 Language = Literal["en", "fr"]
 AccessMode = Literal["public", "password"]
+ThemeMode = Literal["light", "dark", "auto"]
 
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 SESSION_ID_PATTERN = r"^[a-z0-9_-]+$"
 HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
 
 _SLUG_RE = re.compile(SLUG_PATTERN)
+_HEX_COLOR_RE = re.compile(HEX_COLOR_PATTERN)
 
 
 def _validate_non_empty_str(value: str, field_name: str) -> str:
@@ -42,6 +45,73 @@ def _validate_optional_env_name(value: str | None) -> str | None:
     return stripped
 
 
+def _validate_hex_color(value: str, field_name: str) -> str:
+    if not _HEX_COLOR_RE.fullmatch(value):
+        raise ValueError(
+            f"Invalid theme {field_name} color {value!r}; must match {HEX_COLOR_PATTERN}."
+        )
+    return value
+
+
+def _validate_optional_asset_path(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = validate_relative_path(value)
+    if normalized == ".":
+        raise ValueError("Theme asset path must reference a file, not '.'.")
+    return normalized
+
+
+class PlatformThemeConfig(BaseModel):
+    """Optional declarative platform-level theme settings in ``polymd.yaml``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accent: str = "#1e3a8a"
+    accent_dark: str | None = None
+    mode: ThemeMode = "auto"
+    logo: str | None = None
+    favicon: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_disallowed_keys(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        allowed = set(cls.model_fields)
+        extras = sorted(set(data) - allowed)
+        if not extras:
+            return data
+        if "custom_css" in extras:
+            raise ValueError(
+                "'custom_css' is disallowed in declarative themes "
+                "(see ADR-0008: custom CSS, JavaScript, and template overrides are prohibited)."
+            )
+        extra_list = ", ".join(extras)
+        allowed_list = ", ".join(sorted(allowed))
+        raise ValueError(
+            f"Unsupported theme key(s): {extra_list}. "
+            f"Declarative themes only allow: {allowed_list} (see ADR-0008)."
+        )
+
+    @field_validator("accent")
+    @classmethod
+    def _check_accent(cls, value: str) -> str:
+        return _validate_hex_color(value, "accent")
+
+    @field_validator("accent_dark")
+    @classmethod
+    def _check_accent_dark(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _validate_hex_color(value, "accent_dark")
+
+    @field_validator("logo", "favicon")
+    @classmethod
+    def _check_asset_paths(cls, value: str | None) -> str | None:
+        return _validate_optional_asset_path(value)
+
+
 class PlatformConfig(BaseModel):
     """Platform-level settings in ``polymd.yaml``."""
 
@@ -51,6 +121,7 @@ class PlatformConfig(BaseModel):
     data_dir: str = "./data_persist"
     sync_on_startup: bool = True
     sync_timeout_seconds: int = Field(default=120, ge=5)
+    theme: PlatformThemeConfig = Field(default_factory=PlatformThemeConfig)
 
 
 class GitCourseSource(BaseModel):
@@ -222,6 +293,16 @@ def load_platform_config(config_path: str | Path) -> PolymdConfig:
         raise ConfigValidationError(f"Invalid platform config in {path}: {exc}") from exc
 
     base_dir = path.resolve().parent
+    for asset_field in ("logo", "favicon"):
+        asset_value = getattr(config.platform.theme, asset_field)
+        if asset_value is not None:
+            try:
+                resolve_safe_path(base_dir, asset_value, must_exist=False)
+            except PathTraversalError as exc:
+                raise ConfigValidationError(
+                    f"Invalid platform.theme.{asset_field} in {path}: {exc}"
+                ) from exc
+
     for course in config.courses:
         if isinstance(course.source, LocalCourseSource):
             raw_local = Path(course.source.path)

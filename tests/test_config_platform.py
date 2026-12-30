@@ -123,6 +123,11 @@ class TestLoadPlatformConfigHappyPath:
         assert cfg.platform.data_dir == "./data_persist"
         assert cfg.platform.sync_on_startup is True
         assert cfg.platform.sync_timeout_seconds == 120
+        assert cfg.platform.theme.accent == "#1e3a8a"
+        assert cfg.platform.theme.accent_dark is None
+        assert cfg.platform.theme.mode == "auto"
+        assert cfg.platform.theme.logo is None
+        assert cfg.platform.theme.favicon is None
         assert cfg.courses == []
 
     def test_course_entry_defaults_and_french_language(self, tmp_path: Path) -> None:
@@ -151,6 +156,30 @@ courses:
         assert isinstance(course.source, GitCourseSource)
         assert course.source.branch == "main"
         assert course.source.subdir == "."
+
+    def test_parses_v020_platform_theme(self, tmp_path: Path) -> None:
+        config_file = tmp_path / "polymd.yaml"
+        config_file.write_text(
+            """\
+platform:
+  title: "Themed Portal"
+  theme:
+    accent: "#0f766e"
+    accent_dark: "#2dd4bf"
+    mode: "light"
+    logo: "branding\\\\logo.svg"
+    favicon: "branding\\\\favicon.ico"
+""",
+            encoding="utf-8",
+        )
+
+        cfg = load_platform_config(config_file)
+
+        assert cfg.platform.theme.accent == "#0f766e"
+        assert cfg.platform.theme.accent_dark == "#2dd4bf"
+        assert cfg.platform.theme.mode == "light"
+        assert cfg.platform.theme.logo == "branding/logo.svg"
+        assert cfg.platform.theme.favicon == "branding/favicon.ico"
 
 
 class TestLoadPlatformConfigErrors:
@@ -450,4 +479,135 @@ courses:
         )
 
         with pytest.raises(ConfigValidationError):
+            load_platform_config(cfg_file)
+
+
+class TestPlatformThemeValidation:
+    @pytest.mark.parametrize("field_name", ["accent", "accent_dark"])
+    @pytest.mark.parametrize("bad_color", ["", "1e3a8a", "#fff", "#12345g", "#12345678", "red"])
+    def test_rejects_invalid_hex_colors(
+        self, tmp_path: Path, field_name: str, bad_color: str
+    ) -> None:
+        cfg_file = tmp_path / "polymd.yaml"
+        cfg_file.write_text(
+            f"""\
+platform:
+  theme:
+    {field_name}: "{bad_color}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_platform_config(cfg_file)
+
+    @pytest.mark.parametrize("bad_mode", ["system", "sepia", ""])
+    def test_rejects_invalid_mode(self, tmp_path: Path, bad_mode: str) -> None:
+        cfg_file = tmp_path / "polymd.yaml"
+        cfg_file.write_text(
+            f"""\
+platform:
+  theme:
+    mode: "{bad_mode}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_platform_config(cfg_file)
+
+    def test_rejects_custom_css_referencing_adr_0008(self, tmp_path: Path) -> None:
+        cfg_file = tmp_path / "polymd.yaml"
+        cfg_file.write_text(
+            """\
+platform:
+  theme:
+    custom_css: "branding/override.css"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match=r"(?s)custom_css.*ADR-0008"):
+            load_platform_config(cfg_file)
+
+    @pytest.mark.parametrize("extra_key", ["font", "custom_js"])
+    def test_rejects_unsupported_platform_theme_keys_referencing_adr_0008(
+        self, tmp_path: Path, extra_key: str
+    ) -> None:
+        cfg_file = tmp_path / "polymd.yaml"
+        cfg_file.write_text(
+            f"""\
+platform:
+  theme:
+    {extra_key}: "value"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match=rf"(?s){extra_key}.*ADR-0008"):
+            load_platform_config(cfg_file)
+
+    @pytest.mark.parametrize("field_name", ["logo", "favicon"])
+    @pytest.mark.parametrize(
+        "bad_path",
+        [
+            "../outside.svg",
+            "assets/../../outside.png",
+            "/etc/logo.svg",
+            "C:\\logo.png",
+            "\\\\server\\share\\logo.svg",
+            ".",
+            "",
+            "   ",
+        ],
+    )
+    def test_rejects_bad_asset_paths(
+        self, tmp_path: Path, field_name: str, bad_path: str
+    ) -> None:
+        cfg_file = tmp_path / "polymd.yaml"
+        escaped = bad_path.replace("\\", "\\\\")
+        cfg_file.write_text(
+            f"""\
+platform:
+  theme:
+    {field_name}: "{escaped}"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_platform_config(cfg_file)
+
+    def test_rejects_null_byte_in_asset_path(self, tmp_path: Path) -> None:
+        cfg_file = tmp_path / "polymd.yaml"
+        cfg_file.write_text(
+            """\
+platform:
+  theme:
+    logo: "assets/logo\\u0000.svg"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError):
+            load_platform_config(cfg_file)
+
+    def test_rejects_symlink_escaping_config_dir(self, tmp_path: Path) -> None:
+        outside_dir = tmp_path / "outside"
+        outside_dir.mkdir()
+        secret_file = outside_dir / "logo.svg"
+        secret_file.write_text("<svg></svg>", encoding="utf-8")
+
+        app_dir = tmp_path / "app"
+        app_dir.mkdir()
+        symlink_path = app_dir / "logo.svg"
+        try:
+            symlink_path.symlink_to(secret_file)
+        except OSError:
+            pytest.skip("Symlink creation requires elevated privileges on this host.")
+
+        cfg_file = app_dir / "polymd.yaml"
+        cfg_file.write_text(
+            """\
+platform:
+  theme:
+    logo: "logo.svg"
+""",
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match="logo"):
             load_platform_config(cfg_file)
