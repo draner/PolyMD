@@ -1,0 +1,70 @@
+schema_version: "1"
+
+title: "Modern Python & Markdown Engineering"
+code: "POLY-101"
+subtitle: "Showcase course exercising every PolyMD document format"
+description: >
+  A hands-on two-session reference course demonstrating all 8 standardized
+  PolyMD document types: lessons, precompiled Marp slides, practical labs,
+  solutions, formative quizzes, resource pages, searchable collections,
+  and ranked cohort evaluation reports.
+organization: "PolyMD Open Teaching Lab"
+duration: "4h"
+language: "en"
+
+theme:
+  accent: "#0f4c81"
+
+defaults:
+  # Open every item out of the box so newcomers can preview the full showcase.
+  # Set unlock_all: false to start with only Session 1 open (solution locked).
+  first_session_open: true
+  unlock_all: true
+
+sessions:
+  - id: "s1"
+    label: "Session 1"
+    title: "Architecture, Authoring & Schemas"
+    subtitle: "Course layout, rich Markdown, Marp slides, and hands-on lab"
+    duration: "2h"
+    lesson: "lessons/01_foundations.md"
+    slides:
+      source: "slides/session_01.md"
+      html: "slides/session_01.html"
+      pdf: "slides/session_01.pdf"
+    lab: "labs/01_tooling_lab.md"
+    quiz: "assessments/session_01_quiz.md"
+    solution: "solutions/01_tooling_solution.md"
+
+  - id: "s2"
+    label: "Session 2"
+    title: "Testing, Accessibility & Delivery"
+    subtitle: "Strict validation, offline-first rendering, and CI automation"
+    duration: "2h"
+    lesson: "lessons/02_quality_and_delivery.md"
+    slides:
+      source: "slides/session_02.md"
+      html: "slides/session_02.html"
+      pdf: "slides/session_02.pdf"
+    solution: "solutions/02_quality_solution.md"
+
+resources:
+  pages:
+    - id: "cheatsheet"
+      title: "PolyMD Authoring Cheatsheet"
+      description: "Quick reference for CLI commands, frontmatter keys, and Markdown conventions."
+      file: "docs/cheatsheet.md"
+  collections:
+    - id: "references"
+      title: "Engineering Reference Library"
+      description: "Searchable catalog of domain notes across architecture, authoring, and pedagogy."
+      dir: "data/references"
+      category_label: "Topic"
+
+assessments:
+  rubric: "assessments/rubric.md"
+  peer_review: "assessments/peer_review.md"
+  final_exam: "assessments/final_exam.md"
+  reports:
+    dir: "evaluations/2026"
+    title: "Cohort 2026 Evaluation Reports"

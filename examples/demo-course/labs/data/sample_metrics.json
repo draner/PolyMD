@@ -1,0 +1,10 @@
+{
+  "cohort": "2026",
+  "target_score": 16.0,
+  "max_score": 20.0,
+  "teams": [
+    { "id": "team-alpha", "score": 18.0 },
+    { "id": "team-beta", "score": 18.0 },
+    { "id": "team-gamma", "score": 15.5 }
+  ]
+}

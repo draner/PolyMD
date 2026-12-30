@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POLY-101 — Session 2 Slides</title>
+  <style>
+    :root { --accent: #0f4c81; --ink: #0f172a; --muted: #475569; --bg: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); }
+    .deck { display: grid; gap: 1.5rem; padding: 1.5rem; max-width: 960px; margin: 0 auto; }
+    section.slide {
+      aspect-ratio: 16 / 9; background: #fff; border-radius: 12px; padding: 3rem;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); display: flex; flex-direction: column;
+      justify-content: center; position: relative; border-top: 6px solid var(--accent);
+    }
+    section.slide h1 { font-size: 2.2rem; color: var(--accent); margin: 0 0 1rem; }
+    section.slide h2 { font-size: 1.7rem; color: var(--accent); margin: 0 0 1rem; }
+    section.slide li { font-size: 1.15rem; margin-bottom: 0.5rem; }
+    header.meta { position: absolute; top: 1rem; left: 3rem; font-size: 0.85rem; color: var(--muted); }
+    footer.meta { position: absolute; bottom: 1rem; left: 3rem; right: 3rem; display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="Session 2 Slide Deck">
+    <section class="slide">
+      <header class="meta">POLY-101 • Session 2</header>
+      <h1>Testing, Accessibility &amp; Delivery</h1>
+      <p><strong>Modern Python &amp; Markdown Engineering (POLY-101)</strong></p>
+      <footer class="meta"><span>PolyMD Open Teaching Lab</span><span>1 / 3</span></footer>
+    </section>
+
+    <section class="slide">
+      <header class="meta">POLY-101 • Session 2</header>
+      <h2>Automated Quality Gates</h2>
+      <ul>
+        <li><code>uv run ruff check src tests</code></li>
+        <li><code>uv run mypy src</code></li>
+        <li><code>uv run pytest</code></li>
+        <li><code>uv run polymd validate --strict examples/demo-course</code></li>
+      </ul>
+      <footer class="meta"><span>PolyMD Open Teaching Lab</span><span>2 / 3</span></footer>
+    </section>
+
+    <section class="slide">
+      <header class="meta">POLY-101 • Session 2</header>
+      <h2>Offline-First Delivery</h2>
+      <ul>
+        <li>Zero external runtime CDN dependencies</li>
+        <li>Vendored Tailwind, Alpine.js, Lucide, KaTeX, and Mermaid</li>
+        <li>Precompiled Marp HTML and PDF decks built in CI</li>
+      </ul>
+      <footer class="meta"><span>PolyMD Open Teaching Lab</span><span>3 / 3</span></footer>
+    </section>
+  </main>
+</body>
+</html>

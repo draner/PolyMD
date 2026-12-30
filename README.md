@@ -66,7 +66,22 @@ Runs Marp with `shell=False` and `--allow-local-files`, preferring a local `marp
 - `--port <port>` — Bind port, `1`–`65535` (defaults to `PORT` env var or `8000`).
 - `--reload` — Enable Uvicorn auto-reload for local development.
 
-## Quick Start (Bootstrap Skeleton)
+## Try the Demo Course
+
+PolyMD ships an offline-ready showcase course at [`examples/demo-course/`](examples/demo-course/) covering all 8 Document Types (`lesson`, precompiled Marp `slides`, `lab` with direct and ZIP downloads, `solution`, formative `quiz`, resource `page`, searchable `collection`, and ranked Cohort `report` with tied scores) alongside `rubric`, `peer_review`, and a summative `final_exam` (`single_attempt`, `bonus_from`, `max_score`).
+
+```bash
+# Copy the annotated multi-course configuration example (env-var references only)
+cp polymd.yaml.example polymd.yaml
+
+# Strictly validate the demo course (0 errors, 0 warnings)
+uv run polymd validate --strict examples/demo-course
+
+# Preview the demo course locally
+uv run polymd serve --course examples/demo-course
+```
+
+## Quick Start (Development)
 
 Requires Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
 

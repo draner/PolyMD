@@ -1,0 +1,52 @@
+# Copy this file to polymd.yaml and customize it for your deployment.
+# IMPORTANT: Never put real passwords, Git tokens, SSH keys, or webhook secrets
+# in this file. Always reference environment variable names (*_env).
+
+platform:
+  title: "PolyMD Course Portal"
+  subtitle: "Open & University Engineering Courses"
+  default_language: "en" # "en" | "fr"
+  data_dir: "./data_persist"
+  sync_on_startup: true
+  sync_timeout_seconds: 120
+
+courses:
+  # 1. Public remote Git repository, open-access listed course
+  - slug: "intro-python"
+    source:
+      type: "git"
+      url: "https://git.example.org/org/intro-python.git"
+      branch: "main"
+      subdir: "."
+    listed: true
+    access:
+      mode: "public"
+      teacher_password_env: "INTRO_PY_TEACHER_KEY"
+    webhook_secret_env: "INTRO_PY_WEBHOOK_SECRET"
+
+  # 2. Private remote Git repository, password-gated unlisted course
+  - slug: "private-seminar"
+    source:
+      type: "git"
+      url: "https://git.example.org/org/private-seminar.git"
+      branch: "main"
+      subdir: "."
+      token_env: "PRIVATE_SEMINAR_GIT_TOKEN"
+      # ssh_key_env: "PRIVATE_SEMINAR_SSH_KEY_PATH" # Alternative to token_env
+    listed: false
+    access:
+      mode: "password"
+      student_password_env: "PRIVATE_SEMINAR_STUDENT_PASSWORD"
+      demo_password_env: "PRIVATE_SEMINAR_DEMO_PASSWORD"
+      teacher_password_env: "PRIVATE_SEMINAR_TEACHER_KEY"
+    webhook_secret_env: "PRIVATE_SEMINAR_WEBHOOK_SECRET"
+
+  # 3. Local course directory for authoring and instant preview
+  - slug: "demo-course"
+    source:
+      type: "local"
+      path: "examples/demo-course"
+    listed: true
+    access:
+      mode: "public"
+      teacher_password_env: "DEMO_COURSE_TEACHER_KEY"
