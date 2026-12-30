@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed Session reading progress and sticky Table of Contents scrollspy (`reading-progress.js`, `polymd.js`, `base.html`): extracted pure dual-mode calculation helpers (`calculateReadingProgress`, `selectActiveTocHeading`, tested with `node --test`) so reading progress anchors to article bounds, displays `100%` immediately when a short document fits in the viewport, snaps cleanly to `100%` at the bottom of the page, and activates the final TOC heading when scrolled to the bottom; replaced the top-band `IntersectionObserver` with passive `scroll` and `resize` listeners so viewport resizes recalculate both indicators cleanly.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
