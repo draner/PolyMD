@@ -62,6 +62,11 @@
   --code-bg: #18181b;
   --code-border: #27272a;
   --code-ink: #f4f4f5;
+  --code-header-bg: #27272a;
+  --code-btn-bg: #18181b;
+  --code-btn-border: #52525b;
+  --code-btn-hover: #3f3f46;
+  --code-btn-ink: #f4f4f5;
 
   --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
   --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 12px rgba(28, 25, 23, 0.025);
@@ -120,8 +125,13 @@
   --crimson-border: rgba(253, 164, 175, 0.32);
 
   --code-bg: #0f0f11;
-  --code-border: #27272a;
+  --code-border: #303036;
   --code-ink: #f4f4f5;
+  --code-header-bg: #18181b;
+  --code-btn-bg: #27272a;
+  --code-btn-border: #52525b;
+  --code-btn-hover: #3f3f46;
+  --code-btn-ink: #f4f4f5;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.38);
@@ -248,7 +258,7 @@ html[data-font="sans"] h3 {
   margin-top: 2rem;
   margin-bottom: 0.75rem;
   font-size: 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 0.35rem;
 }
 
@@ -368,42 +378,84 @@ html[data-font="sans"] h3 {
   margin: 1rem 0;
   border-radius: 0.5rem;
   overflow: hidden;
-  border: 1px solid #334155;
+  border: 1px solid var(--code-border);
+  background-color: var(--code-bg);
 }
 
 .polymd-code-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.35rem 0.75rem;
-  background-color: #1e293b;
-  color: #e2e8f0;
+  gap: 0.75rem;
+  padding: 0.4rem 0.8rem;
+  background-color: var(--code-header-bg);
+  color: var(--code-ink);
+  border-bottom: 1px solid var(--code-border);
   font-size: 0.75rem;
   font-family: var(--polymd-font-mono);
 }
 
+.polymd-code-block .highlight {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--code-bg);
+}
+
+.polymd-code-block pre,
+.polymd-prose .polymd-code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 1rem;
+  background-color: var(--code-bg);
+  color: var(--code-ink);
+  overflow-x: auto;
+}
+
 .polymd-copy-btn {
-  border: 1px solid #64748b;
-  background-color: #0f172a;
-  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--code-btn-border);
+  background-color: var(--code-btn-bg);
+  color: var(--code-btn-ink);
   border-radius: 0.25rem;
-  padding: 0.15rem 0.5rem;
+  padding: 0.18rem 0.55rem;
   font-size: 0.75rem;
+  line-height: 1.25;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .polymd-copy-btn:hover {
-  background-color: #334155;
+  background-color: var(--code-btn-hover);
 }
 
 /* Mermaid diagram container. */
 .polymd-mermaid {
   margin: 1rem 0;
   padding: 1rem;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
+  color: var(--ink);
   overflow-x: auto;
+}
+
+.polymd-mermaid pre.mermaid {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.polymd-mermaid svg {
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
 }
 
 /* Shared semantic UI primitives (works independently of Tailwind safelist). */
@@ -450,6 +502,7 @@ html[data-font="sans"] h3 {
   font-weight: 600;
   line-height: 1.25;
   border: 1px solid transparent;
+  white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
   transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
@@ -576,16 +629,18 @@ html[data-font="sans"] h3 {
 .polymd-badge {
   display: inline-flex;
   align-items: center;
+  gap: 0.28rem;
   padding: 0.2rem 0.6rem;
   border-radius: 9999px;
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .polymd-badge-accent {
-  background-color: var(--polymd-accent);
-  color: #ffffff;
+  background-color: var(--polymd-accent-active);
+  color: var(--polymd-accent-ink-active);
 }
 
 .polymd-badge-muted {
@@ -664,7 +719,7 @@ html[data-font="sans"] h3 {
 .polymd-progress-track {
   width: 100%;
   height: 0.65rem;
-  background-color: #e2e8f0;
+  background-color: var(--border);
   border-radius: 9999px;
   overflow: hidden;
 }
@@ -742,20 +797,20 @@ html[data-font="sans"] h3 {
 
 .polymd-chip {
   border-radius: 0.45rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-strong);
   font-size: 0.8rem;
 }
 
 .polymd-chip-open {
-  background-color: #ecfdf5;
-  border-color: #6ee7b7;
-  color: #065f46;
+  background-color: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green);
 }
 
 .polymd-chip-locked {
-  background-color: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #475569;
+  background-color: var(--bg-paper-2);
+  border-color: var(--border);
+  color: var(--ink-muted);
 }
 
 .polymd-chip-link {
@@ -766,6 +821,7 @@ html[data-font="sans"] h3 {
   color: inherit;
   text-decoration: none;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .polymd-chip-state {
@@ -822,7 +878,7 @@ html[data-font="sans"] h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-  border-bottom: 2px solid #e2e8f0;
+  border-bottom: 2px solid var(--border);
   margin-bottom: 1.25rem;
 }
 
@@ -838,17 +894,18 @@ html[data-font="sans"] h3 {
   border-bottom: 2px solid transparent;
   margin-bottom: -2px;
   border-radius: 0.45rem 0.45rem 0 0;
+  white-space: nowrap;
 }
 
 .polymd-tab:hover {
   color: var(--polymd-ink);
-  background-color: #f1f5f9;
+  background-color: var(--bg-hover);
 }
 
 .polymd-tab-active {
   color: var(--polymd-accent);
   border-bottom-color: var(--polymd-accent);
-  background-color: #ffffff;
+  background-color: var(--bg-card);
 }
 
 .polymd-tab-locked {
@@ -860,9 +917,9 @@ html[data-font="sans"] h3 {
   font-weight: 600;
   padding: 0.1rem 0.4rem;
   border-radius: 9999px;
-  background-color: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+  background-color: var(--bg-paper-2);
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
 }
 
 .polymd-tabpanel[hidden] {
@@ -902,7 +959,7 @@ html[data-font="sans"] h3 {
   gap: 0.75rem;
   padding-bottom: 1rem;
   margin-bottom: 1.25rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .polymd-doc-meta {
@@ -958,14 +1015,14 @@ html[data-font="sans"] h3 {
 .polymd-toc-active {
   color: var(--polymd-accent);
   border-left-color: var(--polymd-accent);
-  background-color: #eff6ff;
+  background-color: var(--accent-soft);
   font-weight: 600;
 }
 
 .polymd-session-pager {
   margin-top: 2rem;
   padding-top: 1.25rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -1041,7 +1098,7 @@ html[data-font="sans"] h3 {
   gap: 0.75rem;
   margin-bottom: 1.5rem;
   padding-bottom: 1.25rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .polymd-lab-commands,
@@ -1055,10 +1112,10 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-lab-command-item {
-  border: 1px solid #334155;
+  border: 1px solid var(--code-border);
   border-radius: 0.5rem;
   overflow: hidden;
-  background-color: #0f172a;
+  background-color: var(--code-bg);
 }
 
 .polymd-lab-command-meta {
@@ -1067,8 +1124,9 @@ html[data-font="sans"] h3 {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.45rem 0.75rem;
-  background-color: #1e293b;
-  color: #e2e8f0;
+  background-color: var(--code-header-bg);
+  color: var(--code-ink);
+  border-bottom: 1px solid var(--code-border);
 }
 
 .polymd-lab-command-label {
@@ -1082,7 +1140,7 @@ html[data-font="sans"] h3 {
   overflow-x: auto;
   font-family: var(--polymd-font-mono);
   font-size: 0.875rem;
-  color: #f8fafc;
+  color: var(--code-ink);
 }
 
 .polymd-lab-download-item {
@@ -1092,9 +1150,9 @@ html[data-font="sans"] h3 {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background-color: #f8fafc;
+  background-color: var(--bg-subtle);
 }
 
 .polymd-lab-download-info {
@@ -1114,6 +1172,7 @@ html[data-font="sans"] h3 {
   font-family: var(--polymd-font-mono);
   font-size: 0.8rem;
   color: var(--polymd-ink-muted);
+  overflow-wrap: anywhere;
 }
 
 /* Interactive quiz form and accessible feedback cards. */
@@ -1130,7 +1189,7 @@ html[data-font="sans"] h3 {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 0.85rem;
 }
 
@@ -1173,15 +1232,15 @@ html[data-font="sans"] h3 {
   color: var(--polymd-accent);
   margin: 0.5rem 0 0 0;
   padding-bottom: 0.3rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .polymd-quiz-question {
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-strong);
   border-radius: 0.65rem;
   padding: 1.1rem 1.25rem;
   margin: 0;
-  background-color: #f8fafc;
+  background-color: var(--bg-subtle);
 }
 
 .polymd-quiz-legend {
@@ -1200,9 +1259,9 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-badge-bonus {
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
+  background-color: var(--amber-bg);
+  color: var(--amber);
+  border: 1px solid var(--amber-border);
 }
 
 .polymd-quiz-prompt {
@@ -1224,8 +1283,8 @@ html[data-font="sans"] h3 {
   align-items: flex-start;
   gap: 0.6rem;
   padding: 0.65rem 0.85rem;
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
   border-radius: 0.5rem;
   cursor: pointer;
   line-height: 1.4;
@@ -1233,12 +1292,12 @@ html[data-font="sans"] h3 {
 
 .polymd-quiz-option:hover {
   border-color: var(--polymd-accent);
-  background-color: #eff6ff;
+  background-color: var(--accent-soft);
 }
 
 .polymd-quiz-option:has(input:checked) {
   border-color: var(--polymd-accent);
-  background-color: #eff6ff;
+  background-color: var(--accent-soft);
   box-shadow: 0 0 0 1px var(--polymd-accent);
 }
 
@@ -1268,7 +1327,7 @@ html[data-font="sans"] h3 {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
   padding-top: 1.25rem;
 }
 
@@ -1279,9 +1338,9 @@ html[data-font="sans"] h3 {
 .polymd-quiz-summary {
   padding: 1rem 1.25rem;
   border-radius: 0.65rem;
-  background-color: #eff6ff;
-  border: 1px solid #93c5fd;
-  color: #0f172a;
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--ink);
 }
 
 .polymd-quiz-summary-title {
@@ -1311,21 +1370,22 @@ html[data-font="sans"] h3 {
 .polymd-quiz-review-item {
   padding: 0.9rem 1.1rem;
   border-radius: 0.55rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-strong);
   border-left-width: 4px;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  background-color: var(--bg-card);
 }
 
 .polymd-quiz-review-correct {
-  border-left-color: #047857;
-  background-color: #ecfdf5;
+  border-left-color: var(--green);
+  background-color: var(--green-bg);
 }
 
 .polymd-quiz-review-incorrect {
-  border-left-color: #b91c1c;
-  background-color: #fef2f2;
+  border-left-color: var(--crimson);
+  background-color: var(--crimson-bg-soft);
 }
 
 .polymd-quiz-review-header {
@@ -1344,13 +1404,15 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-quiz-review-correct .polymd-quiz-review-badge {
-  background-color: #d1fae5;
-  color: #065f46;
+  background-color: var(--green-bg);
+  color: var(--green);
+  border: 1px solid var(--green-border);
 }
 
 .polymd-quiz-review-incorrect .polymd-quiz-review-badge {
-  background-color: #fee2e2;
-  color: #991b1b;
+  background-color: var(--crimson-bg);
+  color: var(--crimson);
+  border: 1px solid var(--crimson-border);
 }
 
 .polymd-quiz-review-meta {
@@ -1514,6 +1576,7 @@ html[data-font="sans"] h3 {
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--crimson);
+  overflow-wrap: anywhere;
 }
 
 .polymd-status-ok,
@@ -1616,7 +1679,7 @@ html[data-font="sans"] h3 {
   color: var(--polymd-ink);
   margin: 0;
   padding-bottom: 0.45rem;
-  border-bottom: 2px solid #e2e8f0;
+  border-bottom: 2px solid var(--border);
 }
 
 .polymd-resource-pages,
@@ -1650,8 +1713,8 @@ html[data-font="sans"] h3 {
   align-items: end;
   padding: 1rem;
   border-radius: 0.6rem;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
+  border: 1px solid var(--border);
+  background-color: var(--bg-subtle);
 }
 
 @media (min-width: 768px) {
@@ -1664,9 +1727,9 @@ html[data-font="sans"] h3 {
   width: 100%;
   padding: 0.6rem 0.75rem;
   font-size: 0.95rem;
-  color: var(--polymd-ink);
-  background-color: #ffffff;
-  border: 1px solid #94a3b8;
+  color: var(--ink);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
   border-radius: 0.5rem;
 }
 
@@ -1700,8 +1763,8 @@ html[data-font="sans"] h3 {
   gap: 0.6rem;
   padding: 1.1rem 1.25rem;
   border-radius: 0.65rem;
-  border: 1px solid #cbd5e1;
-  background-color: #f8fafc;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-subtle);
 }
 
 .polymd-collection-item-top {
@@ -1762,8 +1825,8 @@ html[data-font="sans"] h3 {
   font-weight: 600;
   padding: 0.15rem 0.55rem;
   border-radius: 9999px;
-  background-color: #e2e8f0;
-  color: #1e293b;
+  background-color: var(--bg-paper-2);
+  color: var(--ink-body);
 }
 
 .polymd-collection-item-actions {
@@ -1814,19 +1877,19 @@ html[data-font="sans"] h3 {
   gap: 0.75rem;
   padding: 0.55rem 0.85rem;
   border-radius: 0.5rem;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
+  border: 1px solid var(--border);
+  background-color: var(--bg-subtle);
 }
 
 .polymd-criteria-bonus {
-  background-color: #fffbeb;
-  border-color: #fde68a;
+  background-color: var(--amber-bg);
+  border-color: var(--amber-border);
 }
 
 .polymd-check-item {
   padding: 0.4rem 0.75rem;
   border-left: 3px solid var(--polymd-accent);
-  background-color: #f8fafc;
+  background-color: var(--bg-subtle);
   font-size: 0.925rem;
 }
 
@@ -1894,7 +1957,7 @@ html[data-font="sans"] h3 {
   width: 100%;
   height: 0.55rem;
   border-radius: 9999px;
-  background-color: #e2e8f0;
+  background-color: var(--border);
   overflow: hidden;
 }
 
@@ -1910,7 +1973,7 @@ html[data-font="sans"] h3 {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 0.85rem;
 }
 
@@ -1957,7 +2020,7 @@ html[data-font="sans"] h3 {
 
 .polymd-report-prose {
   padding-top: 0.75rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
 }
 
 /* =====================================================================
@@ -2075,6 +2138,10 @@ html[data-font="sans"] h3 {
   border-color: rgba(255, 255, 255, 0.26);
 }
 
+.studio-course-pill.truncate {
+  max-width: 18rem;
+}
+
 .studio-role-badge {
   display: inline-flex;
   align-items: center;
@@ -2086,6 +2153,7 @@ html[data-font="sans"] h3 {
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.08);
   color: #f8fafc;
+  white-space: nowrap;
 }
 
 .studio-role-super-admin,
@@ -2124,6 +2192,7 @@ html[data-font="sans"] h3 {
   font-weight: 500;
   padding: 0.18rem 0.52rem;
   border-radius: 5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease;
 }
@@ -2170,6 +2239,7 @@ html[data-font="sans"] h3 {
   font-weight: 500;
   color: var(--ink-body);
   text-decoration: none;
+  white-space: nowrap;
   transition: background 120ms ease, color 120ms ease;
 }
 
@@ -2436,6 +2506,10 @@ html[data-font="sans"] h3 {
 }
 
 .seg-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
   border: 0;
   background: transparent;
   color: var(--ink-muted);
@@ -2443,6 +2517,8 @@ html[data-font="sans"] h3 {
   border-radius: 6px;
   font-size: 0.8rem;
   font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2472,6 +2548,10 @@ html[data-font="sans"] h3 {
 }
 
 .pill-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--ink-muted);
@@ -2479,7 +2559,28 @@ html[data-font="sans"] h3 {
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.btn svg,
+.polymd-btn svg,
+.badge svg,
+.polymd-badge svg,
+.eyebrow svg,
+.seg-tab svg,
+.pill-tab svg,
+.polymd-tab svg,
+.polymd-chip-link svg,
+.studio-top-btn svg,
+.studio-role-badge svg,
+.studio-nav-link svg,
+.studio-status-open svg,
+.studio-status-locked svg,
+.studio-back-link svg,
+.studio-quick-link-label svg {
+  flex-shrink: 0;
 }
 
 .pill-tab:hover {
@@ -2516,6 +2617,7 @@ html[data-font="sans"] h3 {
   padding: 0.9rem 1rem;
   position: sticky;
   top: 72px;
+  min-width: 0;
 }
 
 .toc-card-solution {
@@ -3229,6 +3331,7 @@ html[data-font="sans"] h3 {
   font-weight: 600;
   line-height: 1.2;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .studio-course-subtitle {
@@ -3400,6 +3503,7 @@ html[data-font="sans"] h3 {
   gap: 0.25rem;
   font-size: 0.72rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .studio-status-open {
@@ -3415,6 +3519,7 @@ html[data-font="sans"] h3 {
   font-size: 1.15rem;
   font-weight: 600;
   line-height: 1.3;
+  overflow-wrap: break-word;
 }
 
 .studio-session-title a {
@@ -3552,6 +3657,7 @@ html[data-font="sans"] h3 {
   gap: 0.3rem;
   font-size: 0.78rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .studio-session-frame-actions {
@@ -3594,6 +3700,7 @@ html[data-font="sans"] h3 {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+  min-width: 0;
 }
 
 .studio-quick-session-card {
@@ -3738,6 +3845,15 @@ html[data-font="sans"] h3 {
   border-bottom: 1px solid var(--border);
 }
 
+.studio-doc-toolbar .studio-meta-row {
+  min-width: 0;
+}
+
+.studio-doc-toolbar [data-preview-file] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .studio-solution-toolbar {
   border-bottom-color: var(--crimson-border);
 }
@@ -3801,6 +3917,7 @@ html[data-font="sans"] h3 {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .studio-coll-master-head {
@@ -3879,6 +3996,7 @@ html[data-font="sans"] h3 {
 
 .studio-coll-item-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.45rem;
@@ -3889,6 +4007,7 @@ html[data-font="sans"] h3 {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .studio-coll-item-meta {
@@ -3901,6 +4020,7 @@ html[data-font="sans"] h3 {
   padding: 1.25rem 1.45rem;
   position: sticky;
   top: 76px;
+  min-width: 0;
 }
 
 .studio-coll-preview-body {
@@ -3978,6 +4098,7 @@ mark.hl {
 
 .studio-cohort-nav-label {
   min-width: 112px;
+  flex-shrink: 0;
 }
 
 .studio-cohort-nav-divider {
@@ -4044,6 +4165,7 @@ mark.hl {
 
 .studio-team-card-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.45rem;
