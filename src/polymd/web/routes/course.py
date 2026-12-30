@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import mimetypes
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from polymd.auth import (
     Role,
@@ -15,13 +18,23 @@ from polymd.auth import (
     resolve_cookie_attributes,
     verify_course_password,
 )
-from polymd.config import CourseEntry, CourseManifest, PathTraversalError, resolve_safe_path
+from polymd.config import (
+    CourseEntry,
+    CourseManifest,
+    PathTraversalError,
+    resolve_safe_path,
+    validate_relative_path,
+)
 from polymd.i18n import t
 from polymd.markdown import (
+    LabDocument,
     LessonDocument,
     MarkdownError,
+    SlidesDocument,
     SolutionDocument,
+    parse_lab,
     parse_lesson,
+    parse_slides,
     parse_solution,
 )
 from polymd.web.deps import (
@@ -271,17 +284,16 @@ async def course_home(request: Request, slug: str) -> Response:
 
 
 def _load_markdown_doc(
-    course_root_path: object,
+    course_root_path: Path,
     rel_path: str,
     *,
     kind: str,
-) -> LessonDocument | SolutionDocument:
-    from pathlib import Path
-
-    assert isinstance(course_root_path, Path)
+) -> LessonDocument | SolutionDocument | LabDocument:
     safe_path = resolve_safe_path(course_root_path, rel_path, must_exist=True)
     if kind == "solution":
         return parse_solution(safe_path, course_root_path)
+    if kind == "lab":
+        return parse_lab(safe_path, course_root_path)
     return parse_lesson(safe_path, course_root_path)
 
 
@@ -351,6 +363,8 @@ async def session_view(
 
     lesson_doc: LessonDocument | None = None
     solution_doc: SolutionDocument | None = None
+    slides_doc: SlidesDocument | None = None
+    lab_doc: LabDocument | None = None
     course_root = state.sync_service.resolve_course_root(course)
 
     def _is_unlocked(ct: str) -> bool:
@@ -369,6 +383,12 @@ async def session_view(
             parsed = _load_markdown_doc(course_root, session.solution, kind="solution")
             assert isinstance(parsed, SolutionDocument)
             solution_doc = parsed
+        elif active_tab == "slides" and session.slides is not None and _is_unlocked("slides"):
+            slides_doc = parse_slides(session.slides, course_root)
+        elif active_tab == "lab" and session.lab is not None and _is_unlocked("lab"):
+            parsed = _load_markdown_doc(course_root, session.lab, kind="lab")
+            assert isinstance(parsed, LabDocument)
+            lab_doc = parsed
     except PathTraversalError as exc:
         raise HTTPException(status_code=403, detail="Access denied") from exc
     except FileNotFoundError as exc:
@@ -392,9 +412,136 @@ async def session_view(
             "active_tab": active_tab,
             "lesson_doc": lesson_doc,
             "solution_doc": solution_doc,
+            "slides_doc": slides_doc,
+            "lab_doc": lab_doc,
             "role_banner": role_banner,
             "prev_session": prev_session,
             "next_session": next_session,
         }
     )
     return render_template(request, "session.html", context)
+
+
+def _require_slides_access(
+    request: Request,
+    slug: str,
+    session_id: str,
+) -> tuple[CourseEntry, CourseManifest, int, SlidesDocument, bool, Role | None] | RedirectResponse:
+    """Validate Access Mode, Session slides config, Drip Content, and load ``SlidesDocument``."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    session = manifest.get_session(session_id)
+    if session is None or session.slides is None:
+        raise HTTPException(status_code=404, detail="Slides not found")
+
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
+    is_visible = bool(matrix.get(session.id, {}).get("slides", False))
+    if not is_visible and not perms.can_bypass_drip:
+        raise HTTPException(status_code=403, detail="This content is currently locked")
+
+    session_index = 1
+    for idx, candidate in enumerate(manifest.sessions, start=1):
+        if candidate.id == session.id:
+            session_index = idx
+            break
+
+    course_root = state.sync_service.resolve_course_root(course)
+    try:
+        slides_doc = parse_slides(session.slides, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+
+    return course, manifest, session_index, slides_doc, is_visible, perms.role
+
+
+@router.get("/c/{slug}/slides/{session_id}", response_model=None)
+async def slides_viewer(request: Request, slug: str, session_id: str) -> Response:
+    """Render the full-screen Marp presentation viewer for a Session."""
+    access = _require_slides_access(request, slug, session_id)
+    if isinstance(access, RedirectResponse):
+        return access
+    course, manifest, session_index, slides_doc, is_visible, role = access
+    session = manifest.get_session(session_id)
+    assert session is not None
+    perms = get_course_permissions(request, course)
+    lang = manifest.language
+
+    role_banner: str | None = None
+    if not is_visible:
+        if role is Role.DEMO:
+            role_banner = t(lang, "course.demo_banner")
+        elif role in {Role.TEACHER, Role.SUPER_ADMIN}:
+            role_banner = t(lang, "course.teacher_banner")
+
+    context = build_course_context(request, course, manifest, perms)
+    context.update(
+        {
+            "session": session,
+            "session_badge": session.label or t(lang, "session.badge", index=session_index),
+            "slides_doc": slides_doc,
+            "role_banner": role_banner,
+        }
+    )
+    return render_template(request, "slides_viewer.html", context)
+
+
+@router.get("/c/{slug}/slides/{session_id}/raw", response_model=None)
+async def slides_raw_html(request: Request, slug: str, session_id: str) -> Response:
+    """Serve the precompiled Marp ``.html`` deck directly for iframe embedding."""
+    access = _require_slides_access(request, slug, session_id)
+    if isinstance(access, RedirectResponse):
+        return access
+    _course, _manifest, _session_index, slides_doc, _is_visible, _role = access
+    if not slides_doc.has_html or slides_doc.html_path is None:
+        raise HTTPException(status_code=404, detail="Compiled slide HTML not found")
+
+    html_content = slides_doc.html_path.read_text(encoding="utf-8")
+    return HTMLResponse(content=html_content)
+
+
+@router.get("/c/{slug}/slides/{session_id}/assets/{asset_path:path}", response_model=None)
+async def slides_asset(
+    request: Request,
+    slug: str,
+    session_id: str,
+    asset_path: str,
+) -> Response:
+    """Serve relative slide images/assets strictly confined to ``slides_dir`` and ``course_root``."""
+    access = _require_slides_access(request, slug, session_id)
+    if isinstance(access, RedirectResponse):
+        return access
+    course, _manifest, _session_index, slides_doc, _is_visible, _role = access
+    state = get_state(request)
+    course_root = state.sync_service.resolve_course_root(course).resolve()
+
+    if slides_doc.html_path is not None:
+        slides_dir = slides_doc.html_path.parent
+    elif slides_doc.source_path is not None:
+        slides_dir = slides_doc.source_path.parent
+    else:
+        slides_dir = course_root
+
+    decoded = unquote(asset_path)
+    try:
+        safe_rel = validate_relative_path(decoded)
+        target = resolve_safe_path(slides_dir, safe_rel)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+
+    if not target.is_relative_to(course_root):
+        raise HTTPException(status_code=403, detail="Access denied")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Slide asset not found")
+
+    guessed_type, _ = mimetypes.guess_type(target.name)
+    if target.suffix.lower() == ".svg":
+        media_type = "image/svg+xml"
+    else:
+        media_type = guessed_type or "application/octet-stream"
+    return FileResponse(path=target, media_type=media_type)

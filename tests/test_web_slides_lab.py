@@ -1,0 +1,493 @@
+"""End-to-end HTTP tests for Marp slide viewer, lab tab, and controlled downloads."""
+
+from __future__ import annotations
+
+import io
+import os
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from polymd.config import (
+    CourseAccessConfig,
+    CourseEntry,
+    LocalCourseSource,
+    PlatformConfig,
+    PolymdConfig,
+    RuntimeSettings,
+)
+from polymd.web import create_app
+
+
+def _build_config(tmp_path: Path, courses: list[CourseEntry]) -> PolymdConfig:
+    return PolymdConfig(
+        platform=PlatformConfig(
+            title="PolyMD Portal",
+            subtitle="Slides & Lab Tests",
+            default_language="en",
+            data_dir=str(tmp_path / "data"),
+            sync_on_startup=False,
+        ),
+        courses=courses,
+    )
+
+
+def _dev_settings(tmp_path: Path) -> RuntimeSettings:
+    return RuntimeSettings(
+        env="development",
+        cookie_secure=False,
+        auth_secret_key="dev-secret-key-with-at-least-thirty-two-bytes!",
+        polymd_admin_key="admin-secret-key",
+        database_url=f"sqlite:///{(tmp_path / 'data' / 'test.db').resolve().as_posix()}",
+    )
+
+
+def _create_slides_course(
+    tmp_path: Path,
+    *,
+    slug: str = "slides-course",
+    language: str = "en",
+    mode: str = "public",
+    unlock_all: bool = False,
+    include_html: bool = True,
+    include_pdf: bool = True,
+) -> tuple[Path, CourseEntry]:
+    course_dir = tmp_path / "courses" / slug
+    slides_dir = course_dir / "sessions" / "s1" / "slides"
+    assets_dir = slides_dir / "assets"
+    assets_dir.mkdir(parents=True)
+
+    (slides_dir / "deck.md").write_text(
+        "---\nmarp: true\ntheme: default\nsize: 16:9\n---\n\n# Hello Slides\n",
+        encoding="utf-8",
+    )
+    if include_html:
+        (slides_dir / "deck.html").write_text(
+            "<!DOCTYPE html><html><head><title>Deck</title></head>"
+            "<body><section><h1>Precompiled Marp Slide 1</h1></section></body></html>",
+            encoding="utf-8",
+        )
+    if include_pdf:
+        (slides_dir / "deck.pdf").write_bytes(b"%PDF-1.4\n% Fake PDF for tests\n%%EOF\n")
+
+    (assets_dir / "diagram.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>',
+        encoding="utf-8",
+    )
+
+    slides_yaml = ["      source: sessions/s1/slides/deck.md"]
+    if include_html:
+        slides_yaml.append("      html: sessions/s1/slides/deck.html")
+    if include_pdf:
+        slides_yaml.append("      pdf: sessions/s1/slides/deck.pdf")
+
+    (course_dir / "course.yaml").write_text(
+        "\n".join(
+            [
+                'schema_version: "1"',
+                f'title: "Course {slug}"',
+                f'language: "{language}"',
+                "defaults:",
+                "  first_session_open: true",
+                f"  unlock_all: {'true' if unlock_all else 'false'}",
+                "sessions:",
+                "  - id: s1",
+                '    title: "Intro Session"',
+                "    slides:",
+                *slides_yaml,
+                "  - id: s2",
+                '    title: "Locked Session"',
+                "    slides:",
+                "      source: sessions/s1/slides/deck.md",
+                "      html: sessions/s1/slides/deck.html",
+                "      pdf: sessions/s1/slides/deck.pdf",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    access = CourseAccessConfig(
+        mode=mode,  # type: ignore[arg-type]
+        student_password_env="TEST_SLIDES_STUDENT_PW" if mode == "password" else None,
+        demo_password_env="TEST_SLIDES_DEMO_PW",
+        teacher_password_env="TEST_SLIDES_TEACHER_PW",
+    )
+    entry = CourseEntry(
+        slug=slug,
+        source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir.resolve()),
+        listed=True,
+        access=access,
+    )
+    return course_dir, entry
+
+
+def test_slides_viewer_serves_precompiled_html_and_pdf_link(tmp_path: Path) -> None:
+    _course_dir, entry = _create_slides_course(tmp_path)
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        viewer = client.get("/c/slides-course/slides/s1")
+        assert viewer.status_code == 200
+        assert viewer.headers["x-frame-options"] == "SAMEORIGIN"
+        assert '<main id="main-content"' in viewer.text
+        assert 'src="/c/slides-course/slides/s1/raw"' in viewer.text
+        assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in viewer.text
+        assert "cdn.tailwindcss.com" not in viewer.text
+        assert "cdn.jsdelivr.net" not in viewer.text
+
+        raw = client.get("/c/slides-course/slides/s1/raw")
+        assert raw.status_code == 200
+        assert "text/html" in raw.headers["content-type"]
+        assert "Precompiled Marp Slide 1" in raw.text
+        assert raw.headers["x-frame-options"] == "SAMEORIGIN"
+
+        pdf = client.get("/c/slides-course/download/session/s1/slides.pdf")
+        assert pdf.status_code == 200
+        assert pdf.headers["content-type"] == "application/pdf"
+        assert pdf.content.startswith(b"%PDF-1.4")
+        assert "attachment;" in pdf.headers["content-disposition"]
+
+        # Session slides tab embeds the deck preview, fullscreen link, and PDF download.
+        tab = client.get("/c/slides-course/session/s1?tab=slides")
+        assert tab.status_code == 200
+        assert 'src="/c/slides-course/slides/s1/raw"' in tab.text
+        assert 'href="/c/slides-course/slides/s1"' in tab.text
+        assert 'href="/c/slides-course/download/session/s1/slides.pdf"' in tab.text
+
+
+def test_slides_uncompiled_source_renders_localized_fallback_never_500(tmp_path: Path) -> None:
+    _course_dir_en, entry_en = _create_slides_course(
+        tmp_path,
+        slug="slides-en-raw",
+        language="en",
+        include_html=False,
+        include_pdf=False,
+    )
+    _course_dir_fr, entry_fr = _create_slides_course(
+        tmp_path,
+        slug="slides-fr-raw",
+        language="fr",
+        include_html=False,
+        include_pdf=False,
+    )
+    config = _build_config(tmp_path, [entry_en, entry_fr])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        en_viewer = client.get("/c/slides-en-raw/slides/s1")
+        assert en_viewer.status_code == 200
+        assert "have not been compiled yet" in en_viewer.text
+        assert "<iframe" not in en_viewer.text
+
+        fr_viewer = client.get("/c/slides-fr-raw/slides/s1")
+        assert fr_viewer.status_code == 200
+        assert "n&#39;ont pas encore été compilées" in fr_viewer.text or "pas encore été compilées" in fr_viewer.text
+        assert "<iframe" not in fr_viewer.text
+
+        en_tab = client.get("/c/slides-en-raw/session/s1?tab=slides")
+        assert en_tab.status_code == 200
+        assert "have not been compiled yet" in en_tab.text
+
+        assert client.get("/c/slides-en-raw/slides/s1/raw").status_code == 404
+        assert client.get("/c/slides-en-raw/download/session/s1/slides.pdf").status_code == 404
+
+
+def test_slides_assets_serve_safe_files_and_block_traversal(tmp_path: Path) -> None:
+    course_dir, entry = _create_slides_course(tmp_path)
+    secret_file = tmp_path / "secret.txt"
+    secret_file.write_text("TOP SECRET", encoding="utf-8")
+
+    # Symlink escape test (skip only if OS denies creating symlinks).
+    assets_dir = course_dir / "sessions" / "s1" / "slides" / "assets"
+    symlink_path = assets_dir / "escape.txt"
+    symlink_created = False
+    try:
+        os.symlink(secret_file, symlink_path)
+        symlink_created = True
+    except OSError:
+        symlink_created = False
+
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        ok = client.get("/c/slides-course/slides/s1/assets/assets/diagram.svg")
+        assert ok.status_code == 200
+        assert "image/svg+xml" in ok.headers["content-type"]
+        assert "<svg" in ok.text
+
+        missing = client.get("/c/slides-course/slides/s1/assets/assets/missing.png")
+        assert missing.status_code == 404
+
+        traversal = client.get(
+            "/c/slides-course/slides/s1/assets/%2e%2e/%2e%2e/%2e%2e/%2e%2e/secret.txt"
+        )
+        assert traversal.status_code in {400, 403, 404}
+        assert "TOP SECRET" not in traversal.text
+
+        if symlink_created:
+            escaped = client.get("/c/slides-course/slides/s1/assets/assets/escape.txt")
+            assert escaped.status_code == 403
+            assert "TOP SECRET" not in escaped.text
+
+
+def test_slides_routes_enforce_access_mode_and_drip_locks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEST_SLIDES_STUDENT_PW", "student-pw")
+    monkeypatch.setenv("TEST_SLIDES_DEMO_PW", "demo-pw")
+    monkeypatch.setenv("TEST_SLIDES_TEACHER_PW", "teacher-pw")
+    _course_dir, entry = _create_slides_course(tmp_path, slug="locked-slides", mode="password")
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        # Unauthenticated visits redirect to course login.
+        for path in (
+            "/c/locked-slides/slides/s1",
+            "/c/locked-slides/slides/s1/raw",
+            "/c/locked-slides/slides/s1/assets/assets/diagram.svg",
+            "/c/locked-slides/download/session/s1/slides.pdf",
+        ):
+            resp = client.get(path, follow_redirects=False)
+            assert resp.status_code == 303
+            assert resp.headers["location"].startswith("/c/locked-slides/login")
+
+        # Student sees s1 slides, is blocked from locked s2 slides.
+        login = client.post(
+            "/c/locked-slides/login",
+            data={"password": "student-pw"},
+            follow_redirects=False,
+        )
+        assert login.status_code == 303
+        assert client.get("/c/locked-slides/slides/s1").status_code == 200
+        assert client.get("/c/locked-slides/slides/s2").status_code == 403
+        assert client.get("/c/locked-slides/slides/s2/raw").status_code == 403
+        assert (
+            client.get("/c/locked-slides/slides/s2/assets/assets/diagram.svg").status_code == 403
+        )
+        assert client.get("/c/locked-slides/download/session/s2/slides.pdf").status_code == 403
+
+        # Demo role bypasses drip locks.
+        demo_login = client.post(
+            "/c/locked-slides/login",
+            data={"password": "demo-pw"},
+            follow_redirects=False,
+        )
+        assert demo_login.status_code == 303
+        viewer_s2 = client.get("/c/locked-slides/slides/s2")
+        assert viewer_s2.status_code == 200
+        assert "Demo mode" in viewer_s2.text
+        assert client.get("/c/locked-slides/slides/s2/raw").status_code == 200
+        assert client.get("/c/locked-slides/download/session/s2/slides.pdf").status_code == 200
+
+
+def _create_lab_course(
+    tmp_path: Path,
+    *,
+    slug: str = "lab-course",
+    mode: str = "public",
+) -> tuple[Path, CourseEntry]:
+    course_dir = tmp_path / "courses" / slug
+    lab_dir = course_dir / "sessions" / "s1" / "lab"
+    starter_dir = course_dir / "starter_kit"
+    data_dir = course_dir / "data"
+    lab_dir.mkdir(parents=True)
+    starter_dir.mkdir(parents=True)
+    data_dir.mkdir(parents=True)
+
+    # Regular files to include in ZIP.
+    (starter_dir / "main.py").write_text('print("hello lab")\n', encoding="utf-8")
+    (starter_dir / "nested").mkdir()
+    (starter_dir / "nested" / "config.yaml").write_text("ok: true\n", encoding="utf-8")
+
+    # Excluded directories that MUST NOT appear in the ZIP payload.
+    for excluded in (".venv", ".git", "__pycache__"):
+        excluded_dir = starter_dir / excluded
+        excluded_dir.mkdir()
+        (excluded_dir / "ignored.txt").write_text("SHOULD NOT BE ZIPPED", encoding="utf-8")
+
+    # Direct file download.
+    (data_dir / "sample.json").write_text('{"items": [1, 2, 3]}\n', encoding="utf-8")
+    (course_dir / "undeclared.txt").write_text("UNDECLARED SECRET", encoding="utf-8")
+
+    (lab_dir / "lab.md").write_text(
+        """---
+title: "Lab 1: Practical Setup"
+commands:
+  - label: "Run tests"
+    command: "uv run pytest -v"
+  - label: "Check types"
+    command: "uv run mypy src"
+downloads:
+  - label: "Starter Kit (ZIP)"
+    path: "starter_kit"
+    archive: true
+  - label: "Sample Dataset (JSON)"
+    path: "data/sample.json"
+    archive: false
+  - label: "Missing Bonus File"
+    path: "data/missing.csv"
+    archive: false
+---
+
+## Objectives
+
+Complete the **starter kit** exercises.
+""",
+        encoding="utf-8",
+    )
+
+    (course_dir / "course.yaml").write_text(
+        "\n".join(
+            [
+                'schema_version: "1"',
+                f'title: "Course {slug}"',
+                'language: "en"',
+                "defaults:",
+                "  first_session_open: true",
+                "  unlock_all: false",
+                "sessions:",
+                "  - id: s1",
+                '    title: "Session 1"',
+                "    lab: sessions/s1/lab/lab.md",
+                "  - id: s2",
+                '    title: "Session 2"',
+                "    lab: sessions/s1/lab/lab.md",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    access = CourseAccessConfig(
+        mode=mode,  # type: ignore[arg-type]
+        student_password_env="TEST_LAB_STUDENT_PW" if mode == "password" else None,
+        demo_password_env="TEST_LAB_DEMO_PW",
+    )
+    entry = CourseEntry(
+        slug=slug,
+        source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir.resolve()),
+        listed=True,
+        access=access,
+    )
+    return course_dir, entry
+
+
+def test_lab_tab_renders_instructions_copyable_commands_and_download_links(
+    tmp_path: Path,
+) -> None:
+    _course_dir, entry = _create_lab_course(tmp_path)
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        resp = client.get("/c/lab-course/session/s1?tab=lab")
+        assert resp.status_code == 200
+        assert "Objectives" in resp.text
+        assert "starter kit" in resp.text
+        assert "uv run pytest -v" in resp.text
+        assert "uv run mypy src" in resp.text
+        assert 'data-copy-target="lab-cmd-0"' in resp.text
+        assert 'data-copy-target="lab-cmd-1"' in resp.text
+        assert 'href="/c/lab-course/download/session/s1/lab/0"' in resp.text
+        assert 'href="/c/lab-course/download/session/s1/lab/1"' in resp.text
+        assert "File unavailable" in resp.text
+        assert 'href="/c/lab-course/download/session/s1/lab/2"' not in resp.text
+        assert "cdn.tailwindcss.com" not in resp.text
+
+
+def test_lab_file_and_zip_downloads_exclude_internal_dirs(tmp_path: Path) -> None:
+    course_dir, entry = _create_lab_course(tmp_path)
+    outside_secret = tmp_path / "outside.txt"
+    outside_secret.write_text("OUTSIDE SECRET", encoding="utf-8")
+
+    # Add an escaping symlink inside starter_kit if OS allows symlinks.
+    symlink_in_zip = course_dir / "starter_kit" / "escape_link.txt"
+    try:
+        os.symlink(outside_secret, symlink_in_zip)
+    except OSError:
+        pass
+
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        # ZIP download by index.
+        zip_resp = client.get("/c/lab-course/download/session/s1/lab/0")
+        assert zip_resp.status_code == 200
+        assert "application/zip" in zip_resp.headers["content-type"]
+        assert "attachment;" in zip_resp.headers["content-disposition"]
+        assert ".zip" in zip_resp.headers["content-disposition"]
+
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
+            names = set(zf.namelist())
+            assert "main.py" in names
+            assert "nested/config.yaml" in names
+            assert all(".venv" not in name for name in names)
+            assert all(".git" not in name for name in names)
+            assert all("__pycache__" not in name for name in names)
+            assert "escape_link.txt" not in names
+
+        # Direct file download by index and by declared relative path.
+        file_resp = client.get("/c/lab-course/download/session/s1/lab/1")
+        assert file_resp.status_code == 200
+        assert "application/json" in file_resp.headers["content-type"]
+        assert file_resp.json() == {"items": [1, 2, 3]}
+        assert "attachment;" in file_resp.headers["content-disposition"]
+
+        by_path = client.get("/c/lab-course/download/session/s1/lab/data/sample.json")
+        assert by_path.status_code == 200
+        assert by_path.json() == {"items": [1, 2, 3]}
+
+        # Missing download, out-of-range index, and undeclared files return 404.
+        assert client.get("/c/lab-course/download/session/s1/lab/2").status_code == 404
+        assert client.get("/c/lab-course/download/session/s1/lab/99").status_code == 404
+        undeclared = client.get("/c/lab-course/download/session/s1/lab/undeclared.txt")
+        assert undeclared.status_code == 404
+        assert "UNDECLARED SECRET" not in undeclared.text
+
+        # Traversal attempts return 403/404 and never leak host files.
+        traversal = client.get(
+            "/c/lab-course/download/session/s1/lab/%2e%2e/%2e%2e/outside.txt"
+        )
+        assert traversal.status_code in {400, 403, 404}
+        assert "OUTSIDE SECRET" not in traversal.text
+
+
+def test_lab_downloads_enforce_access_mode_and_drip_locks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEST_LAB_STUDENT_PW", "student-pw")
+    monkeypatch.setenv("TEST_LAB_DEMO_PW", "demo-pw")
+    _course_dir, entry = _create_lab_course(tmp_path, slug="locked-lab", mode="password")
+    config = _build_config(tmp_path, [entry])
+    settings = _dev_settings(tmp_path)
+
+    with TestClient(create_app(config, settings)) as client:
+        unauth = client.get("/c/locked-lab/download/session/s1/lab/0", follow_redirects=False)
+        assert unauth.status_code == 303
+        assert unauth.headers["location"].startswith("/c/locked-lab/login")
+
+        client.post(
+            "/c/locked-lab/login",
+            data={"password": "student-pw"},
+            follow_redirects=False,
+        )
+        assert client.get("/c/locked-lab/download/session/s1/lab/0").status_code == 200
+        assert client.get("/c/locked-lab/download/session/s2/lab/0").status_code == 403
+
+        client.post(
+            "/c/locked-lab/login",
+            data={"password": "demo-pw"},
+            follow_redirects=False,
+        )
+        assert client.get("/c/locked-lab/download/session/s2/lab/0").status_code == 200
+
+
