@@ -6,6 +6,7 @@ import html
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -61,7 +62,42 @@ router = APIRouter()
 
 _BASE_TAG_RE = re.compile(r"<base\b", re.IGNORECASE)
 _HEAD_OPEN_RE = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
+_HEAD_CLOSE_RE = re.compile(r"</head\s*>", re.IGNORECASE)
 _HTML_OPEN_RE = re.compile(r"<html\b[^>]*>", re.IGNORECASE)
+
+_SLIDE_EMBED_STYLES: dict[str, str] = {
+    "preview": (
+        '<style data-polymd-slide-embed="preview">'
+        '.bespoke-marp-osc button[data-bespoke-marp-osc="fullscreen"], '
+        '.bespoke-marp-osc button[data-bespoke-marp-osc="presenter"] '
+        "{ display: none !important; }"
+        "</style>"
+    ),
+    "presenter": (
+        '<style data-polymd-slide-embed="presenter">'
+        ".bespoke-marp-osc { display: none !important; }"
+        "</style>"
+    ),
+}
+
+
+def _inject_slide_embed_style(
+    html_content: str,
+    embed: Literal["preview", "presenter"] | None,
+) -> str:
+    """Inject targeted CSS hiding Marp OSC controls for ``preview`` or ``presenter`` embeds."""
+    if embed is None:
+        return html_content
+    style_tag = _SLIDE_EMBED_STYLES[embed]
+    head_close = _HEAD_CLOSE_RE.search(html_content)
+    if head_close is not None:
+        idx = head_close.start()
+        return f"{html_content[:idx]}{style_tag}{html_content[idx:]}"
+    head_open = _HEAD_OPEN_RE.search(html_content)
+    if head_open is not None:
+        idx = head_open.end()
+        return f"{html_content[:idx]}{style_tag}{html_content[idx:]}"
+    return f"{style_tag}{html_content}"
 
 
 def _inject_base_href(html_content: str, base_href: str) -> str:
@@ -546,22 +582,40 @@ def _require_slides_access(
 
 @router.get("/c/{slug}/slides/{session_id}", response_model=None)
 async def slides_viewer(request: Request, slug: str, session_id: str) -> Response:
-    """Render the full-screen Marp presentation viewer for a Session."""
-    access = _require_slides_access(request, slug, session_id)
-    if isinstance(access, RedirectResponse):
-        return access
-    course, manifest, session_index, slides_doc, is_visible, role = access
-    session = manifest.get_session(session_id)
-    assert session is not None
+    """Render the standalone teacher-only Slide Presenter stage for a Session."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
     perms = get_course_permissions(request, course)
-    lang = manifest.language
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
 
-    role_banner: str | None = None
-    if not is_visible:
-        if role is Role.DEMO:
-            role_banner = t(lang, "course.demo_banner")
-        elif role in {Role.TEACHER, Role.SUPER_ADMIN}:
-            role_banner = t(lang, "course.teacher_banner")
+    lang = manifest.language
+    if not perms.can_manage_course:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.presenter_forbidden"))
+
+    session = manifest.get_session(session_id)
+    if session is None or session.slides is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.slides_not_found"))
+
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
+    is_visible = bool(matrix.get(session.id, {}).get("slides", False))
+    is_drip_locked = not is_visible
+
+    session_index = 1
+    for idx, candidate in enumerate(manifest.sessions, start=1):
+        if candidate.id == session.id:
+            session_index = idx
+            break
+
+    course_root = state.sync_service.resolve_course_root(course)
+    try:
+        slides_doc = parse_slides(session.slides, course_root)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    except MarkdownError as exc:
+        raise HTTPException(status_code=500, detail=t(lang, "errors.document_parse_error")) from exc
+
+    role_banner = t(lang, "slides.drip_locked_note") if is_drip_locked else None
 
     context = build_course_context(request, course, manifest, perms)
     context.update(
@@ -569,6 +623,7 @@ async def slides_viewer(request: Request, slug: str, session_id: str) -> Respons
             "session": session,
             "session_badge": session.label or t(lang, "session.badge", index=session_index),
             "slides_doc": slides_doc,
+            "is_drip_locked": is_drip_locked,
             "role_banner": role_banner,
         }
     )
@@ -576,7 +631,12 @@ async def slides_viewer(request: Request, slug: str, session_id: str) -> Respons
 
 
 @router.get("/c/{slug}/slides/{session_id}/raw", response_model=None)
-async def slides_raw_html(request: Request, slug: str, session_id: str) -> Response:
+async def slides_raw_html(
+    request: Request,
+    slug: str,
+    session_id: str,
+    embed: Literal["preview", "presenter"] | None = None,
+) -> Response:
     """Serve the precompiled Marp ``.html`` deck directly for iframe embedding."""
     access = _require_slides_access(request, slug, session_id)
     if isinstance(access, RedirectResponse):
@@ -589,7 +649,9 @@ async def slides_raw_html(request: Request, slug: str, session_id: str) -> Respo
 
     html_content = slides_doc.html_path.read_text(encoding="utf-8")
     base_href = f"/c/{quote(slug, safe='')}/slides/{quote(session_id, safe='')}/assets/"
-    return HTMLResponse(content=_inject_base_href(html_content, base_href))
+    rendered = _inject_base_href(html_content, base_href)
+    rendered = _inject_slide_embed_style(rendered, embed)
+    return HTMLResponse(content=rendered)
 
 
 def _serve_course_theme_asset(request: Request, slug: str, attr: str) -> Response:

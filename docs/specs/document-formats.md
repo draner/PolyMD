@@ -56,6 +56,8 @@ footer: "Open Engineering Department"
 
 Compiled `.html` and `.pdf` outputs declared in `course.yaml` are served directly (see [ADR-0003](../adr/0003-precompiled-marp-slides-with-ci-workflows.md)). Unquoted YAML 1.1 aspect ratios such as `size: 16:9` or `size: 4:3` are preserved as ratio strings (e.g., `"16:9"`). All declared `source`, `html`, and `pdf` paths are confined to the course root via `resolve_safe_path` (raising `PathTraversalError` on escape). `polymd validate` (via `parse_slides`) warns (`uncompiled_slides`) if a slide source exists with no compiled HTML or PDF yet, and errors (`missing_slide_source`, `missing_slide_html`, `missing_slide_pdf`) if any declared path does not exist on disk.
 
+Marp speaker notes written as Markdown HTML comments (`<!-- ... -->`) inside a slide compile into `.bespoke-marp-note` elements in Marp Bespoke `.html` output and are discovered by the same-origin **Slide Presenter** bridge ([ADR-0010](../adr/0010-slide-presenter-role-boundary-and-marp-bridge.md)). On the **Session** `Slides` tab, students receive a clean responsive `16:9` inline preview (`?embed=preview`, hiding Marp's native fullscreen and presenter controls and omitting `allowfullscreen`) plus optional PDF downloads, while `teacher` and `super-admin` **Roles** can launch the standalone full-viewport **Slide Presenter** (`GET /c/{slug}/slides/{session_id}`).
+
 ---
 
 ## 3. `lab` — Practical Lab / Exercise Sheet

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Standalone full-viewport **Slide Presenter** stage (`GET /c/{slug}/slides/{session_id}`, `slides_viewer.html`, `slide-presenter.css`, `slide-presenter-state.js`, `slide-presenter.js`) with zero site header/breadcrumb/footer chrome, zero external CDNs, and zero inline `<script>` tags: dark `100dvh × 100vw` projector backdrop with centered aspect-ratio stage (`16:9` default, `4:3` / `16:10` supported), unified auto-hiding floating HUD (exit back to **Session** `Slides` tab, prev/next buttons, slide counter + jump/overview popover, pin toggle, native Fullscreen toggle via `F`, PDF download link, and clean extension slots `data-presenter-tools` / `data-presenter-canvas`), ARIA live slide announcements, and localized EN/FR fallback when only `.md` source exists.
+- Same-origin iframe deck bridge (`slide-presenter.js`) and pure UMD state module (`slide-presenter-state.js`, tested with `node --test tests/js/slide-presenter-state.test.js`) supporting both real Marp CLI Bespoke decks (including `.bespoke-marp-note` speaker notes extraction and `.bespoke-marp-osc` suppression) and static `<section class="slide">` / `<section>` fallback decks with forwarded keyboard navigation across iframe focus.
+- Optional `?embed=preview|presenter` query parameter on `GET /c/{slug}/slides/{session_id}/raw` injecting targeted CSS to hide Marp's native fullscreen/presenter controls in student inline previews (`preview`) or suppress `.bespoke-marp-osc` inside the **Slide Presenter** (`presenter`), while preserving the bare `/raw` route and `<base href="...">` injection unchanged.
+- Canonical **Slide Presenter** definition in `GLOSSARY.md` and **[ADR-0010](docs/adr/0010-slide-presenter-role-boundary-and-marp-bridge.md)** documenting the teacher-only role boundary and Marp bridge architecture; updated `docs/architecture.md`, `docs/specs/document-formats.md`, `README.md`, and EN/FR i18n catalogs (`en.yaml`, `fr.yaml`).
+
+### Changed
+
+- Restricted `GET /c/{slug}/slides/{session_id}` (**Slide Presenter**) strictly to `teacher` and `super-admin` **Roles** (`can_manage_course`): redirects unauthenticated requests on `password` **Courses** to login (`303`), returns localized `403 Forbidden` to `student`, `demo`, and anonymous visitors, and allows authorized managers to present drip-locked slides with a subtle localized indicator.
+- Hidden all **Slide Presenter** launch buttons on **Course** home (`course_home.html`) and **Session** (`session.html`) pages for non-managers (showing them to managers whenever `slides` is configured), and wrapped the **Session** `Slides` tab inline preview in a responsive `16:9` container using `?embed=preview` while omitting `allowfullscreen` for non-managers and keeping PDF downloads accessible.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

@@ -602,10 +602,16 @@ sessions:
         )
 
         # Locked 403 error responses on a French course must be localized in French.
-        locked_slides = client.get("/c/cours-fr/slides/s2")
-        assert locked_slides.status_code == 403
-        assert "verrouillé" in locked_slides.text.lower()
-        assert "currently locked" not in locked_slides.text.lower()
+        locked_slides_raw = client.get("/c/cours-fr/slides/s2/raw")
+        assert locked_slides_raw.status_code == 403
+        assert "verrouillé" in locked_slides_raw.text.lower()
+        assert "currently locked" not in locked_slides_raw.text.lower()
+
+        # Teacher-only Slide Presenter 403 response is also localized in French for students.
+        presenter_denied = client.get("/c/cours-fr/slides/s2")
+        assert presenter_denied.status_code == 403
+        assert "enseignants" in presenter_denied.text.lower()
+        assert "restricted to teachers" not in presenter_denied.text.lower()
 
         locked_dl = client.get("/c/cours-fr/download/session/s1/solution")
         assert locked_dl.status_code == 403
