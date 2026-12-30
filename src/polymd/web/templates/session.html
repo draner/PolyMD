@@ -276,7 +276,7 @@
       {% endif %}
     </div>
     {% elif tab_item.is_active and tab_item.content_type == "lab" and lab_doc %}
-    <div class="reader-grid studio-reader-grid" data-content-width="{{ layout.content_width }}">
+    <div class="reader-grid studio-reader-grid{% if not (layout.show_toc and lab_doc.toc) and not (session_links and session_links | length > 1) %} studio-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
       {{ render_reader_aside(lab_doc.toc, is_solution=False) }}
       <article class="studio-panel-card studio-doc-article content-width-{{ layout.content_width }}" data-reading-article>
         {% if lab_doc.commands %}

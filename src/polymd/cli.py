@@ -282,12 +282,13 @@ def _validate_theme_contrast(
                 message=(
                     f"{prefix}.accent ({theme.accent}) has insufficient WCAG AA contrast "
                     f"({light_ratio:.2f}:1 < {WCAG_AA_MIN_RATIO:.1f}:1) against light surface "
-                    f"{LIGHT_SURFACE_HEX} and white button ink."
+                    f"{LIGHT_SURFACE_HEX}."
                 ),
                 path=config_path,
                 hint=(
                     f"Choose a darker {prefix}.accent color with at least 4.5:1 contrast "
-                    f"against {LIGHT_SURFACE_HEX} (e.g., '#1e3a8a')."
+                    f"against {LIGHT_SURFACE_HEX} (e.g., '#1e3a8a'). Button foreground ink "
+                    "is chosen automatically for contrast."
                 ),
             )
         )

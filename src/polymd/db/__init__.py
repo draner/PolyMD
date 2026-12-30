@@ -44,6 +44,7 @@ from polymd.db.repositories import (
     QuizSubmissionRecord,
     SessionDripSpec,
     SyncStateRepository,
+    question_sort_key,
 )
 
 __all__ = [
@@ -82,6 +83,7 @@ __all__ = [
     "create_session_factory",
     "downgrade_migrations",
     "normalize_student_key",
+    "question_sort_key",
     "run_migrations",
     "select_retained_submission",
     "validate_aggregation_policy",

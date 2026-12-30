@@ -273,7 +273,7 @@
       </div>
     </div>
 
-    <div class="pill-tabs admin-tablist" role="tablist" aria-label="{{ t(lang, 'admin.tabs_aria_label') }}">
+    <div class="pill-tabs admin-tablist" role="tablist" data-custom-tablist aria-label="{{ t(lang, 'admin.tabs_aria_label') }}">
       <button
         type="button"
         id="admin-tab-quiz"
@@ -471,10 +471,14 @@
             {{ t(lang, "admin.gb_export_csv") }}
           </a>
           <a
-            href="/api/c/{{ course_slug }}/admin/export/quiz.csv?quiz_id={{ selected_quiz.quiz_id if selected_quiz else '' }}&amp;aggregation={{ aggregation_policy }}"
+            {% if selected_quiz %}
+            href="/api/c/{{ course_slug }}/admin/export/quiz.csv?quiz_id={{ selected_quiz.quiz_id }}&amp;aggregation={{ aggregation_policy }}"
+            {% else %}
+            aria-disabled="true"
+            tabindex="-1"
+            {% endif %}
             class="btn btn-xs"
             data-export-quiz
-            {% if not selected_quiz %}aria-disabled="true"{% endif %}
           >
             {{ t(lang, "admin.gb_export_quiz_csv") }}
           </a>

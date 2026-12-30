@@ -214,6 +214,19 @@ html[data-font="sans"] h3 {
   border: 0;
 }
 
+/* Missing icon size utilities not present in vendored tailwind.min.css. */
+.w-3 {
+  width: 0.75rem;
+}
+
+.w-3\.5 {
+  width: 0.875rem;
+}
+
+.h-3\.5 {
+  height: 0.875rem;
+}
+
 /* Markdown prose typography. */
 .polymd-prose {
   color: var(--polymd-ink);
@@ -344,8 +357,9 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-alert-caution {
-  border-color: #b91c1c;
-  background-color: #fef2f2;
+  border-color: var(--crimson);
+  background-color: var(--crimson-bg-soft);
+  color: var(--ink);
 }
 
 /* Code wrapper with language badge and copy button. */
@@ -394,18 +408,19 @@ html[data-font="sans"] h3 {
 
 /* Shared semantic UI primitives (works independently of Tailwind safelist). */
 .polymd-card {
-  background-color: var(--polymd-card);
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xs);
   overflow: hidden;
 }
 
 .polymd-page-title {
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 600;
   line-height: 1.25;
-  color: var(--polymd-ink);
+  color: var(--ink);
   margin: 0 0 0.5rem 0;
 }
 
@@ -445,18 +460,18 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-btn-primary {
-  background-color: var(--polymd-accent);
-  color: #ffffff;
+  background-color: var(--polymd-accent-active);
+  color: var(--polymd-accent-ink-active);
 }
 
 .polymd-btn-secondary {
-  background-color: #ffffff;
-  color: var(--polymd-ink);
-  border-color: var(--polymd-border);
+  background-color: var(--bg-card);
+  color: var(--ink);
+  border-color: var(--border);
 }
 
 .polymd-btn-secondary:hover {
-  background-color: #f1f5f9;
+  background-color: var(--bg-hover);
   opacity: 1;
 }
 
@@ -474,6 +489,7 @@ html[data-font="sans"] h3 {
 .polymd-login-card {
   width: 100%;
   max-width: 28rem;
+  box-shadow: var(--shadow-sm);
 }
 
 .polymd-login-body {
@@ -505,27 +521,27 @@ html[data-font="sans"] h3 {
   width: 100%;
   padding: 0.6rem 0.8rem;
   font-size: 0.95rem;
-  color: var(--polymd-ink);
-  background-color: #ffffff;
-  border: 1px solid var(--polymd-border);
+  color: var(--ink);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
   box-sizing: border-box;
 }
 
 .polymd-input:focus {
-  border-color: var(--polymd-accent);
+  border-color: var(--polymd-accent-active);
 }
 
 .polymd-login-footer {
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
   padding-top: 0.9rem;
   text-align: center;
 }
 
 /* Breadcrumb bar. */
 .polymd-breadcrumb-bar {
-  background-color: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+  background-color: var(--bg-card);
+  border-bottom: 1px solid var(--border);
 }
 
 .polymd-breadcrumb-list {
@@ -544,7 +560,7 @@ html[data-font="sans"] h3 {
 .polymd-breadcrumb-list li + li::before {
   content: "/";
   margin-right: 0.5rem;
-  color: #94a3b8;
+  color: var(--ink-faint);
 }
 
 .polymd-breadcrumb-list a {
@@ -573,9 +589,9 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-badge-muted {
-  background-color: #f1f5f9;
-  color: #334155;
-  border: 1px solid #e2e8f0;
+  background-color: var(--bg-paper-2);
+  color: var(--ink-body);
+  border: 1px solid var(--border);
 }
 
 /* Course home hero, progress bar, and session timeline. */
@@ -1359,9 +1375,11 @@ html[data-font="sans"] h3 {
 .polymd-admin-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .polymd-admin-card {
@@ -1407,9 +1425,9 @@ html[data-font="sans"] h3 {
 
 .polymd-metric-inline {
   padding: 0.85rem 1rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background-color: #f8fafc;
+  background-color: var(--bg-subtle);
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -1430,7 +1448,7 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-metric-error {
-  color: #b91c1c;
+  color: var(--crimson);
 }
 
 .polymd-table-wrap {
@@ -1447,7 +1465,7 @@ html[data-font="sans"] h3 {
 .polymd-table th,
 .polymd-table td {
   padding: 0.65rem 0.75rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
 }
@@ -1457,8 +1475,8 @@ html[data-font="sans"] h3 {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--polymd-ink-muted);
-  background-color: #f8fafc;
+  color: var(--ink-muted);
+  background-color: var(--bg-page);
 }
 
 .polymd-table-rowhead {
@@ -1480,8 +1498,8 @@ html[data-font="sans"] h3 {
 }
 
 .polymd-code-pill {
-  background-color: #f1f5f9;
-  color: #334155;
+  background-color: var(--bg-paper-2);
+  color: var(--ink-body);
   padding: 0.1rem 0.4rem;
   border-radius: 0.25rem;
 }
@@ -1495,23 +1513,23 @@ html[data-font="sans"] h3 {
   margin: 0.3rem 0 0 0;
   font-size: 0.8rem;
   font-weight: 500;
-  color: #991b1b;
+  color: var(--crimson);
 }
 
 .polymd-status-ok,
 .polymd-status-local {
-  background-color: #d1fae5;
-  color: #065f46;
+  background-color: var(--green-bg);
+  color: var(--green);
 }
 
 .polymd-status-error {
-  background-color: #fee2e2;
-  color: #991b1b;
+  background-color: var(--crimson-bg);
+  color: var(--crimson);
 }
 
 .polymd-status-never {
-  background-color: #f1f5f9;
-  color: #334155;
+  background-color: var(--bg-paper-2);
+  color: var(--ink-muted);
 }
 
 .polymd-cell-center {
@@ -1548,8 +1566,8 @@ html[data-font="sans"] h3 {
 
 .polymd-sync-error-box {
   padding: 0.65rem 0.85rem;
-  background-color: #fef2f2;
-  border: 1px solid #fecaca;
+  background-color: var(--crimson-bg-soft);
+  border: 1px solid var(--crimson-border);
   border-radius: 0.5rem;
 }
 
@@ -1558,7 +1576,7 @@ html[data-font="sans"] h3 {
   flex-direction: column;
   gap: 0.5rem;
   padding-top: 1rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
 }
 
 .polymd-admin-subsection {
@@ -1566,7 +1584,7 @@ html[data-font="sans"] h3 {
   flex-direction: column;
   gap: 0.5rem;
   padding-top: 0.75rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
 }
 
 .polymd-admin-subheading {
@@ -1826,7 +1844,7 @@ html[data-font="sans"] h3 {
 .polymd-table td {
   padding: 0.65rem 0.75rem;
   text-align: left;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
 
@@ -1834,8 +1852,8 @@ html[data-font="sans"] h3 {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--polymd-ink-muted);
-  background-color: #f8fafc;
+  color: var(--ink-muted);
+  background-color: var(--bg-page);
 }
 
 .polymd-rank-badge {
@@ -1847,8 +1865,8 @@ html[data-font="sans"] h3 {
   border-radius: 9999px;
   font-size: 0.825rem;
   font-weight: 800;
-  background-color: var(--polymd-accent);
-  color: #ffffff;
+  background-color: var(--polymd-accent-active);
+  color: var(--polymd-accent-ink-active);
 }
 
 .polymd-leaderboard-link {
@@ -2742,7 +2760,7 @@ html[data-font="sans"] h3 {
   }
 }
 
-/* === Ticket #37: Admin Console === */
+/* === Admin Console === */
 .admin-studio {
   display: flex;
   flex-direction: column;
@@ -3147,7 +3165,7 @@ html[data-font="sans"] h3 {
   }
 }
 
-/* === Ticket #40: Student Views === */
+/* === Student Views === */
 .studio-panel-card {
   background: var(--bg-card);
   border: 1px solid var(--border);

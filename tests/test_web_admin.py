@@ -1046,5 +1046,222 @@ def test_course_admin_submissions_not_capped_at_50(
         assert resp.text.count("data-delete-submission-btn") == 55
 
 
+def test_admin_tablist_skips_global_keyboard_handler_and_dead_drip_handlers_removed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    monkeypatch.setenv("TAB_TEACH", "tab-teach")
+    course_dir = _write_course(tmp_path, "tab-course", include_quiz=False)
+    config = _build_config(
+        tmp_path,
+        [_local_entry("tab-course", course_dir, mode="public", teacher_env="TAB_TEACH")],
+    )
+    app = create_app(config, _dev_settings(tmp_path), run_startup_sync=False)
+    with TestClient(app) as client:
+        _login_course(client, "tab-course", "tab-teach")
+        resp = client.get("/c/tab-course/admin")
+        assert resp.status_code == 200
+        assert "data-custom-tablist" in resp.text
+
+        # When there are no quizzes, Detailed Quiz CSV link must NOT carry a navigating href.
+        assert 'data-export-quiz' in resp.text
+        assert 'href="/api/c/tab-course/admin/export/quiz.csv?quiz_id=' not in resp.text
+        assert 'aria-disabled="true"' in resp.text
+
+    # Dead legacy Drip handlers must be removed from polymd.js.
+    polymd_js = Path("src/polymd/web/static/js/polymd.js").read_text(encoding="utf-8")
+    assert "applyDripMatrixToDom" not in polymd_js
+    assert "data-drip-bulk" not in polymd_js
+    assert "data-drip-import-form" not in polymd_js
+    assert 'querySelectorAll("[data-drip-toggle]")' not in polymd_js
+
+    # Verify initAccessibleTabs skips [data-custom-tablist] / [data-course-admin] tablists.
+    node_script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('src/polymd/web/static/js/polymd.js', 'utf8');
+
+function makeTablist(opts) {
+  const listeners = [];
+  const tabs = [{ focusCalled: 0, focus() { this.focusCalled++; } }, { focusCalled: 0, focus() { this.focusCalled++; } }, { focusCalled: 0, focus() { this.focusCalled++; } }];
+  return {
+    tabs,
+    listeners,
+    hasAttribute(name) { return Boolean(opts.attrs && opts.attrs[name]); },
+    closest(sel) {
+      if (opts.insideCourseAdmin && sel.includes('data-course-admin')) return {};
+      if (opts.insideAdminAnalytics && sel.includes('data-admin-analytics')) return {};
+      return null;
+    },
+    querySelectorAll(sel) { return sel === '[role="tab"]' ? tabs : []; },
+    addEventListener(type, fn) { listeners.push({ type, fn }); },
+  };
+}
+
+const adminTablist = makeTablist({ attrs: { 'data-custom-tablist': true }, insideCourseAdmin: true });
+const studentTablist = makeTablist({ attrs: {} });
+let domLoaded = null;
+
+const doc = {
+  activeElement: studentTablist.tabs[0],
+  documentElement: { setAttribute() {}, getAttribute() { return null; } },
+  addEventListener(ev, fn) { if (ev === 'DOMContentLoaded') domLoaded = fn; },
+  querySelectorAll(sel) {
+    if (sel === '[role="tablist"]') return [adminTablist, studentTablist];
+    return [];
+  },
+  querySelector() { return null; },
+  getElementById() { return null; },
+};
+
+vm.runInNewContext(code, {
+  document: doc,
+  window: { addEventListener() {}, matchMedia: () => ({ matches: false }), localStorage: { getItem() { return null; }, setItem() {} } },
+  navigator: {},
+  CSS: { escape: (s) => s },
+  URL,
+  URLSearchParams,
+  console,
+  setTimeout,
+  clearTimeout,
+});
+domLoaded();
+
+if (adminTablist.listeners.length !== 0) {
+  console.error('FAIL: admin tablist got keydown listener from polymd.js');
+  process.exit(1);
+}
+if (studentTablist.listeners.length !== 1) {
+  console.error('FAIL: student tablist should have 1 listener, got ' + studentTablist.listeners.length);
+  process.exit(1);
+}
+studentTablist.listeners[0].fn({ key: 'ArrowRight', preventDefault() {} });
+if (studentTablist.tabs[1].focusCalled !== 1) {
+  console.error('FAIL: student tablist ArrowRight did not focus tab 1');
+  process.exit(1);
+}
+console.log('OK');
+"""
+    proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"node failed: {proc.stderr or proc.stdout}"
+
+
+def test_admin_course_js_resyncs_gradebook_head_and_disables_quiz_csv_without_quiz() -> None:
+    import subprocess
+
+    admin_js = Path("src/polymd/web/static/js/admin-course.js").read_text(encoding="utf-8")
+    assert "data-gb-table-head" in admin_js
+    assert 'removeAttribute("href")' in admin_js
+
+    node_script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('src/polymd/web/static/js/admin-course.js', 'utf8');
+
+function mkNode(tag) {
+  const attrs = {};
+  const children = [];
+  let text = '';
+  return {
+    tagName: tag.toUpperCase(),
+    className: '',
+    hidden: false,
+    disabled: false,
+    children,
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+    appendChild(child) { children.push(child); return child; },
+    addEventListener() {},
+    get textContent() {
+      if (children.length) {
+        return children.map((c) => c.textContent || '').join('');
+      }
+      return text;
+    },
+    set textContent(v) {
+      text = String(v);
+      children.length = 0;
+    },
+  };
+}
+
+const gbHead = mkNode('thead');
+const gbBody = mkNode('tbody');
+const quizLink = mkNode('a');
+quizLink.setAttribute('href', '/api/c/demo/admin/export/quiz.csv?quiz_id=old-q');
+const nodes = {
+  '[data-gb-table-head]': gbHead,
+  '[data-gb-table-body]': gbBody,
+  '[data-export-quiz]': quizLink,
+};
+
+const root = {
+  getAttribute(k) {
+    if (k === 'data-analytics-url') return '/api/c/demo/admin/analytics';
+    if (k === 'data-export-quiz-url') return '/api/c/demo/admin/export/quiz.csv';
+    if (k === 'data-selected-quiz') return 'archived-q1';
+    if (k === 'data-has-cohort') return 'false';
+    if (k === 'data-i18n') return JSON.stringify({ student_column: 'Student', archived_short: 'arch.', gb_completed_col: 'Completed', gb_avg_attempted_col: 'Avg (att.)', gb_avg_all_col: 'Avg (all)' });
+    return null;
+  },
+  querySelector(sel) { return nodes[sel] || null; },
+  querySelectorAll() { return []; },
+};
+
+let domLoaded = null;
+const payload = {
+  aggregation: 'best',
+  summary: { distinct_students: 0, total_submissions: 0, active_quiz_count: 0 },
+  quizzes: [],
+  gradebook: { quizzes: [{ quiz_id: 's1', archived: false }], rows: [] },
+  submissions: [],
+};
+
+vm.runInNewContext(code, {
+  document: {
+    activeElement: null,
+    addEventListener(ev, fn) { if (ev === 'DOMContentLoaded') domLoaded = fn; },
+    querySelector(sel) { return sel === '[data-course-admin]' ? root : null; },
+    querySelectorAll() { return []; },
+    getElementById() { return null; },
+    createElement: mkNode,
+    createTextNode(t) { return { textContent: String(t) }; },
+    body: { contains() { return false; } },
+  },
+  window: { location: { href: 'http://localhost/c/demo/admin' }, history: { replaceState() {} } },
+  fetch: async () => ({ ok: true, json: async () => payload }),
+  URL,
+  URLSearchParams,
+  console,
+});
+
+(async () => {
+  domLoaded();
+  await new Promise((r) => setTimeout(r, 20));
+  if (quizLink.hasAttribute('href')) {
+    console.error('FAIL: quizLink should not have href when no quizzes remain');
+    process.exit(1);
+  }
+  if (quizLink.getAttribute('aria-disabled') !== 'true') {
+    console.error('FAIL: quizLink should be aria-disabled=true');
+    process.exit(1);
+  }
+  const headText = gbHead.textContent;
+  if (!headText.includes('s1') || headText.includes('archived-q1')) {
+    console.error('FAIL: gbHead was not resynced: ' + headText);
+    process.exit(1);
+  }
+  console.log('OK');
+})();
+"""
+    proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"node failed: {proc.stderr or proc.stdout}"
+
+
+
 
 

@@ -12,8 +12,8 @@ from polymd.db.normalize import normalize_student_key
 from polymd.db.repositories import (
     QuizSubmissionRecord,
     _ensure_utc,
-    _question_sort_key,
     _require_non_empty,
+    question_sort_key,
 )
 
 ScoreAggregationPolicy = Literal["best", "latest", "first"]
@@ -323,7 +323,7 @@ def _compute_per_question(
                 unanswered_counts[q_key] = unanswered_counts.get(q_key, 0) + 1
 
     items: list[QuestionAnalytics] = []
-    for q_key in sorted(totals, key=_question_sort_key):
+    for q_key in sorted(totals, key=question_sort_key):
         total = totals[q_key]
         correct = correct_counts.get(q_key, 0)
         opts = option_counts.get(q_key, {})

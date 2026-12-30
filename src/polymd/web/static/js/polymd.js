@@ -141,6 +141,12 @@
 
   function initAccessibleTabs() {
     document.querySelectorAll('[role="tablist"]').forEach(function (tablist) {
+      if (
+        tablist.hasAttribute("data-custom-tablist") ||
+        tablist.closest("[data-course-admin], [data-admin-analytics]")
+      ) {
+        return;
+      }
       const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
       if (!tabs.length) {
         return;
@@ -435,38 +441,6 @@
     el.appendChild(box);
   }
 
-  function updateDripSummary(summary) {
-    if (!summary || typeof summary !== "object") {
-      return;
-    }
-    const summaryEl = document.querySelector("[data-drip-summary-text]");
-    if (!summaryEl) {
-      return;
-    }
-    const template = summaryEl.getAttribute("data-summary-template");
-    if (!template) {
-      return;
-    }
-    summaryEl.textContent = formatLabel(template, {
-      unlocked: summary.unlocked,
-      total: summary.total,
-      percentage: summary.percentage,
-    });
-  }
-
-  function applyDripMatrixToDom(matrix) {
-    if (!matrix || typeof matrix !== "object") {
-      return;
-    }
-    document.querySelectorAll("[data-drip-toggle]").forEach(function (input) {
-      const sid = input.getAttribute("data-session-id");
-      const ct = input.getAttribute("data-content-type");
-      if (sid && ct && matrix[sid] && typeof matrix[sid][ct] === "boolean") {
-        input.checked = matrix[sid][ct];
-      }
-    });
-  }
-
   function initAdminControls() {
     document.querySelectorAll("[data-sync-trigger]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
@@ -536,104 +510,6 @@
         } finally {
           btn.disabled = false;
           btn.textContent = defaultLabel;
-        }
-      });
-    });
-
-    document.querySelectorAll("[data-drip-toggle]").forEach(function (input) {
-      input.addEventListener("change", async function () {
-        const url = input.getAttribute("data-toggle-url") || "";
-        const sid = input.getAttribute("data-session-id") || "";
-        const ct = input.getAttribute("data-content-type") || "";
-        const feedbackId = input.getAttribute("data-feedback-target") || "";
-        const okLabel = input.getAttribute("data-label-success") || "Visibility updated.";
-        const errLabel = input.getAttribute("data-label-error") || "Update failed.";
-        const desired = input.checked;
-        input.disabled = true;
-        try {
-          const resp = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ session_id: sid, content_type: ct, is_visible: desired }),
-          });
-          const data = await resp.json().catch(function () {
-            return {};
-          });
-          if (!resp.ok) {
-            input.checked = !desired;
-            showAdminFeedback(feedbackId, errLabel, true);
-            return;
-          }
-          updateDripSummary(data.summary);
-          showAdminFeedback(feedbackId, okLabel, false);
-        } catch (_err) {
-          input.checked = !desired;
-          showAdminFeedback(feedbackId, errLabel, true);
-        } finally {
-          input.disabled = false;
-        }
-      });
-    });
-
-    document.querySelectorAll("[data-drip-bulk]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        const url = btn.getAttribute("data-drip-bulk") || "";
-        const feedbackId = btn.getAttribute("data-feedback-target") || "";
-        const okLabel = btn.getAttribute("data-label-success") || "Visibility updated.";
-        const errLabel = btn.getAttribute("data-label-error") || "Update failed.";
-        btn.disabled = true;
-        try {
-          const resp = await fetch(url, { method: "POST" });
-          const data = await resp.json().catch(function () {
-            return {};
-          });
-          if (!resp.ok) {
-            showAdminFeedback(feedbackId, data.detail || errLabel, true);
-            return;
-          }
-          applyDripMatrixToDom(data.matrix);
-          updateDripSummary(data.summary);
-          showAdminFeedback(feedbackId, okLabel, false);
-        } catch (_err) {
-          showAdminFeedback(feedbackId, errLabel, true);
-        } finally {
-          btn.disabled = false;
-        }
-      });
-    });
-
-    document.querySelectorAll("form[data-drip-import-form]").forEach(function (form) {
-      form.addEventListener("submit", async function (event) {
-        event.preventDefault();
-        const feedbackId = form.getAttribute("data-feedback-target") || "";
-        const okLabel = form.getAttribute("data-label-success") || "Imported.";
-        const errLabel = form.getAttribute("data-label-error") || "Invalid JSON payload.";
-        const textarea = form.querySelector('textarea[name="matrix_json"]');
-        let parsed;
-        try {
-          parsed = JSON.parse(textarea ? textarea.value : "");
-        } catch (_err) {
-          showAdminFeedback(feedbackId, errLabel, true);
-          return;
-        }
-        try {
-          const resp = await fetch(form.getAttribute("action") || "", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(parsed),
-          });
-          const data = await resp.json().catch(function () {
-            return {};
-          });
-          if (!resp.ok) {
-            showAdminFeedback(feedbackId, data.detail || errLabel, true);
-            return;
-          }
-          applyDripMatrixToDom(data.matrix);
-          updateDripSummary(data.summary);
-          showAdminFeedback(feedbackId, okLabel, false);
-        } catch (_err) {
-          showAdminFeedback(feedbackId, errLabel, true);
         }
       });
     });
@@ -852,6 +728,18 @@
       return null;
     }
     const rawTags = tpl.getAttribute("data-item-tags") || "";
+    let metadata = {};
+    const rawMetadata = tpl.getAttribute("data-item-metadata");
+    if (rawMetadata) {
+      try {
+        const parsed = JSON.parse(rawMetadata);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          metadata = parsed;
+        }
+      } catch (_err) {
+        metadata = {};
+      }
+    }
     return {
       id: itemId,
       rel_path: tpl.getAttribute("data-item-rel-path") || itemId + ".md",
@@ -860,7 +748,7 @@
       summary: tpl.getAttribute("data-item-summary") || "",
       download_url: tpl.getAttribute("data-item-download-url") || "#",
       tags: rawTags ? rawTags.split(",").filter(Boolean) : [],
-      metadata: {},
+      metadata: metadata,
       html: tpl.innerHTML,
     };
   }

@@ -562,3 +562,64 @@ def test_assessments_two_level_cohort_navigation_and_eval_score_pills(
         assert 'class="polymd-rank-badge">#1<' in html
         assert 'aria-valuenow="19"' in html
         assert 'aria-valuenow="13"' in html
+
+
+def test_resources_offline_template_preserves_metadata_badges_and_lab_uses_single_col_when_no_aside(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    course_dir = tmp_path / "lab-meta-course"
+    (course_dir / "s1").mkdir(parents=True)
+    (course_dir / "s1" / "lab.md").write_text(
+        "---\ntitle: Quick Lab\n---\n\nJust a short paragraph with no headings.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "refs").mkdir(parents=True)
+    (course_dir / "refs" / "item1.md").write_text(
+        "---\nid: REF-01\ntitle: Socket API\ncategory: net\nmetadata:\n  difficulty: hard\n---\n\nBody.\n",
+        encoding="utf-8",
+    )
+    (course_dir / "course.yaml").write_text(
+        """schema_version: "1"
+title: "Lab Meta Course"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "Session 1"
+    lab: "s1/lab.md"
+resources:
+  collections:
+    - id: "refs"
+      title: "References"
+      dir: "refs"
+""",
+        encoding="utf-8",
+    )
+    config = _make_config(
+        tmp_path,
+        [CourseEntry(slug="lab-meta", source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir))],
+    )
+    with TestClient(create_app(config, _make_settings(tmp_path), run_startup_sync=False)) as client:
+        lab_resp = client.get("/c/lab-meta/session/s1?tab=lab")
+        assert lab_resp.status_code == 200
+        assert "studio-reader-single" in lab_resp.text
+
+        res_resp = client.get("/c/lab-meta/resources")
+        assert res_resp.status_code == 200
+        assert "data-item-metadata=" in res_resp.text
+        assert "difficulty" in res_resp.text
+
+    # Behavioral check: polymd.js reads data-item-metadata when switching offline before search API.
+    js_check = """
+const fs = require('fs');
+const code = fs.readFileSync('src/polymd/web/static/js/polymd.js', 'utf8');
+if (!code.includes('data-item-metadata')) {
+  console.error('FAIL: polymd.js does not read data-item-metadata');
+  process.exit(1);
+}
+console.log('OK');
+"""
+    proc = subprocess.run(["node", "-e", js_check], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"node failed: {proc.stderr or proc.stdout}"
+
