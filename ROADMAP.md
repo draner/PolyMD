@@ -29,7 +29,7 @@ The first complete, self-hostable release of PolyMD capable of hosting multiple 
 | Access Control | Zero-registration Super-Admin and per-course `public`/`password` auth modes, HMAC-signed cookies, and anti-bruteforce protection. | **Done** |
 | Web UI, i18n & A11y | Multi-course FastAPI interface with Drip Content, Exam Mode, full-text search, FR/EN i18n, WCAG accessibility, and vendored offline assets. | **Done** |
 | Unified CLI | `polymd init` (scaffolding Forgejo & GitHub Marp CI workflows), `polymd validate`, `polymd serve`, and `polymd build-slides`. | **Done** |
-| Packaging & Demo | Sample demo course covering all 8 document types, lightweight Docker/Coolify packaging, and automated CI quality gates. | **In Progress** |
+| Packaging & Demo | Sample demo course covering all 8 document types, lightweight Docker/Coolify packaging, and automated CI quality gates. | **Done** |
 
 > [!NOTE]
 > Milestone pre-releases (`v0.1.0-alpha.x`, `v0.1.0-beta.x`, `v0.1.0-rc.x`) may be published on [GitHub Releases](https://github.com/draner/PolyMD/releases) as major areas become testable.
