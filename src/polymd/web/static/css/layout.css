@@ -805,13 +805,118 @@
     }
   }
 
+  /* Session reading progress strip directly beneath sticky topbar. */
+  .sas-reading-progress {
+    position: sticky;
+    top: var(--topbar-height);
+    z-index: var(--z-sticky);
+    height: 3px;
+    margin-top: calc(-1 * var(--space-8));
+    margin-inline: calc(-1 * var(--space-4));
+    margin-bottom: var(--space-6);
+    background-color: var(--bg-paper-2);
+    pointer-events: none;
+  }
+
+  @media (min-width: 640px) {
+    .sas-reading-progress {
+      margin-inline: calc(-1 * var(--space-6));
+    }
+  }
+
+  @media (min-width: 768px) {
+    .sas-reading-progress {
+      margin-top: calc(-1 * var(--space-10));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .sas-reading-progress {
+      margin-inline: calc(-1 * var(--space-8));
+    }
+  }
+
+  .sas-reading-progress-fill {
+    width: 0%;
+    height: 100%;
+    background-color: var(--accent-active);
+    transition: width var(--dur-fast) var(--ease-out);
+  }
+
+  /* Session shell & responsive reader layout (no overflow: hidden so sticky quiz progress works). */
+  .sas-session-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    min-width: 0;
+  }
+
+  .sas-tabpanels-wrap,
+  .sas-tabpanel,
+  .sas-reader-main,
+  .sas-quiz-wrap {
+    min-width: 0;
+  }
+
+  .sas-reader-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  @media (min-width: 1024px) {
+    .sas-reader-grid:not(.sas-reader-single) {
+      grid-template-columns: minmax(0, 1fr) 16.5rem;
+      gap: var(--space-8);
+    }
+  }
+
+  .sas-toc-mobile {
+    display: block;
+    margin-bottom: var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+  }
+
+  .sas-toc-mobile-solution {
+    border-color: var(--crimson-border);
+    background-color: var(--crimson-bg-soft);
+  }
+
+  @media (min-width: 1024px) {
+    .sas-toc-mobile {
+      display: none;
+    }
+  }
+
+  .sas-toc-aside {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .sas-toc-aside {
+      display: block;
+      position: sticky;
+      top: calc(var(--topbar-height) + var(--space-5));
+      max-height: calc(100dvh - var(--topbar-height) - var(--space-8));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+
   /* Touch target expansion on coarse pointers. */
   @media (pointer: coarse) {
     .sas-topbar-link,
     .sas-topbar-btn,
     .sas-brand,
     .sas-switcher-item,
-    .sas-sidebar-link {
+    .sas-sidebar-link,
+    .sas-seg-tab,
+    .sas-toc-link,
+    .sas-toc-mobile-summary,
+    .sas-lab-copy-btn {
       min-height: var(--target-touch);
     }
   }

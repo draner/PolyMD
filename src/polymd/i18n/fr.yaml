@@ -172,6 +172,7 @@ session:
   locked_body: "Votre enseignant n'a pas encore publié cette section. Revenez plus tard."
   download_markdown: "Télécharger le Markdown (.md)"
   toc_heading: "Sur cette page"
+  toc_mobile_label: "Sur cette page (mobile)"
   previous_session: "Séance précédente"
   next_session: "Séance suivante"
   no_content: "Aucun contenu n'est configuré pour cette séance."
@@ -286,6 +287,11 @@ slides:
   pw_curtain_white_badge: "Écran blanc"
 
 lab:
+  starter_kit_title: "Kit de démarrage TP"
+  starter_kit_subtitle: "Commandes rapides et fichiers téléchargeables pour ce TP."
+  starter_kit_count_one: "1 élément"
+  starter_kit_count_many: "{count} éléments"
+  command_copied_toast: "Commande copiée : {label}"
   commands_heading: "Commandes rapides"
   downloads_heading: "Téléchargements"
   download_file: "Télécharger le fichier"
