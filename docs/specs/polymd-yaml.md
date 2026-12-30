@@ -17,6 +17,12 @@ platform:
   data_dir: "./data_persist" # Used for cloned Git checkouts & default SQLite DB
   sync_on_startup: true
   sync_timeout_seconds: 120
+  theme: # (v0.2.0) Optional platform-level visual harmony for "/", "/login", and "/admin"
+    accent: "#1e3a8a"
+    accent_dark: "#60a5fa"
+    mode: "auto" # "light" | "dark" | "auto"
+    logo: null # Optional relative path (relative to polymd.yaml)
+    favicon: null # Optional relative path (relative to polymd.yaml)
 
 courses:
   # Example 1: Public remote Git repository, open-access listed course
@@ -73,6 +79,11 @@ courses:
 | `data_dir` | `string` | `"./data_persist"` | Base directory for Git checkouts (`<data_dir>/courses/<slug>`) and default SQLite file. |
 | `sync_on_startup` | `bool` | `true` | Automatically clone/pull Git sources on server startup. |
 | `sync_timeout_seconds` | `int` | `120` | Timeout per Git clone/pull command (`>= 5`). |
+| `theme.accent` | `string` | `"#1e3a8a"` | `(v0.2.0)` Valid 6-digit hex accent color for platform pages (`/`, `/login`, `/admin`). |
+| `theme.accent_dark` | `string \| null` | `null` | `(v0.2.0)` Optional 6-digit hex dark-mode accent; auto-lightened WCAG AA fallback when omitted. |
+| `theme.mode` | `"light" \| "dark" \| "auto"` | `"auto"` | `(v0.2.0)` Default platform color scheme mode (user override persisted in `localStorage`). |
+| `theme.logo` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform logo asset (confined relative to `polymd.yaml`). |
+| `theme.favicon` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform favicon asset (confined relative to `polymd.yaml`). |
 
 ### `courses[]`
 
@@ -135,6 +146,7 @@ courses:
 - `local` sources allow relative paths (including `../...`), resolved against the parent directory of `polymd.yaml`; absolute paths are preserved as resolved absolute paths.
 - `access.mode: "password"` requires a non-empty `student_password_env`. Optional `demo_password_env` and `teacher_password_env` are accepted in both `"public"` and `"password"` modes.
 - Secret values referenced by `*_env` variables are resolved on demand from process environment variables without ever being logged; `build_default_database_url(data_dir)` produces a portable `sqlite:///<abs_posix_path>/polymd.db` URL.
+- `(v0.2.0)` When set, `platform.theme.logo` and `platform.theme.favicon` must be safe relative paths confined relative to `polymd.yaml` (no `..` traversal, null bytes, or absolute prefixes). Arbitrary `custom_css` or template overrides are disallowed per [ADR-0008](../adr/0008-declarative-course-theming-and-layout.md), and `polymd validate` checks declared theme colors for WCAG AA contrast (`>= 4.5:1`) as warnings.
 - Runtime filesystem access checks resolve candidate paths with `resolve_safe_path()` using canonical `Path.resolve()` and `is_relative_to()` containment, rejecting absolute paths, `..` traversal, null bytes, and symlinks pointing outside the trusted root.
 
 ---
