@@ -174,9 +174,10 @@ metadata:
 ...
 ```
 
-- Required frontmatter keys: `id`, `title` (falls back to filename stem if omitted in non-strict mode, flagged as warning by `polymd validate`).
-- Optional keys: `category`, `tags` (list of strings), `summary`, `metadata` (freeform string key-value map rendered as a compact metadata strip).
-- Full-text search matches across `id`, `title`, `category`, `tags`, `summary`, `metadata`, and body text.
+- Required frontmatter keys: `id`, `title` (falls back to filename stem if omitted: emitted as a `warning` diagnostic in non-strict mode, or an `error` diagnostic in strict mode).
+- Optional keys: `category`, `tags` (list of strings, deduplicated preserving order), `summary`, `metadata` (freeform string key-value map rendered as a compact metadata strip).
+- `README.md` (case-insensitive), non-`.md` files, and subdirectories are ignored by default; every loaded file is confined to the course root (`PathTraversalError` on escape).
+- Full-text search (`search_collection`) performs case-insensitive, NFKD accent-folded multi-token matching across `id`, `title`, `category`, `tags`, `summary`, `metadata` values, and body text (every query token must match), combined with exact trimmed, case-insensitive `category` and `tag` filters when non-empty.
 
 ---
 
@@ -233,4 +234,6 @@ level: "Excellent"
 ...
 ```
 
-If `final_score` is omitted, PolyMD computes `min(max_score, sum(scores.values()) + bonus)`. Reports are ranked descending by `final_score` (competition ranking for ties) and downloadable as sanitized `.md`.
+If `final_score` is omitted, PolyMD computes `min(max_score, sum(scores.values()) + bonus)`; if `final_score` is provided and exceeds `max_score`, it is capped at `max_score`. If `README.md` is absent, a default summary (`max_score: 20.0`) is used and a `warning` diagnostic is emitted. Reports are ranked descending by `final_score` using competition ranking (`1, 1, 3` for ties), with deterministic tie-breaking by `id` then filename.
+
+Before rendering HTML or exposing downloadable `.md`, `sanitize_report_markdown()` strips active/dangerous HTML (`<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<svg>`, form/metadata tags), inline `on*=` event handler attributes, and `javascript:` / `vbscript:` / `data:text/html` URLs outside fenced and inline code regions. All directory and file reads are confined to the course root (`PathTraversalError` on escape).
