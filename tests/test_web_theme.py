@@ -460,9 +460,12 @@ courses:
         assert "/c/secret-course" not in html
         # Single main navigation landmark preserved.
         assert html.count('aria-label="Navigation principale"') == 1
-        # Live Drip Content progress pill appears in subbar.
-        assert "data-drip-progress-pill" in html
-        assert "1/1" in html
+        # Swiss Academic Studio topbar without duplicated Drip progress pill in header.
+        assert "sas-topbar" in html
+        assert "studio-subbar" not in html
+        assert "data-drip-progress-pill" not in html
+        assert "data-course-sidebar" in html
+        assert "1 / 1" in html
 
         # Visiting unlisted course directly applies its sans font & includes itself in switcher.
         unlisted_html = client.get("/c/secret-course").text
@@ -471,7 +474,7 @@ courses:
         assert "/c/secret-course" in unlisted_html
         assert "/c/alpha" in unlisted_html
 
-        # Signing in as teacher shows role badge in .studio-top.
+        # Signing in as teacher shows role badge in .sas-topbar.
         login = client.post(
             "/c/alpha/login",
             data={"password": "teach-secret"},
@@ -479,7 +482,7 @@ courses:
         )
         assert login.status_code == 303
         teacher_html = client.get("/c/alpha").text
-        assert "studio-role-badge" in teacher_html
+        assert "sas-topbar-role" in teacher_html
         assert "Enseignant" in teacher_html
 
 

@@ -221,6 +221,16 @@ class SessionCardView:
 
 
 @dataclass(frozen=True)
+class PrimaryCtaView:
+    """Single Resume/Start call-to-action displayed in the Course Home header."""
+
+    session_id: str
+    badge: str
+    title: str
+    is_resume: bool
+
+
+@dataclass(frozen=True)
 class SessionTabView:
     """View model for a configured tab on ``GET /c/{slug}/session/{session_id}``."""
 
@@ -423,21 +433,44 @@ async def course_home(request: Request, slug: str) -> Response:
             )
         )
 
+    primary_cta: PrimaryCtaView | None = None
+    latest_open_idx = -1
+    for idx, card in enumerate(session_cards):
+        if any(item.is_visible for item in card.items):
+            latest_open_idx = idx
+    if latest_open_idx >= 0:
+        target = session_cards[latest_open_idx]
+        primary_cta = PrimaryCtaView(
+            session_id=target.id,
+            badge=target.badge,
+            title=target.title,
+            is_resume=latest_open_idx > 0,
+        )
+    elif session_cards and perms.can_bypass_drip:
+        target = session_cards[0]
+        primary_cta = PrimaryCtaView(
+            session_id=target.id,
+            badge=target.badge,
+            title=target.title,
+            is_resume=False,
+        )
+
     role_banner: str | None = None
     if perms.role is Role.DEMO:
         role_banner = t(lang, "course.demo_banner")
     elif perms.role in {Role.TEACHER, Role.SUPER_ADMIN}:
         role_banner = t(lang, "course.teacher_banner")
 
-    context = build_course_context(request, course, manifest, perms)
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "drip_summary": summary,
             "session_cards": session_cards,
+            "primary_cta": primary_cta,
             "role_banner": role_banner,
         }
     )
-    return render_template(request, "course_home.html", context)
+    return render_template(request, "course_home.html", context, use_legacy_css=False)
 
 
 def _load_markdown_doc(

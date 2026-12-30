@@ -642,14 +642,407 @@
     }
   }
 
+  /* Course Home — Syllabus & Resume. */
+  .sas-course-home {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .sas-course-hero-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding: var(--space-6);
+  }
+
+  @media (min-width: 768px) {
+    .sas-course-hero-body {
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: var(--space-8);
+    }
+  }
+
+  .sas-course-hero-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: 44rem;
+  }
+
+  .sas-course-title {
+    font-size: var(--text-3xl);
+    font-weight: 700;
+    line-height: var(--leading-tight);
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .sas-course-subtitle {
+    font-size: var(--text-lg);
+    font-weight: 500;
+    line-height: var(--leading-snug);
+    color: var(--ink-muted);
+  }
+
+  .sas-course-description {
+    font-size: var(--text-base);
+    line-height: var(--leading-relaxed);
+    color: var(--ink-body);
+    max-width: 65ch;
+  }
+
+  .sas-course-hero-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    flex-shrink: 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+    min-width: 15rem;
+  }
+
+  .sas-cta-eyebrow {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+  }
+
+  .sas-course-primary-btn {
+    width: 100%;
+  }
+
+  .sas-cta-target {
+    font-size: var(--text-xs);
+    color: var(--ink-muted);
+    max-width: 18rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sas-section-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-bottom: var(--space-4);
+    margin-bottom: var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sas-section-title-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .sas-section-title {
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sas-section-hint {
+    font-size: var(--text-sm);
+    color: var(--ink-soft);
+  }
+
+  .sas-syllabus-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .sas-syllabus-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+    box-shadow: var(--shadow-xs);
+    transition: border-color var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
+  }
+
+  .sas-syllabus-item:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .sas-syllabus-item.is-locked {
+    background-color: var(--bg-subtle);
+  }
+
+  @media (min-width: 768px) {
+    .sas-syllabus-item {
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-6);
+    }
+  }
+
+  .sas-syllabus-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .sas-syllabus-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .sas-meta-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--ink-soft);
+  }
+
+  .sas-meta-inline svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+
+  .sas-syllabus-title {
+    font-size: var(--text-xl);
+    font-weight: 600;
+    line-height: var(--leading-snug);
+    color: var(--ink);
+  }
+
+  .sas-syllabus-title a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .sas-syllabus-title a:hover {
+    color: var(--accent-active);
+    text-decoration: underline;
+  }
+
+  .sas-syllabus-subtitle {
+    font-size: var(--text-sm);
+    line-height: var(--leading-relaxed);
+    color: var(--ink-muted);
+  }
+
+  .sas-chip-row {
+    list-style: none;
+    margin: var(--space-1) 0 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .sas-chip-link {
+    text-decoration: none;
+    min-height: 1.75rem;
+    padding-inline: var(--space-3);
+    transition: background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-chip-link:hover {
+    text-decoration: none;
+    border-color: var(--border-strong);
+  }
+
+  .sas-chip-link.is-locked {
+    background-color: var(--bg-paper-2);
+    border-style: dashed;
+    color: var(--ink-soft);
+  }
+
+  .sas-syllabus-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  @media (min-width: 768px) {
+    .sas-syllabus-actions {
+      min-width: 11rem;
+    }
+  }
+
+  .sas-study-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+    padding: 0.125rem var(--space-2);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-paper-2);
+    color: var(--ink-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+
+  .sas-study-badge.is-completed {
+    background-color: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-active);
+  }
+
+  .sas-study-toggle {
+    font-size: var(--text-xs);
+    color: var(--ink-muted);
+  }
+
+  .sas-study-toggle[aria-pressed="true"] {
+    color: var(--accent-active);
+    background-color: var(--accent-soft);
+    border-color: var(--accent-border);
+  }
+
+  /* Aside cards, progress track & quick links. */
+  .sas-aside-card-subtle {
+    background-color: var(--bg-subtle);
+  }
+
+  .sas-aside-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .sas-eyebrow {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+  }
+
+  .sas-aside-stat {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .sas-aside-icon {
+    width: 1rem;
+    height: 1rem;
+    color: var(--ink-soft);
+    flex-shrink: 0;
+  }
+
+  .sas-aside-summary {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .sas-aside-note {
+    font-size: var(--text-xs);
+    line-height: var(--leading-relaxed);
+    color: var(--ink-soft);
+  }
+
+  .sas-progress-track {
+    width: 100%;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-paper-2);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .sas-progress-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background-color: var(--green);
+    transition: width var(--dur-base) var(--ease-out);
+  }
+
+  .sas-quick-links {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .sas-quick-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: var(--target-desktop);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background-color: var(--bg-card);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-decoration: none;
+    transition: background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-quick-link:hover {
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
+    text-decoration: none;
+  }
+
+  .sas-quick-link svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+
+  .sas-quick-link-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .sas-quick-link-admin {
+    border-color: var(--accent-border);
+    background-color: var(--accent-soft);
+    color: var(--accent-active);
+  }
+
   /* Touch target sizing on coarse pointers. */
   @media (pointer: coarse) {
     .sas-btn,
     .sas-input,
     .sas-input-addon-btn,
     .sas-alert-dismiss,
+    .sas-quick-link,
     .sas-quiz-option {
       min-height: var(--target-touch);
+    }
+
+    .sas-chip-link {
+      min-height: var(--target-desktop);
     }
 
     .sas-input-addon-btn,

@@ -19,7 +19,7 @@ Canonical vocabulary for **PolyMD**. Use these terms consistently across code, t
   - _Avoid_: chapter, week (unless explicitly titled that way by a course author).
 - **Course Theme**: The declarative visual tokens in a **Course Manifest** (`theme:`) controlling a **Course**'s light and dark accent colors, color scheme mode (`light`, `dark`, `auto`), local branding assets, and offline typography preset.
   - _Avoid_: stylesheet, CSS skin.
-- **Course Layout**: The declarative presentation settings in a **Course Manifest** (`layout:`) controlling how **Sessions** and reading aids (such as session list view, table of contents, durations, default tab, and content width) are displayed.
+- **Course Layout**: The declarative presentation settings in a **Course Manifest** (`layout:`) controlling the default collapsed state of the **Course** navigation sidebar (`sidebar_collapsed`) and reading aids (table of contents, durations, default tab, and content width).
   - _Avoid_: template config, theme override.
 - **Starter Template**: A packaged blueprint scaffolded by `polymd init` containing a valid **Course Manifest**, sample **Document Types**, and Marp CI workflows.
   - _Avoid_: boilerplate, skeleton repo.
