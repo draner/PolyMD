@@ -73,12 +73,16 @@ src/polymd/
 | `GET /c/{slug}` | Course Access Mode | Course home: overview, Drip Content progress, ordered Session timeline. |
 | `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords; also accessible on `public` courses for `teacher`/`demo` elevation). |
 | `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view (`lesson`, `slides`, `lab`, `quiz`, `solution` tabs). |
-| `GET /c/{slug}/slides/{session_id}` | Course Access Mode | Full-screen Marp presentation viewer. |
+| `GET /c/{slug}/slides/{session_id}` | Course Access Mode + Drip (`slides`) | Full-screen Marp presentation viewer embedding precompiled `.html` in an `<iframe>` and linking `.pdf` downloads, with localized fallback when only `.md` source exists. |
+| `GET /c/{slug}/slides/{session_id}/raw` | Course Access Mode + Drip (`slides`) | Serve precompiled Marp `.html` directly (`text/html`) for same-origin iframe embedding. |
+| `GET /c/{slug}/slides/{session_id}/assets/{asset_path:path}` | Course Access Mode + Drip (`slides`) | Serve relative slide images/assets strictly confined to the slides directory and course root (`403` on traversal/symlink escape). |
 | `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
 | `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
 | `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, Exam Mode, quiz stats, CSV export, sync trigger. |
 | `GET /c/{slug}/download/session/{session_id}/lesson` | Course Access Mode + Drip (`lesson`) | Download standalone `lesson` Markdown with Base64-embedded local images. |
 | `GET /c/{slug}/download/session/{session_id}/solution` | Course Access Mode + Drip (`solution`) | Download standalone `solution` Markdown with Base64-embedded local images (returns `403` when locked for students). |
+| `GET /c/{slug}/download/session/{session_id}/slides.pdf` | Course Access Mode + Drip (`slides`) | Download precompiled Marp `.pdf` deck (`application/pdf`). |
+| `GET /c/{slug}/download/session/{session_id}/lab/{download_ref:path}` | Course Access Mode + Drip (`lab`) | Download declared `lab` file (by numeric index or relative path) or on-the-fly ZIP archive (`archive: true`, excluding `.venv`, `.git`, `__pycache__`, and escaping symlinks). |
 | `GET /c/{slug}/download/...` | Course Access Mode | Controlled download for raw Markdown (Base64-embedded images), lab archives, slides PDF, collection items, and report files; rejects path traversal attempts (`403`). |
 | `POST /api/c/{slug}/quiz/submit` | Course Access Mode | Server-graded session quiz submission. |
 | `POST /api/c/{slug}/quiz/final/submit` | Course Access Mode | Server-graded final exam submission (enforces `single_attempt` when configured). |

@@ -161,6 +161,126 @@
       </aside>
       {% endif %}
     </div>
+    {% elif tab_item.is_active and tab_item.content_type == "slides" and slides_doc %}
+    <div class="polymd-card polymd-doc-article">
+      <div class="polymd-doc-toolbar">
+        <div class="polymd-doc-meta">
+          {% if slides_doc.size %}
+          <span class="polymd-badge polymd-badge-muted">{{ slides_doc.size }}</span>
+          {% endif %}
+          {% if slides_doc.theme %}
+          <span class="polymd-badge polymd-badge-muted">{{ slides_doc.theme }}</span>
+          {% endif %}
+        </div>
+        <div class="polymd-slides-toolbar-actions">
+          {% if slides_doc.has_html or slides_doc.has_pdf or slides_doc.has_source %}
+          <a href="/c/{{ course_slug }}/slides/{{ session.id }}" class="polymd-btn polymd-btn-secondary">
+            {{ t(lang, "slides.open_fullscreen") }}
+          </a>
+          {% endif %}
+          {% if slides_doc.has_pdf %}
+          <a href="/c/{{ course_slug }}/download/session/{{ session.id }}/slides.pdf" class="polymd-btn polymd-btn-primary">
+            {{ t(lang, "slides.download_pdf") }}
+          </a>
+          {% endif %}
+        </div>
+      </div>
+      {% if slides_doc.has_html %}
+      <div class="polymd-slides-frame-wrap">
+        <iframe
+          src="/c/{{ course_slug }}/slides/{{ session.id }}/raw"
+          title="{{ t(lang, 'slides.iframe_title', session_title=session.title) }}"
+          class="polymd-slides-iframe"
+          allowfullscreen
+        ></iframe>
+      </div>
+      {% elif slides_doc.has_source %}
+      <div class="polymd-slides-fallback" role="status">
+        <h2 class="polymd-section-heading">{{ t(lang, "slides.uncompiled_title") }}</h2>
+        <p class="polymd-muted">{{ t(lang, "slides.uncompiled_body") }}</p>
+      </div>
+      {% else %}
+      <div class="polymd-slides-fallback" role="status">
+        <h2 class="polymd-section-heading">{{ t(lang, "slides.missing_artifact") }}</h2>
+      </div>
+      {% endif %}
+    </div>
+    {% elif tab_item.is_active and tab_item.content_type == "lab" and lab_doc %}
+    <div class="polymd-doc-layout">
+      <article class="polymd-card polymd-doc-article" data-reading-article>
+        {% if lab_doc.commands %}
+        <section class="polymd-lab-section" aria-labelledby="lab-commands-heading">
+          <h2 id="lab-commands-heading" class="polymd-section-heading">{{ t(lang, "lab.commands_heading") }}</h2>
+          <ul class="polymd-lab-commands">
+            {% for cmd in lab_doc.commands %}
+            <li class="polymd-lab-command-item">
+              <div class="polymd-lab-command-meta">
+                <span class="polymd-lab-command-label">{{ cmd.label }}</span>
+                <button
+                  type="button"
+                  class="polymd-copy-btn"
+                  data-copy-target="lab-cmd-{{ loop.index0 }}"
+                  data-copied-label="{{ t(lang, 'common.copied') }}"
+                  aria-label="{{ t(lang, 'a11y.copy_command') }}: {{ cmd.label }}"
+                >
+                  {{ t(lang, "common.copy") }}
+                </button>
+              </div>
+              <pre class="polymd-lab-command-pre"><code id="lab-cmd-{{ loop.index0 }}">{{ cmd.command }}</code></pre>
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endif %}
+
+        {% if lab_doc.downloads %}
+        <section class="polymd-lab-section" aria-labelledby="lab-downloads-heading">
+          <h2 id="lab-downloads-heading" class="polymd-section-heading">{{ t(lang, "lab.downloads_heading") }}</h2>
+          <ul class="polymd-lab-downloads">
+            {% for dl in lab_doc.downloads %}
+            <li class="polymd-lab-download-item">
+              <div class="polymd-lab-download-info">
+                <span class="polymd-lab-download-label">{{ dl.label }}</span>
+                <span class="polymd-lab-download-path">{{ dl.path }}</span>
+              </div>
+              {% if dl.exists %}
+              <a
+                href="/c/{{ course_slug }}/download/session/{{ session.id }}/lab/{{ loop.index0 }}"
+                class="polymd-btn {% if dl.archive %}polymd-btn-primary{% else %}polymd-btn-secondary{% endif %}"
+              >
+                {{ t(lang, "lab.download_archive" if dl.archive else "lab.download_file") }}
+              </a>
+              {% else %}
+              <span class="polymd-badge polymd-badge-muted">{{ t(lang, "lab.missing_file") }}</span>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endif %}
+
+        <div class="polymd-prose">
+          {{ lab_doc.html | safe }}
+        </div>
+      </article>
+
+      {% if lab_doc.toc %}
+      <aside class="polymd-toc-sidebar" aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
+        <div class="polymd-card polymd-toc-card">
+          <h2 class="polymd-toc-heading">{{ t(lang, "session.toc_heading") }}</h2>
+          <nav aria-label="{{ t(lang, 'a11y.table_of_contents') }}">
+            <ul class="polymd-toc-list">
+              {% for entry in lab_doc.toc %}
+              <li class="polymd-toc-item polymd-toc-level-{{ entry.level }}">
+                <a href="#{{ entry.id }}" class="polymd-toc-link" data-toc-link="{{ entry.id }}">{{ entry.text }}</a>
+              </li>
+              {% endfor %}
+            </ul>
+          </nav>
+        </div>
+      </aside>
+      {% endif %}
+    </div>
     {% elif tab_item.is_active %}
     <div class="polymd-card polymd-empty-card">
       <h2 class="polymd-section-heading">{{ tab_item.label }}</h2>
