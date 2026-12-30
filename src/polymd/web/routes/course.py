@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import html
 import mimetypes
-from dataclasses import dataclass
-from pathlib import Path
-from urllib.parse import unquote
+import re
+from dataclasses import dataclass, replace
+from pathlib import Path, PurePosixPath
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -42,6 +44,7 @@ from polymd.markdown import (
 from polymd.web.deps import (
     build_course_context,
     build_course_login_redirect,
+    build_render_labels,
     build_session_drip_specs,
     ensure_course_drip_defaults,
     get_client_ip,
@@ -49,9 +52,37 @@ from polymd.web.deps import (
     get_state,
     render_template,
     require_course_and_manifest,
+    rewrite_relative_image_urls,
 )
 
 router = APIRouter()
+
+_BASE_TAG_RE = re.compile(r"<base\b", re.IGNORECASE)
+_HEAD_OPEN_RE = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
+_HTML_OPEN_RE = re.compile(r"<html\b[^>]*>", re.IGNORECASE)
+
+
+def _inject_base_href(html_content: str, base_href: str) -> str:
+    """Inject a ``<base href="...">`` tag into slide HTML without duplicating existing ones."""
+    if _BASE_TAG_RE.search(html_content):
+        return html_content
+    base_tag = f'<base href="{html.escape(base_href, quote=True)}">'
+    head_match = _HEAD_OPEN_RE.search(html_content)
+    if head_match is not None:
+        idx = head_match.end()
+        return f"{html_content[:idx]}{base_tag}{html_content[idx:]}"
+    html_match = _HTML_OPEN_RE.search(html_content)
+    if html_match is not None:
+        idx = html_match.end()
+        return f"{html_content[:idx]}<head>{base_tag}</head>{html_content[idx:]}"
+    return f"<head>{base_tag}</head>{html_content}"
+
+
+def _guess_asset_media_type(target: Path) -> str:
+    if target.suffix.lower() == ".svg":
+        return "image/svg+xml"
+    guessed_type, _ = mimetypes.guess_type(target.name)
+    return guessed_type or "application/octet-stream"
 
 
 @dataclass(frozen=True)
@@ -290,13 +321,25 @@ def _load_markdown_doc(
     rel_path: str,
     *,
     kind: str,
+    course_slug: str,
+    lang: str,
 ) -> LessonDocument | SolutionDocument | LabDocument:
     safe_path = resolve_safe_path(course_root_path, rel_path, must_exist=True)
+    labels = build_render_labels(lang)
+    doc: LessonDocument | SolutionDocument | LabDocument
     if kind == "solution":
-        return parse_solution(safe_path, course_root_path)
-    if kind == "lab":
-        return parse_lab(safe_path, course_root_path)
-    return parse_lesson(safe_path, course_root_path)
+        doc = parse_solution(safe_path, course_root_path, render_labels=labels)
+    elif kind == "lab":
+        doc = parse_lab(safe_path, course_root_path, render_labels=labels)
+    else:
+        doc = parse_lesson(safe_path, course_root_path, render_labels=labels)
+    rewritten_html = rewrite_relative_image_urls(
+        doc.html,
+        course_slug=course_slug,
+        doc_path=safe_path,
+        course_root=course_root_path,
+    )
+    return replace(doc, html=rewritten_html)
 
 
 @router.get("/c/{slug}/session/{session_id}", response_model=None)
@@ -315,7 +358,7 @@ async def session_view(
 
     session = manifest.get_session(session_id)
     if session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.session_not_found"))
 
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     configured = session.configured_content_types()
@@ -375,7 +418,9 @@ async def session_view(
 
     try:
         if active_tab == "lesson" and session.lesson is not None and _is_unlocked("lesson"):
-            parsed = _load_markdown_doc(course_root, session.lesson, kind="lesson")
+            parsed = _load_markdown_doc(
+                course_root, session.lesson, kind="lesson", course_slug=course.slug, lang=lang
+            )
             assert isinstance(parsed, LessonDocument)
             lesson_doc = parsed
         elif (
@@ -383,24 +428,28 @@ async def session_view(
             and session.solution is not None
             and _is_unlocked("solution")
         ):
-            parsed = _load_markdown_doc(course_root, session.solution, kind="solution")
+            parsed = _load_markdown_doc(
+                course_root, session.solution, kind="solution", course_slug=course.slug, lang=lang
+            )
             assert isinstance(parsed, SolutionDocument)
             solution_doc = parsed
         elif active_tab == "slides" and session.slides is not None and _is_unlocked("slides"):
             slides_doc = parse_slides(session.slides, course_root)
         elif active_tab == "lab" and session.lab is not None and _is_unlocked("lab"):
-            parsed = _load_markdown_doc(course_root, session.lab, kind="lab")
+            parsed = _load_markdown_doc(
+                course_root, session.lab, kind="lab", course_slug=course.slug, lang=lang
+            )
             assert isinstance(parsed, LabDocument)
             lab_doc = parsed
         elif active_tab == "quiz" and session.quiz is not None and _is_unlocked("quiz"):
             safe_quiz_path = resolve_safe_path(course_root, session.quiz, must_exist=True)
             quiz_doc = parse_quiz(safe_quiz_path, course_root=course_root, strict=False)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Session document not found") from exc
+        raise HTTPException(status_code=404, detail=t(lang, "errors.document_not_found")) from exc
     except MarkdownError as exc:
-        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+        raise HTTPException(status_code=500, detail=t(lang, "errors.document_parse_error")) from exc
 
     role_banner: str | None = None
     if active_tab is not None and not bool(session_matrix.get(active_tab, False)):
@@ -444,14 +493,15 @@ def _require_slides_access(
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     session = manifest.get_session(session_id)
     if session is None or session.slides is None:
-        raise HTTPException(status_code=404, detail="Slides not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.slides_not_found"))
 
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     is_visible = bool(matrix.get(session.id, {}).get("slides", False))
     if not is_visible and not perms.can_bypass_drip:
-        raise HTTPException(status_code=403, detail="This content is currently locked")
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
 
     session_index = 1
     for idx, candidate in enumerate(manifest.sessions, start=1):
@@ -463,9 +513,9 @@ def _require_slides_access(
     try:
         slides_doc = parse_slides(session.slides, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except MarkdownError as exc:
-        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+        raise HTTPException(status_code=500, detail=t(lang, "errors.document_parse_error")) from exc
 
     return course, manifest, session_index, slides_doc, is_visible, perms.role
 
@@ -507,12 +557,55 @@ async def slides_raw_html(request: Request, slug: str, session_id: str) -> Respo
     access = _require_slides_access(request, slug, session_id)
     if isinstance(access, RedirectResponse):
         return access
-    _course, _manifest, _session_index, slides_doc, _is_visible, _role = access
+    _course, manifest, _session_index, slides_doc, _is_visible, _role = access
     if not slides_doc.has_html or slides_doc.html_path is None:
-        raise HTTPException(status_code=404, detail="Compiled slide HTML not found")
+        raise HTTPException(
+            status_code=404, detail=t(manifest.language, "errors.slides_html_not_found")
+        )
 
     html_content = slides_doc.html_path.read_text(encoding="utf-8")
-    return HTMLResponse(content=html_content)
+    base_href = f"/c/{quote(slug, safe='')}/slides/{quote(session_id, safe='')}/assets/"
+    return HTMLResponse(content=_inject_base_href(html_content, base_href))
+
+
+@router.get("/c/{slug}/assets/{asset_path:path}", response_model=None)
+async def course_asset(
+    request: Request,
+    slug: str,
+    asset_path: str,
+) -> Response:
+    """Serve course-confined static assets referenced by rendered Markdown documents."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    course_root = state.sync_service.resolve_course_root(course).resolve()
+    decoded = unquote(asset_path)
+    try:
+        safe_rel = validate_relative_path(decoded)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(
+            status_code=403, detail=t(manifest.language, "errors.message_403")
+        ) from exc
+
+    if any(part.startswith(".") for part in PurePosixPath(safe_rel).parts):
+        raise HTTPException(status_code=403, detail=t(manifest.language, "errors.message_403"))
+
+    try:
+        target = resolve_safe_path(course_root, safe_rel)
+    except PathTraversalError as exc:
+        raise HTTPException(
+            status_code=403, detail=t(manifest.language, "errors.message_403")
+        ) from exc
+
+    if not target.is_relative_to(course_root):
+        raise HTTPException(status_code=403, detail=t(manifest.language, "errors.message_403"))
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail=t(manifest.language, "errors.asset_not_found"))
+
+    return FileResponse(path=target, media_type=_guess_asset_media_type(target))
 
 
 @router.get("/c/{slug}/slides/{session_id}/assets/{asset_path:path}", response_model=None)
@@ -526,7 +619,8 @@ async def slides_asset(
     access = _require_slides_access(request, slug, session_id)
     if isinstance(access, RedirectResponse):
         return access
-    course, _manifest, _session_index, slides_doc, _is_visible, _role = access
+    course, manifest, _session_index, slides_doc, _is_visible, _role = access
+    lang = manifest.language
     state = get_state(request)
     course_root = state.sync_service.resolve_course_root(course).resolve()
 
@@ -542,16 +636,11 @@ async def slides_asset(
         safe_rel = validate_relative_path(decoded)
         target = resolve_safe_path(slides_dir, safe_rel)
     except (PathTraversalError, ValueError) as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     if not target.is_relative_to(course_root):
-        raise HTTPException(status_code=403, detail="Access denied")
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
     if not target.is_file():
-        raise HTTPException(status_code=404, detail="Slide asset not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.slide_asset_not_found"))
 
-    guessed_type, _ = mimetypes.guess_type(target.name)
-    if target.suffix.lower() == ".svg":
-        media_type = "image/svg+xml"
-    else:
-        media_type = guessed_type or "application/octet-stream"
-    return FileResponse(path=target, media_type=media_type)
+    return FileResponse(path=target, media_type=_guess_asset_media_type(target))

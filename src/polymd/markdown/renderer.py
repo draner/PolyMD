@@ -6,7 +6,8 @@ import html
 import re
 import secrets
 import unicodedata
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 import markdown as md_lib
 from pygments import highlight  # type: ignore[import-untyped]
@@ -21,6 +22,20 @@ _ALERT_DEFAULT_TITLES: dict[str, str] = {
     "warning": "Warning",
     "caution": "Caution",
 }
+
+
+@dataclass(frozen=True)
+class RenderLabels:
+    """Localized UI labels emitted by ``render_markdown``."""
+
+    copy: str = "Copy"
+    copied: str = "Copied"
+    copy_code: str = "Copy code"
+    diagram: str = "Diagram"
+    alert_titles: Mapping[str, str] = field(default_factory=lambda: dict(_ALERT_DEFAULT_TITLES))
+
+
+DEFAULT_RENDER_LABELS = RenderLabels()
 
 _FENCE_OPEN_RE = re.compile(r"^([ \t]{0,3})(`{3,}|~{3,})([^\n]*)$")
 _ALERT_HEADER_RE = re.compile(
@@ -83,12 +98,16 @@ def _make_placeholder(prefix: str, store: dict[str, str], value: str) -> str:
     return key
 
 
-def _render_mermaid_block(code: str) -> str:
+def _render_mermaid_block(code: str, labels: RenderLabels) -> str:
     escaped = html.escape(code, quote=False)
-    return f'<div class="polymd-mermaid" role="img" aria-label="Diagram"><pre class="mermaid">{escaped}</pre></div>'
+    diagram_label = html.escape(labels.diagram, quote=True)
+    return (
+        f'<div class="polymd-mermaid" role="img" aria-label="{diagram_label}">'
+        f'<pre class="mermaid">{escaped}</pre></div>'
+    )
 
 
-def _render_code_block(code: str, info: str) -> str:
+def _render_code_block(code: str, info: str, labels: RenderLabels) -> str:
     lang = info.strip().split(maxsplit=1)[0] if info.strip() else ""
     lexer = TextLexer()
     if lang:
@@ -99,12 +118,16 @@ def _render_code_block(code: str, info: str) -> str:
     pygments_html = highlight(code, lexer, _PYGMENTS_FORMATTER).rstrip("\n")
     data_lang = html.escape(lang.lower() if lang else "text", quote=True)
     badge_label = html.escape(lang if lang else "text", quote=False)
+    copy_text = html.escape(labels.copy, quote=False)
+    copied_attr = html.escape(labels.copied, quote=True)
+    copy_aria = html.escape(labels.copy_code, quote=True)
     return (
         f'<div class="polymd-code-block" data-language="{data_lang}">'
         f'<div class="polymd-code-header">'
         f'<span class="polymd-code-lang">{badge_label}</span>'
-        f'<button type="button" class="polymd-copy-btn" aria-label="Copy code" data-copy-code>'
-        f"Copy</button>"
+        f'<button type="button" class="polymd-copy-btn" aria-label="{copy_aria}" '
+        f'data-copied-label="{copied_attr}" data-copy-code>'
+        f"{copy_text}</button>"
         f"</div>"
         f"{pygments_html}"
         f"</div>"
@@ -117,6 +140,7 @@ def _extract_fenced_blocks(
     block_store: dict[str, str],
     *,
     preserve_raw: bool = False,
+    labels: RenderLabels = DEFAULT_RENDER_LABELS,
 ) -> str:
     lines = text.split("\n")
     out: list[str] = []
@@ -156,9 +180,9 @@ def _extract_fenced_blocks(
             code_body = "\n".join(code_lines)
             lang = info.strip().split(maxsplit=1)[0].lower() if info.strip() else ""
             if lang == "mermaid":
-                rendered = _render_mermaid_block(code_body)
+                rendered = _render_mermaid_block(code_body, labels)
             else:
-                rendered = _render_code_block(code_body, info)
+                rendered = _render_code_block(code_body, info, labels)
             token = _make_placeholder(prefix, block_store, rendered)
             out.extend(["", token, ""])
 
@@ -209,6 +233,7 @@ def _transform_github_alerts(
     inline_prefix: str,
     block_store: dict[str, str],
     inline_store: dict[str, str],
+    labels: RenderLabels,
 ) -> str:
     lines = text.split("\n")
     out: list[str] = []
@@ -235,12 +260,13 @@ def _transform_github_alerts(
 
         kind = header_match.group(1).lower()
         custom_title = (header_match.group(2) or "").strip()
-        title = custom_title if custom_title else _ALERT_DEFAULT_TITLES[kind]
+        default_title = labels.alert_titles.get(kind, _ALERT_DEFAULT_TITLES[kind])
+        title = custom_title if custom_title else default_title
         escaped_title = html.escape(title, quote=False)
 
         inner_md = "\n".join(_strip_quote_prefix(qline.lstrip(" ")) for qline in quote_lines[1:])
         inner_html = _render_fragment(
-            inner_md, block_prefix, inline_prefix, block_store, inline_store
+            inner_md, block_prefix, inline_prefix, block_store, inline_store, labels
         )
         alert_html = (
             f'<div class="polymd-alert polymd-alert-{kind}" role="note">'
@@ -278,12 +304,13 @@ def _render_fragment(
     inline_prefix: str,
     block_store: dict[str, str],
     inline_store: dict[str, str],
+    labels: RenderLabels,
 ) -> str:
-    protected = _extract_fenced_blocks(text, block_prefix, block_store)
+    protected = _extract_fenced_blocks(text, block_prefix, block_store, labels=labels)
     protected = _protect_inline_code(protected, inline_prefix, inline_store, render_html=True)
     protected = _protect_math(protected, inline_prefix, inline_store)
     protected = _transform_github_alerts(
-        protected, block_prefix, inline_prefix, block_store, inline_store
+        protected, block_prefix, inline_prefix, block_store, inline_store, labels
     )
 
     converter = md_lib.Markdown(extensions=["tables", "fenced_code"])
@@ -347,15 +374,22 @@ def normalize_symbols(text: str) -> str:
     return cleaned
 
 
-def render_markdown(markdown_text: str) -> RenderedMarkdown:
+def render_markdown(
+    markdown_text: str,
+    *,
+    labels: RenderLabels | None = None,
+) -> RenderedMarkdown:
     """Render Markdown body (without frontmatter) into accessible HTML and TOC entries."""
+    resolved_labels = labels if labels is not None else DEFAULT_RENDER_LABELS
     normalized = normalize_symbols(markdown_text)
     block_prefix = f"POLYMDBLK{secrets.token_hex(6)}K"
     inline_prefix = f"POLYMDINL{secrets.token_hex(6)}K"
     block_store: dict[str, str] = {}
     inline_store: dict[str, str] = {}
 
-    rendered = _render_fragment(normalized, block_prefix, inline_prefix, block_store, inline_store)
+    rendered = _render_fragment(
+        normalized, block_prefix, inline_prefix, block_store, inline_store, resolved_labels
+    )
     with_anchors, toc = _add_heading_anchors_and_toc(rendered, inline_store)
     restored_blocks = _unwrap_block_placeholders(with_anchors, block_store)
     final_html = _restore_inline_placeholders(restored_blocks, inline_store)

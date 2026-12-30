@@ -9,9 +9,6 @@
       {% if quiz_doc.max_score is not none %}
       <span class="polymd-badge polymd-badge-muted">/ {{ '%g' % quiz_doc.max_score }}</span>
       {% endif %}
-      {% if quiz_doc.single_attempt %}
-      <span class="polymd-badge polymd-badge-accent">{{ t(lang, "quiz.single_attempt_notice") }}</span>
-      {% endif %}
     </div>
   </div>
 

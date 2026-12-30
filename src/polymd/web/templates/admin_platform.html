@@ -92,6 +92,7 @@
               <span
                 class="polymd-badge polymd-status-{{ row.status }}"
                 data-sync-status="{{ row.slug }}"
+                data-status-labels='{{ {"ok": t(lang, "admin.status_ok"), "local": t(lang, "admin.status_local"), "error": t(lang, "admin.status_error"), "never": t(lang, "admin.status_never")} | tojson }}'
               >
                 {{ t(lang, "admin.status_" ~ row.status) }}
               </span>

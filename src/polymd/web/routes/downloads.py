@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from polymd.config import PathTraversalError, resolve_safe_path, validate_relative_path
+from polymd.i18n import t
 from polymd.markdown import (
     LabDownload,
     MarkdownError,
@@ -46,27 +47,28 @@ def _download_session_markdown(
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     session = manifest.get_session(session_id)
     if session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.session_not_found"))
 
     rel_path = session.lesson if content_type == "lesson" else session.solution
     if rel_path is None:
-        raise HTTPException(status_code=404, detail="Requested document is not configured")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.document_not_configured"))
 
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     is_visible = bool(matrix.get(session.id, {}).get(content_type, False))
     if not is_visible and not perms.can_bypass_drip:
-        raise HTTPException(status_code=403, detail="This content is currently locked")
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
 
     course_root = state.sync_service.resolve_course_root(course)
     try:
         safe_doc = resolve_safe_path(course_root, rel_path, must_exist=True)
         standalone_md = export_standalone_markdown(safe_doc, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Document not found") from exc
+        raise HTTPException(status_code=404, detail=t(lang, "errors.document_not_found")) from exc
 
     filename = f"{course.slug}-{session.id}-{content_type}.md"
     return Response(
@@ -97,25 +99,26 @@ async def download_session_slides_pdf(request: Request, slug: str, session_id: s
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     session = manifest.get_session(session_id)
     if session is None or session.slides is None:
-        raise HTTPException(status_code=404, detail="Slides PDF not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.slides_pdf_not_found"))
 
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     is_visible = bool(matrix.get(session.id, {}).get("slides", False))
     if not is_visible and not perms.can_bypass_drip:
-        raise HTTPException(status_code=403, detail="This content is currently locked")
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
 
     course_root = state.sync_service.resolve_course_root(course)
     try:
         slides_doc = parse_slides(session.slides, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except MarkdownError as exc:
-        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+        raise HTTPException(status_code=500, detail=t(lang, "errors.document_parse_error")) from exc
 
     if not slides_doc.has_pdf or slides_doc.pdf_path is None:
-        raise HTTPException(status_code=404, detail="Slides PDF not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.slides_pdf_not_found"))
 
     filename = f"{course.slug}-{session.id}-slides.pdf"
     return FileResponse(
@@ -162,24 +165,26 @@ def _build_zip_archive(directory: Path) -> bytes:
 def _resolve_lab_download(
     downloads: tuple[LabDownload, ...],
     raw_ref: str,
+    *,
+    lang: str,
 ) -> LabDownload:
     decoded = unquote(raw_ref)
     if decoded.isdigit():
         idx = int(decoded)
         if 0 <= idx < len(downloads):
             return downloads[idx]
-        raise HTTPException(status_code=404, detail="Lab download not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.lab_download_not_found"))
 
     try:
         normalized = validate_relative_path(decoded)
     except (PathTraversalError, ValueError) as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     for item in downloads:
         item_norm = item.path.strip().replace("\\", "/")
         if item_norm == normalized:
             return item
-    raise HTTPException(status_code=404, detail="Lab download not found")
+    raise HTTPException(status_code=404, detail=t(lang, "errors.lab_download_not_found"))
 
 
 @router.get("/c/{slug}/download/session/{session_id}/lab/{download_ref:path}", response_model=None)
@@ -196,40 +201,41 @@ async def download_session_lab_artifact(
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     session = manifest.get_session(session_id)
     if session is None or session.lab is None:
-        raise HTTPException(status_code=404, detail="Lab download not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.lab_download_not_found"))
 
     matrix = ensure_course_drip_defaults(state, course.slug, manifest)
     is_visible = bool(matrix.get(session.id, {}).get("lab", False))
     if not is_visible and not perms.can_bypass_drip:
-        raise HTTPException(status_code=403, detail="This content is currently locked")
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
 
     course_root = state.sync_service.resolve_course_root(course)
     try:
         safe_lab = resolve_safe_path(course_root, session.lab, must_exist=True)
         lab_doc = parse_lab(safe_lab, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Lab document not found") from exc
+        raise HTTPException(status_code=404, detail=t(lang, "errors.lab_document_not_found")) from exc
     except MarkdownError as exc:
-        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+        raise HTTPException(status_code=500, detail=t(lang, "errors.document_parse_error")) from exc
 
-    selected = _resolve_lab_download(lab_doc.downloads, download_ref)
+    selected = _resolve_lab_download(lab_doc.downloads, download_ref, lang=lang)
     if selected.resolved_path is None or not selected.exists:
-        raise HTTPException(status_code=404, detail="Lab download not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.lab_download_not_found"))
 
     try:
         target = resolve_safe_path(course_root, selected.path, must_exist=True)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Lab download not found") from exc
+        raise HTTPException(status_code=404, detail=t(lang, "errors.lab_download_not_found")) from exc
 
     if selected.archive:
         if not target.is_dir():
-            raise HTTPException(status_code=404, detail="Lab archive directory not found")
+            raise HTTPException(status_code=404, detail=t(lang, "errors.lab_archive_not_found"))
         payload = _build_zip_archive(target)
         archive_name = _sanitize_download_filename(
             f"{target.name}.zip",
@@ -242,7 +248,7 @@ async def download_session_lab_artifact(
         )
 
     if not target.is_file():
-        raise HTTPException(status_code=404, detail="Lab file not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.lab_file_not_found"))
 
     guessed_type, _ = mimetypes.guess_type(target.name)
     filename = _sanitize_download_filename(target.name, f"{course.slug}-{session.id}-lab-file")
@@ -262,21 +268,22 @@ async def download_resource_page(request: Request, slug: str, page_id: str) -> R
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     if manifest.resources is None:
-        raise HTTPException(status_code=404, detail="Resource page not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.resource_page_not_found"))
 
     page_cfg = next((p for p in manifest.resources.pages if p.id == page_id), None)
     if page_cfg is None:
-        raise HTTPException(status_code=404, detail="Resource page not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.resource_page_not_found"))
 
     course_root = state.sync_service.resolve_course_root(course)
     try:
         safe_doc = resolve_safe_path(course_root, page_cfg.file, must_exist=True)
         standalone_md = export_standalone_markdown(safe_doc, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Document not found") from exc
+        raise HTTPException(status_code=404, detail=t(lang, "errors.document_not_found")) from exc
 
     filename = _sanitize_download_filename(
         f"{course.slug}-page-{page_cfg.id}.md",
@@ -303,30 +310,33 @@ async def download_collection_item(
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     if manifest.resources is None:
-        raise HTTPException(status_code=404, detail="Collection item not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.collection_item_not_found"))
 
     coll_cfg = next(
         (c for c in manifest.resources.collections if c.id == collection_id),
         None,
     )
     if coll_cfg is None:
-        raise HTTPException(status_code=404, detail="Collection not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.collection_not_found"))
 
     decoded_item = unquote(item_path)
     try:
         validated_item = validate_relative_path(decoded_item)
     except (PathTraversalError, ValueError) as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     course_root = state.sync_service.resolve_course_root(course)
     try:
         safe_coll_dir = resolve_safe_path(course_root, coll_cfg.dir, must_exist=True)
         safe_item = resolve_safe_path(safe_coll_dir, validated_item, must_exist=True)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Collection item not found") from exc
+        raise HTTPException(
+            status_code=404, detail=t(lang, "errors.collection_item_not_found")
+        ) from exc
 
     resolved_root = course_root.resolve()
     resolved_coll = safe_coll_dir.resolve()
@@ -337,12 +347,12 @@ async def download_collection_item(
         or safe_item.suffix.lower() != ".md"
         or safe_item.name.lower() == "readme.md"
     ):
-        raise HTTPException(status_code=404, detail="Collection item not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.collection_item_not_found"))
 
     try:
         standalone_md = export_standalone_markdown(safe_item, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     filename = _sanitize_download_filename(safe_item.name, f"{course.slug}-{collection_id}.md")
     return Response(
@@ -365,14 +375,15 @@ async def download_cohort_report(
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
 
+    lang = manifest.language
     if manifest.assessments is None or manifest.assessments.reports is None:
-        raise HTTPException(status_code=404, detail="Cohort report not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.report_not_found"))
 
     decoded_id = unquote(report_id)
     try:
         validate_relative_path(decoded_id)
     except (PathTraversalError, ValueError) as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     course_root = state.sync_service.resolve_course_root(course)
     try:
@@ -381,18 +392,18 @@ async def download_cohort_report(
         )
         cohort_doc = parse_cohort_report(safe_dir, course_root)
     except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Cohort report not found") from exc
+        raise HTTPException(status_code=404, detail=t(lang, "errors.report_not_found")) from exc
     except MarkdownError as exc:
-        raise HTTPException(status_code=500, detail="Document parsing error") from exc
+        raise HTTPException(status_code=500, detail=t(lang, "errors.document_parse_error")) from exc
 
     target_report = next(
         (report for report in cohort_doc.reports if report.id == decoded_id),
         None,
     )
     if target_report is None:
-        raise HTTPException(status_code=404, detail="Cohort report not found")
+        raise HTTPException(status_code=404, detail=t(lang, "errors.report_not_found"))
 
     filename = _sanitize_download_filename(
         target_report.filename,
@@ -409,7 +420,8 @@ async def download_cohort_report(
 async def download_traversal_guard(request: Request, slug: str, raw_path: str) -> Response:
     """Reject unmatched or traversal download paths cleanly without exposing host files."""
     state = get_state(request)
-    course, _manifest = require_course_and_manifest(state, slug)
+    course, manifest = require_course_and_manifest(state, slug)
+    lang = manifest.language
     perms = get_course_permissions(request, course)
     if not perms.can_view_course:
         return build_course_login_redirect(request, course.slug)
@@ -418,5 +430,5 @@ async def download_traversal_guard(request: Request, slug: str, raw_path: str) -
     try:
         validate_relative_path(decoded)
     except (PathTraversalError, ValueError) as exc:
-        raise HTTPException(status_code=403, detail="Access denied") from exc
-    raise HTTPException(status_code=404, detail="Download not found")
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    raise HTTPException(status_code=404, detail=t(lang, "errors.download_not_found"))

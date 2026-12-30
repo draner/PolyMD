@@ -10,8 +10,8 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
-from polymd.auth import Role, decode_session_cookie
-from polymd.config import CourseEntry
+from polymd.auth import COURSE_COOKIE_PREFIX, Role, decode_session_cookie
+from polymd.config import CourseEntry, CourseManifest
 from polymd.db import CONTENT_TYPES, ContentType, DripSummary
 from polymd.i18n import t
 from polymd.sync import SyncResult, resolve_webhook_secret, verify_webhook_signature
@@ -104,7 +104,7 @@ def _serialize_sync_result(result: SyncResult) -> dict[str, Any]:
 def _has_any_valid_course_session(request: Request) -> bool:
     state = get_state(request)
     for cookie_name, token in request.cookies.items():
-        if not cookie_name.startswith("polymd_course_"):
+        if not cookie_name.startswith(COURSE_COOKIE_PREFIX):
             continue
         payload = decode_session_cookie(token, state.auth_secret_key)
         if payload is not None and payload.role in {Role.TEACHER, Role.DEMO, Role.STUDENT}:
@@ -344,7 +344,7 @@ async def course_admin_toggle(
     session = manifest.get_session(payload.session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=t(lang, "errors.message_404"))
-    if payload.content_type not in CONTENT_TYPES:
+    if payload.content_type not in session.configured_content_types():
         raise HTTPException(status_code=400, detail=t(lang, "errors.message_400"))
 
     ensure_course_drip_defaults(state, course.slug, manifest)
@@ -424,6 +424,30 @@ async def course_admin_drip_export(request: Request, slug: str) -> JSONResponse:
     )
 
 
+def _validate_drip_import_against_manifest(
+    payload: dict[str, Any],
+    manifest: CourseManifest,
+) -> None:
+    """Reject unknown ``session_id`` or unconfigured ``content_type`` entries before writes."""
+    raw_matrix = payload.get("matrix", payload)
+    if not isinstance(raw_matrix, dict):
+        raise TypeError("Payload 'matrix' field must be a mapping.")
+    for session_id, content_map in raw_matrix.items():
+        if not isinstance(session_id, str):
+            raise TypeError("Session ID must be a string.")
+        session_cfg = manifest.get_session(session_id)
+        if session_cfg is None:
+            raise ValueError(f"Unknown session_id {session_id!r}.")
+        if not isinstance(content_map, dict):
+            raise TypeError(f"Entry for session {session_id!r} must be a mapping.")
+        configured = set(session_cfg.configured_content_types())
+        for content_type in content_map:
+            if not isinstance(content_type, str) or content_type not in configured:
+                raise ValueError(
+                    f"Content type {content_type!r} is not configured for session {session_id!r}."
+                )
+
+
 @router.post("/api/c/{slug}/admin/drip/import", response_class=JSONResponse)
 async def course_admin_drip_import(
     request: Request,
@@ -435,8 +459,9 @@ async def course_admin_drip_import(
     state = get_state(request)
     course, manifest = require_course_and_manifest(state, slug)
     try:
+        _validate_drip_import_against_manifest(payload, manifest)
         matrix = state.drip_repo.import_json(course.slug, payload)
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=400,
             detail=t(manifest.language, "admin.import_error"),

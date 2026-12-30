@@ -1,6 +1,6 @@
 # PolyMD Architecture
 
-This document describes the target architecture for PolyMD `0.1.0` / `v1`. Key design choices are captured in [`docs/adr/`](adr/).
+This document describes the architecture for PolyMD `v0.1.0`. Key design choices are captured in [`docs/adr/`](adr/).
 
 ---
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ---
 
-## 2. Planned Package Layout
+## 2. Package Layout
 
 ```text
 src/polymd/
@@ -74,8 +74,9 @@ src/polymd/
 | `GET /c/{slug}/login` / `POST /c/{slug}/login` | Public | Course login (`password` mode: student/demo/teacher passwords; also accessible on `public` courses for `teacher`/`demo` elevation). |
 | `GET /c/{slug}/session/{session_id}` | Course Access Mode | Unified session view (`lesson`, `slides`, `lab`, `quiz`, `solution` tabs). |
 | `GET /c/{slug}/slides/{session_id}` | Course Access Mode + Drip (`slides`) | Full-screen Marp presentation viewer embedding precompiled `.html` in an `<iframe>` and linking `.pdf` downloads, with localized fallback when only `.md` source exists. |
-| `GET /c/{slug}/slides/{session_id}/raw` | Course Access Mode + Drip (`slides`) | Serve precompiled Marp `.html` directly (`text/html`) for same-origin iframe embedding. |
+| `GET /c/{slug}/slides/{session_id}/raw` | Course Access Mode + Drip (`slides`) | Serve precompiled Marp `.html` directly (`text/html`) for same-origin iframe embedding, injecting `<base href="/c/{slug}/slides/{session_id}/assets/">` when no `<base>` tag is present so relative slide assets resolve cleanly. |
 | `GET /c/{slug}/slides/{session_id}/assets/{asset_path:path}` | Course Access Mode + Drip (`slides`) | Serve relative slide images/assets strictly confined to the slides directory and course root (`403` on traversal/symlink escape). |
+| `GET /c/{slug}/assets/{asset_path:path}` | Course Access Mode | Serve course-confined static assets referenced by rendered Markdown documents (`403` on dotfiles, `.git`, traversal, or symlink escape); rendered HTML rewrites local relative `<img src="...">` paths to this route. |
 | `GET /c/{slug}/resources` | Course Access Mode | Optional resource `page` docs and searchable/filterable `collection` explorers. |
 | `GET /c/{slug}/assessments` | Course Access Mode | Optional `rubric`, `peer_review`, interactive `final_exam`, and `report` dashboard. |
 | `GET /c/{slug}/admin` | `teacher` or `super-admin` | Course console: Drip Content matrix, bulk presets, JSON export/import, quiz stats, per-question accuracy, submissions table, CSV export link, and Course sync trigger. |

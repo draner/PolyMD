@@ -19,7 +19,7 @@ from polymd.markdown.models import (
     SlidesDocument,
     SolutionDocument,
 )
-from polymd.markdown.renderer import RenderedMarkdown, render_markdown
+from polymd.markdown.renderer import RenderedMarkdown, RenderLabels, render_markdown
 
 
 def _extract_optional_str(
@@ -49,18 +49,27 @@ def _extract_optional_str(
 def _load_and_render(
     path: Path,
     course_root: Path,
+    *,
+    render_labels: RenderLabels | None = None,
 ) -> tuple[str, dict[str, Any], str, RenderedMarkdown]:
     safe_path = confine_path_to_course(path, course_root, must_exist=True)
     rel_path = safe_path.relative_to(course_root.resolve()).as_posix()
     raw_text = safe_path.read_text(encoding="utf-8")
     parsed = split_frontmatter(raw_text, source=rel_path)
-    rendered = render_markdown(parsed.body)
+    rendered = render_markdown(parsed.body, labels=render_labels)
     return rel_path, parsed.metadata, parsed.body, rendered
 
 
-def parse_lesson(path: Path, course_root: Path) -> LessonDocument:
+def parse_lesson(
+    path: Path,
+    course_root: Path,
+    *,
+    render_labels: RenderLabels | None = None,
+) -> LessonDocument:
     """Parse a ``lesson`` Markdown document confined to ``course_root``."""
-    rel_path, metadata, body, rendered = _load_and_render(path, course_root)
+    rel_path, metadata, body, rendered = _load_and_render(
+        path, course_root, render_labels=render_labels
+    )
     diagnostics: list[Diagnostic] = []
     return LessonDocument(
         title=_extract_optional_str(metadata, "title", rel_path=rel_path, diagnostics=diagnostics),
@@ -78,9 +87,16 @@ def parse_lesson(path: Path, course_root: Path) -> LessonDocument:
     )
 
 
-def parse_solution(path: Path, course_root: Path) -> SolutionDocument:
+def parse_solution(
+    path: Path,
+    course_root: Path,
+    *,
+    render_labels: RenderLabels | None = None,
+) -> SolutionDocument:
     """Parse a ``solution`` Markdown document confined to ``course_root``."""
-    rel_path, metadata, body, rendered = _load_and_render(path, course_root)
+    rel_path, metadata, body, rendered = _load_and_render(
+        path, course_root, render_labels=render_labels
+    )
     diagnostics: list[Diagnostic] = []
     return SolutionDocument(
         title=_extract_optional_str(metadata, "title", rel_path=rel_path, diagnostics=diagnostics),
@@ -413,9 +429,16 @@ def _extract_lab_downloads(
     return tuple(downloads)
 
 
-def parse_lab(path: Path, course_root: Path) -> LabDocument:
+def parse_lab(
+    path: Path,
+    course_root: Path,
+    *,
+    render_labels: RenderLabels | None = None,
+) -> LabDocument:
     """Parse a ``lab`` Markdown document with validated commands and downloads."""
-    rel_path, metadata, body, rendered = _load_and_render(path, course_root)
+    rel_path, metadata, body, rendered = _load_and_render(
+        path, course_root, render_labels=render_labels
+    )
     diagnostics: list[Diagnostic] = []
     title = _extract_optional_str(metadata, "title", rel_path=rel_path, diagnostics=diagnostics)
     commands = _extract_lab_commands(metadata, rel_path=rel_path, diagnostics=diagnostics)
@@ -437,9 +460,16 @@ def parse_lab(path: Path, course_root: Path) -> LabDocument:
     )
 
 
-def parse_page(path: Path, course_root: Path) -> PageDocument:
+def parse_page(
+    path: Path,
+    course_root: Path,
+    *,
+    render_labels: RenderLabels | None = None,
+) -> PageDocument:
     """Parse a ``page`` Markdown document confined to ``course_root``."""
-    rel_path, metadata, body, rendered = _load_and_render(path, course_root)
+    rel_path, metadata, body, rendered = _load_and_render(
+        path, course_root, render_labels=render_labels
+    )
     diagnostics: list[Diagnostic] = []
     return PageDocument(
         title=_extract_optional_str(metadata, "title", rel_path=rel_path, diagnostics=diagnostics),

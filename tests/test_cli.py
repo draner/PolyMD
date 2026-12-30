@@ -748,6 +748,31 @@ def test_serve_course_synthesizes_single_course_config_and_forwards_options(
     assert entry.source.resolved_path == course_dir.resolve()
 
 
+def test_run_server_warns_and_disables_reload_for_app_instance(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import uvicorn
+    from fastapi import FastAPI
+
+    recorded: dict[str, object] = {}
+
+    def fake_uvicorn_run(app_obj: object, **kwargs: object) -> None:
+        recorded["app"] = app_obj
+        recorded.update(kwargs)
+
+    monkeypatch.setattr(uvicorn, "run", fake_uvicorn_run)
+    dummy_app = FastAPI()
+    cli_module._run_server(dummy_app, host="127.0.0.1", port=8000, reload=True)
+
+    captured_io = capsys.readouterr()
+    assert "--reload" in captured_io.err
+    assert recorded["app"] is dummy_app
+    assert recorded["host"] == "127.0.0.1"
+    assert recorded["port"] == 8000
+    assert recorded["reload"] is False
+
+
 def test_serve_config_uses_settings_defaults_and_env_overrides(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -106,6 +106,8 @@ def test_dockerfile_entrypoint_compose_and_dockerignore_contracts() -> None:
     assert "/app/data_persist" in dockerfile
     assert "entrypoint.sh" in dockerfile
     assert "INSTALL_POSTGRES" in dockerfile
+    assert 'CMD ["polymd", "serve"]' in dockerfile
+    assert 'CMD ["polymd", "serve", "--host"' not in dockerfile
     dockerfile_instructions = "\n".join(
         line for line in dockerfile.splitlines() if not line.strip().startswith("#")
     ).lower()

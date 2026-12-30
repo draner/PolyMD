@@ -357,6 +357,43 @@ resources:
         with pytest.raises(ConfigValidationError, match="refs"):
             load_course_manifest(manifest_file)
 
+    @pytest.mark.parametrize(
+        "bad_url",
+        [
+            "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "file:///etc/passwd",
+            "ftp://example.com/repo",
+            "https://",
+            "not-a-url",
+            "   ",
+        ],
+    )
+    def test_rejects_invalid_repo_url_scheme(self, tmp_path: Path, bad_url: str) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            f'title: "Course"\nrepo_url: "{bad_url}"\n',
+            encoding="utf-8",
+        )
+        with pytest.raises(ConfigValidationError, match="repo_url"):
+            load_course_manifest(manifest_file)
+
+    @pytest.mark.parametrize(
+        "good_url",
+        [
+            "https://git.example.org/org/course-repo",
+            "http://localhost:3000/org/course-repo",
+        ],
+    )
+    def test_accepts_http_and_https_repo_url(self, tmp_path: Path, good_url: str) -> None:
+        manifest_file = tmp_path / "course.yaml"
+        manifest_file.write_text(
+            f'title: "Course"\nrepo_url: "{good_url}"\n',
+            encoding="utf-8",
+        )
+        manifest = load_course_manifest(manifest_file)
+        assert manifest.repo_url == good_url
+
     def test_allows_same_id_across_page_and_collection(self, tmp_path: Path) -> None:
         manifest_file = tmp_path / "course.yaml"
         manifest_file.write_text(

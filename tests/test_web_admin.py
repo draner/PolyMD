@@ -637,6 +637,30 @@ def test_course_admin_drip_bulk_export_import_sync_and_csv_apis(
         )
         assert bad_import.status_code == 400
 
+        # Unconfigured content_type on a valid session -> 400 (no orphan row written)
+        unconfigured_toggle = client.post(
+            "/api/c/course-a/admin/toggle",
+            json={"session_id": "s2", "content_type": "solution", "is_visible": True},
+        )
+        assert unconfigured_toggle.status_code == 400
+        assert "solution" not in client.get("/api/c/course-a/admin/drip/export").json()["matrix"].get("s2", {})
+
+        # Import with unknown session_id or unconfigured content_type -> 400 (atomic, no orphans)
+        unknown_session_import = client.post(
+            "/api/c/course-a/admin/drip/import",
+            json={"matrix": {"s1": {"lesson": False}, "ghost": {"lesson": True}}},
+        )
+        assert unknown_session_import.status_code == 400
+        assert "ghost" not in client.get("/api/c/course-a/admin/drip/export").json()["matrix"]
+        assert client.get("/api/c/course-a/admin/drip/export").json()["matrix"]["s1"]["lesson"] is True
+
+        unconfigured_import = client.post(
+            "/api/c/course-a/admin/drip/import",
+            json={"matrix": {"s2": {"solution": True}}},
+        )
+        assert unconfigured_import.status_code == 400
+        assert "solution" not in client.get("/api/c/course-a/admin/drip/export").json()["matrix"].get("s2", {})
+
         # Course sync invalidates manifest cache
         assert "Alpha v1" in client.get("/c/course-a").text
         (course_a_dir / "course.yaml").write_text(

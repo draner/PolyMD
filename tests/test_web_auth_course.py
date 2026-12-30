@@ -544,6 +544,85 @@ def test_session_view_aria_tabs_drip_gating_and_toc(
         assert "Secret solution marker XYZ-999" in s1_sol_admin.text
 
 
+def test_french_course_errors_markdown_labels_and_session_aria_landmarks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FR_STU_PW", "fr-stu")
+    course_dir = tmp_path / "courses" / "cours-fr"
+    (course_dir / "lessons").mkdir(parents=True)
+    (course_dir / "solutions").mkdir(parents=True)
+    (course_dir / "slides").mkdir(parents=True)
+    (course_dir / "lessons" / "s1.md").write_text(
+        "## Intro\n\n> [!WARNING]\n> Attention au piège.\n\n```python\nx = 1\n```\n",
+        encoding="utf-8",
+    )
+    (course_dir / "solutions" / "s1.md").write_text("## Corrigé\n\nSecret.\n", encoding="utf-8")
+    (course_dir / "slides" / "s2.html").write_text("<html><head></head><body>s2</body></html>", encoding="utf-8")
+    (course_dir / "course.yaml").write_text(
+        """\
+schema_version: "1"
+title: "Cours FR"
+language: "fr"
+defaults:
+  first_session_open: true
+  unlock_all: false
+sessions:
+  - id: s1
+    title: "Séance 1"
+    lesson: lessons/s1.md
+    solution: solutions/s1.md
+  - id: s2
+    title: "Séance 2"
+    slides:
+      html: slides/s2.html
+""",
+        encoding="utf-8",
+    )
+
+    config = _build_config(
+        tmp_path,
+        [
+            CourseEntry(
+                slug="cours-fr",
+                source=LocalCourseSource(path=str(course_dir), resolved_path=course_dir.resolve()),
+                listed=True,
+                access=CourseAccessConfig(mode="password", student_password_env="FR_STU_PW"),
+            )
+        ],
+    )
+    with TestClient(create_app(config, _dev_settings(tmp_path))) as client:
+        assert (
+            client.post(
+                "/c/cours-fr/login",
+                data={"password": "fr-stu"},
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
+
+        # Locked 403 error responses on a French course must be localized in French.
+        locked_slides = client.get("/c/cours-fr/slides/s2")
+        assert locked_slides.status_code == 403
+        assert "verrouillé" in locked_slides.text.lower()
+        assert "currently locked" not in locked_slides.text.lower()
+
+        locked_dl = client.get("/c/cours-fr/download/session/s1/solution")
+        assert locked_dl.status_code == 403
+        assert "verrouillé" in locked_dl.text.lower()
+        assert "currently locked" not in locked_dl.text.lower()
+
+        # Rendered Markdown uses localized French alert/copy labels.
+        s1_html = client.get("/c/cours-fr/session/s1").text
+        assert "Avertissement" in s1_html
+        assert 'data-copied-label="Copié"' in s1_html
+        assert ">Copier</button>" in s1_html
+
+        # No duplicate ARIA landmark labels on session.html.
+        assert s1_html.count('aria-label="Navigation principale"') == 1
+        assert s1_html.count('aria-label="Sommaire"') == 1
+
+
 def test_controlled_base64_markdown_downloads_and_traversal_guard(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

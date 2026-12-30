@@ -14,6 +14,7 @@ from typing import Any
 from polymd.auth.models import CookieAttributes, Role, SessionPayload
 
 ADMIN_COOKIE_NAME = "polymd_admin_session"
+COURSE_COOKIE_PREFIX = "polymd_course_"
 DEFAULT_SESSION_TTL_SECONDS = 86_400
 
 _COURSE_SCOPED_ROLES = frozenset({Role.TEACHER, Role.DEMO, Role.STUDENT})
@@ -21,7 +22,7 @@ _COURSE_SCOPED_ROLES = frozenset({Role.TEACHER, Role.DEMO, Role.STUDENT})
 
 def course_cookie_name(slug: str) -> str:
     """Return the per-Course session cookie name for ``slug``."""
-    return f"polymd_course_{slug}"
+    return f"{COURSE_COOKIE_PREFIX}{slug}"
 
 
 def _is_valid_role_scope(role: Role, course_slug: str | None) -> bool:
