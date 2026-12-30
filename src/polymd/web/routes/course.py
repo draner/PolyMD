@@ -634,7 +634,7 @@ async def session_view(
         elif perms.role in {Role.TEACHER, Role.SUPER_ADMIN}:
             role_banner = t(lang, "course.teacher_banner")
 
-    context = build_course_context(request, course, manifest, perms)
+    context = build_course_context(request, course, manifest, perms, drip_matrix=matrix)
     context.update(
         {
             "session": session,
@@ -671,6 +671,7 @@ async def session_view(
         request,
         "session.html",
         context,
+        use_legacy_css=False,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
     )

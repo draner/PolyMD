@@ -503,7 +503,7 @@ def test_session_view_aria_tabs_drip_gating_and_toc(
         assert "Welcome to <strong>session one</strong> lesson body." in html
         assert 'href="#overview"' in html
         assert 'href="#details"' in html
-        assert "polymd-reading-progress" in html
+        assert "sas-reading-progress" in html
         assert "/c/python-101/download/session/s1/lesson" in html
 
         # Solution tab is locked for student — secret marker must NOT appear.
