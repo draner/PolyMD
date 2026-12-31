@@ -306,6 +306,14 @@ course on any platform.
   symlink escapes the course root. Fix the path; do not work around it.
 - **`conflicting_answer`** — a quiz question's `[x]` option disagrees with
   its `> **Answer: X**` blockquote. Make them agree (or keep only one).
+- **`invalid_notebook` / `missing_notebook_file`** — a referenced `.ipynb`
+  file is not valid UTF-8 `nbformat` v4 JSON (check `cells`, `cell_type`, and
+  `source`), or an entry in `sessions[].lab.files[]` does not exist.
+- **`oversized_notebook` (warning)** — a `.ipynb` exceeds `5 MB`; clear heavy
+  cell outputs before committing or move datasets to external files (fails
+  under `--strict`).
+- **`missing_python_runtime_dir`** — `platform.python_runtime.mode: "local"`
+  points to a missing path or a file instead of an extracted Pyodide directory.
 - **Course missing from the platform** — it is not registered in
   `polymd.yaml`, or a `git` source has not synced yet. Check
   `polymd validate polymd.yaml` and the admin Sync State.
