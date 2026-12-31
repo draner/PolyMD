@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import html as html_lib
+import json
 import mimetypes
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -40,7 +42,7 @@ from polymd.config import (
 )
 from polymd.db import SessionDripSpec
 from polymd.i18n import t
-from polymd.markdown import RenderLabels
+from polymd.markdown import NotebookDocument, RenderLabels
 
 if TYPE_CHECKING:
     from polymd.web.app import AppState
@@ -492,6 +494,63 @@ def build_course_context(
     }
 
 
+def build_notebook_config_payload(
+    *,
+    notebook_doc: NotebookDocument,
+    mode: str,
+    allow_pypi: bool,
+    packages: tuple[str, ...] | list[str],
+    course_slug: str,
+    session_id: str,
+    role: str,
+    download_original_url: str,
+    export_filename: str,
+    lang: str,
+    runtime_base_url: str | None = None,
+    worker_url: str | None = None,
+    files: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build the JSON contract consumed by ``<script type="application/json" data-notebook-config>``."""
+    return {
+        "mode": mode,
+        "runtimeBaseUrl": runtime_base_url,
+        "workerUrl": worker_url,
+        "allowPypi": allow_pypi,
+        "packages": list(packages),
+        "files": list(files) if files is not None else [],
+        "courseSlug": course_slug,
+        "sessionId": session_id,
+        "role": role,
+        "sourceSha256": notebook_doc.source_sha256,
+        "downloadOriginalUrl": download_original_url,
+        "exportFilename": export_filename,
+        "cells": notebook_doc.to_config_cells(),
+        "strings": {
+            "titleLab": t(lang, "notebook.title_lab"),
+            "titleSolution": t(lang, "notebook.title_solution"),
+            "downloadOriginal": t(lang, "notebook.download_original"),
+            "cellLocked": t(lang, "notebook.cell_locked"),
+            "outputLabel": t(lang, "notebook.output_label"),
+            "outputStderr": t(lang, "notebook.output_stderr"),
+            "outputError": t(lang, "notebook.output_error"),
+            "disabledNoticeTitle": t(lang, "notebook.disabled_notice_title"),
+            "disabledNoticeBody": t(lang, "notebook.disabled_notice_body"),
+        },
+    }
+
+
+def serialize_notebook_config_json(payload: Mapping[str, Any]) -> str:
+    """Serialize JSON safely for embedding inside a ``<script type="application/json">`` element."""
+    raw = json.dumps(payload, ensure_ascii=False)
+    return (
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def render_template(
     request: Request,
     template_name: str,
@@ -500,6 +559,7 @@ def render_template(
     status_code: int = 200,
     needs_mermaid: bool = False,
     needs_katex: bool = False,
+    needs_notebook: bool = False,
 ) -> HTMLResponse:
     """Render a Jinja2 template with consistent PolyMD base layout context."""
     state = get_state(request)
@@ -528,6 +588,7 @@ def render_template(
         "current_path": request.url.path,
         "needs_mermaid": needs_mermaid,
         "needs_katex": needs_katex,
+        "needs_notebook": needs_notebook,
         **context,
     }
     return templates.TemplateResponse(request, template_name, merged, status_code=status_code)

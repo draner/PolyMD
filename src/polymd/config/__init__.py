@@ -5,14 +5,19 @@ from polymd.config.course import (
     CollectionConfig,
     CourseManifest,
     DripDefaultsConfig,
+    LabNotebookConfig,
     LayoutConfig,
+    NotebooksConfig,
     ReportConfig,
     ResourcePageConfig,
     ResourcesConfig,
     SessionConfig,
     SlidesConfig,
     ThemeConfig,
+    is_notebook_path,
     load_course_manifest,
+    merge_package_lists,
+    validate_package_specifier,
 )
 from polymd.config.exceptions import (
     ConfigError,
@@ -23,6 +28,8 @@ from polymd.config.exceptions import (
 )
 from polymd.config.paths import resolve_safe_path, validate_relative_path
 from polymd.config.platform import (
+    DEFAULT_PYODIDE_CDN_URL,
+    DEFAULT_PYODIDE_VERSION,
     HEX_COLOR_PATTERN,
     SESSION_ID_PATTERN,
     SLUG_PATTERN,
@@ -36,6 +43,8 @@ from polymd.config.platform import (
     PlatformConfig,
     PlatformThemeConfig,
     PolymdConfig,
+    PythonRuntimeConfig,
+    PythonRuntimeMode,
     load_platform_config,
 )
 from polymd.config.settings import (
@@ -53,6 +62,8 @@ from polymd.config.wcag import (
 )
 
 __all__ = [
+    "DEFAULT_PYODIDE_CDN_URL",
+    "DEFAULT_PYODIDE_VERSION",
     "HEX_COLOR_PATTERN",
     "SESSION_ID_PATTERN",
     "SLUG_PATTERN",
@@ -70,13 +81,17 @@ __all__ = [
     "DripDefaultsConfig",
     "EnvName",
     "GitCourseSource",
+    "LabNotebookConfig",
     "Language",
     "LayoutConfig",
     "LocalCourseSource",
+    "NotebooksConfig",
     "PathTraversalError",
     "PlatformConfig",
     "PlatformThemeConfig",
     "PolymdConfig",
+    "PythonRuntimeConfig",
+    "PythonRuntimeMode",
     "ReportConfig",
     "ResourcePageConfig",
     "ResourcesConfig",
@@ -88,11 +103,14 @@ __all__ = [
     "build_default_database_url",
     "compute_accessible_dark_accent",
     "contrast_ratio",
+    "is_notebook_path",
     "load_course_manifest",
     "load_platform_config",
     "load_settings",
+    "merge_package_lists",
     "relative_luminance",
     "resolve_env_secret",
     "resolve_safe_path",
+    "validate_package_specifier",
     "validate_relative_path",
 ]

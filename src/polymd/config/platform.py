@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -20,6 +21,10 @@ from polymd.config.paths import resolve_safe_path, validate_relative_path
 Language = Literal["en", "fr"]
 AccessMode = Literal["public", "password"]
 ThemeMode = Literal["light", "dark", "auto"]
+PythonRuntimeMode = Literal["disabled", "local", "cdn"]
+
+DEFAULT_PYODIDE_VERSION = "0.27.5"
+DEFAULT_PYODIDE_CDN_URL = f"https://cdn.jsdelivr.net/pyodide/v{DEFAULT_PYODIDE_VERSION}/full/"
 
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 SESSION_ID_PATTERN = r"^[a-z0-9_-]+$"
@@ -112,6 +117,54 @@ class PlatformThemeConfig(BaseModel):
         return _validate_optional_asset_path(value)
 
 
+class PythonRuntimeConfig(BaseModel):
+    """Optional opt-in Python Runtime configuration in ``polymd.yaml``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: PythonRuntimeMode = "disabled"
+    local_dir: str | None = None
+    resolved_local_dir: Path | None = Field(default=None, exclude=True)
+    cdn_url: str | None = None
+    allow_pypi: bool = False
+
+    @field_validator("local_dir")
+    @classmethod
+    def _check_local_dir(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if "\x00" in value:
+            raise ValueError("python_runtime.local_dir must not contain null bytes.")
+        return _validate_non_empty_str(value, "python_runtime.local_dir")
+
+    @field_validator("cdn_url")
+    @classmethod
+    def _check_cdn_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = _validate_non_empty_str(value, "python_runtime.cdn_url")
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            raise ValueError(
+                f"Invalid python_runtime.cdn_url {value!r}; must use http:// or https:// with a host."
+            )
+        return cleaned if cleaned.endswith("/") else f"{cleaned}/"
+
+    @model_validator(mode="after")
+    def _check_mode_constraints(self) -> PythonRuntimeConfig:
+        if self.mode == "local" and self.local_dir is None:
+            raise ValueError(
+                "platform.python_runtime.local_dir is required when mode is 'local'."
+            )
+        if self.allow_pypi and self.mode != "cdn":
+            raise ValueError(
+                "platform.python_runtime.allow_pypi=true is only permitted when mode is 'cdn'."
+            )
+        if self.mode == "cdn" and self.cdn_url is None:
+            self.cdn_url = DEFAULT_PYODIDE_CDN_URL
+        return self
+
+
 class PlatformConfig(BaseModel):
     """Platform-level settings in ``polymd.yaml``."""
 
@@ -122,6 +175,7 @@ class PlatformConfig(BaseModel):
     sync_on_startup: bool = True
     sync_timeout_seconds: int = Field(default=120, ge=5)
     theme: PlatformThemeConfig = Field(default_factory=PlatformThemeConfig)
+    python_runtime: PythonRuntimeConfig = Field(default_factory=PythonRuntimeConfig)
 
 
 class GitCourseSource(BaseModel):
@@ -295,6 +349,14 @@ def load_platform_config(config_path: str | Path) -> PolymdConfig:
 
     base_dir = path.resolve().parent
     config.config_dir = base_dir
+    if config.platform.python_runtime.local_dir is not None:
+        raw_runtime_dir = Path(config.platform.python_runtime.local_dir)
+        if raw_runtime_dir.is_absolute():
+            config.platform.python_runtime.resolved_local_dir = raw_runtime_dir.resolve()
+        else:
+            config.platform.python_runtime.resolved_local_dir = (
+                base_dir / raw_runtime_dir
+            ).resolve()
     for asset_field in ("logo", "favicon"):
         asset_value = getattr(config.platform.theme, asset_field)
         if asset_value is not None:

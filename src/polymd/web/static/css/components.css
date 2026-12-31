@@ -3296,9 +3296,265 @@
     color: var(--ink-muted);
   }
 
+  /* Python Notebook (read-only foundation & Wave 2 shell) */
+  .sas-notebook {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--nb-border);
+    border-radius: var(--radius-md);
+    background-color: var(--nb-surface);
+  }
+
+  .sas-notebook--solution {
+    border-color: var(--crimson-border);
+  }
+
+  .sas-notebook-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--nb-border);
+  }
+
+  .sas-notebook-toolbar-info,
+  .sas-notebook-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .sas-notebook-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sas-notebook-badge--solution {
+    color: var(--crimson);
+  }
+
+  .sas-nb-action-btn {
+    min-height: var(--target-desktop);
+  }
+
+  .sas-notebook-packages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--nb-surface-alt);
+    border: 1px solid var(--nb-border);
+  }
+
+  .sas-notebook-package-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sas-notebook-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--info-border);
+    background-color: var(--info-bg);
+    color: var(--info);
+    font-size: var(--text-sm);
+  }
+
+  .sas-notebook-notice svg {
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    margin-top: 0.15rem;
+  }
+
+  .sas-notebook-notice p {
+    margin: var(--space-1) 0 0;
+    color: var(--ink-body);
+  }
+
+  .sas-notebook-cells {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .sas-nb-cell {
+    border-radius: var(--radius-sm);
+    min-width: 0;
+  }
+
+  .sas-nb-cell--code,
+  .sas-nb-cell--raw {
+    border: 1px solid var(--nb-border);
+    background-color: var(--nb-surface);
+    overflow: hidden;
+  }
+
+  .sas-nb-cell--code.is-locked {
+    border-left: 3px solid var(--border-strong);
+  }
+
+  .sas-nb-cell-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--nb-gutter-bg);
+    border-bottom: 1px solid var(--nb-border);
+    color: var(--nb-gutter-ink);
+    font-size: var(--text-xs);
+  }
+
+  .sas-nb-cell-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .sas-nb-exec-count {
+    font-weight: 700;
+    color: var(--nb-gutter-ink);
+  }
+
+  .sas-nb-cell-lang {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+
+  .sas-nb-lock-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  .sas-nb-lock-badge svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+
+  .sas-nb-code-wrap .highlight {
+    margin: 0;
+    border-radius: 0;
+    background-color: var(--code-bg);
+    color: var(--code-ink);
+    overflow-x: auto;
+  }
+
+  .sas-nb-code-wrap .highlight pre {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .sas-nb-raw {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--nb-surface-alt);
+    color: var(--ink-body);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-x: auto;
+  }
+
+  .sas-nb-outputs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-top: 1px solid var(--nb-output-border);
+    background-color: var(--nb-output-bg);
+    color: var(--nb-output-ink);
+  }
+
+  .sas-nb-output-stream,
+  .sas-nb-output-traceback {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-xs);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: auto;
+  }
+
+  .sas-nb-output-stderr,
+  .sas-nb-output-error {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--nb-stderr-border);
+    background-color: var(--nb-stderr-bg);
+    color: var(--nb-stderr-ink);
+  }
+
+  .sas-nb-output-error-title {
+    display: block;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    margin-bottom: var(--space-1);
+  }
+
+  .sas-nb-output-html {
+    overflow-x: auto;
+    font-size: var(--text-sm);
+    color: var(--nb-output-ink);
+  }
+
+  .sas-nb-output-html table {
+    border-collapse: collapse;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .sas-nb-output-html th,
+  .sas-nb-output-html td {
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--nb-output-border);
+    text-align: left;
+  }
+
+  .sas-nb-output-media {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .sas-nb-output-media img,
+  .sas-nb-output-media svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
   @media (pointer: coarse) {
     .sas-filter-pill,
-    .sas-search-trigger {
+    .sas-search-trigger,
+    .sas-nb-action-btn {
       min-height: var(--target-touch);
     }
 

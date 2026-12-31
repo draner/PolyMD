@@ -500,12 +500,14 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
                 or session.id
             )
             check_slides(slides_label, session.slides)
-        if session.lab is not None:
-            check_lab(session.lab)
+        lab_md_path = session.lab_markdown_path()
+        if lab_md_path is not None:
+            check_lab(lab_md_path)
         if session.quiz is not None:
             check_quiz(session.quiz)
-        if session.solution is not None:
-            check_solution(session.solution)
+        solution_md_path = session.solution_markdown_path()
+        if solution_md_path is not None:
+            check_solution(solution_md_path)
 
     if manifest.resources is not None:
         for page in manifest.resources.pages:

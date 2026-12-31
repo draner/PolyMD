@@ -89,11 +89,22 @@ downloads:
 
 All `downloads[].path` entries are resolved relative to the course root via `resolve_safe_path` and raise `PathTraversalError` if they attempt path traversal or symlink escape. `archive` defaults to `false` when omitted. Missing declared download targets emit a `missing_lab_download` error diagnostic (`exists=False`), and malformed optional `commands`/`downloads` entries emit warnings (`invalid_lab_command`, `invalid_lab_download`, `invalid_frontmatter_field`) without aborting parsing.
 
+### Python Notebooks (`.ipynb`, `nbformat` v4)
+
+Both `sessions[].lab` and `sessions[].solution` also accept standard Jupyter Notebook files (`.ipynb`, `nbformat` v4) without introducing a 6th **Content Type** (see [ADR-0012](../adr/0012-browser-python-notebooks.md)):
+
+- **Supported cell types**: `markdown` (rendered through PolyMD's Markdown, KaTeX, Mermaid, and relative image pipeline with TOC extraction), `code` (syntax-highlighted with Pygments, preserving `execution_count` and pre-computed outputs), and `raw` (escaped `<pre>`).
+- **Cell identity & metadata**: Existing non-empty `id` strings are preserved and deduplicated if repeated; missing IDs receive deterministic `cell-{index}` fallbacks. Standard Jupyter metadata flags `editable` and `deletable` (booleans, defaulting to `true`) are preserved.
+- **Deterministic hash & size warning**: Raw `.ipynb` bytes are hashed with SHA-256 (`source_sha256`). Notebooks exceeding `5 MB` emit an `oversized_notebook` warning diagnostic.
+- **Strict output sanitization**: Pre-computed `text/html` and `image/svg+xml` outputs are strictly sanitized server-side (and mirrored in the embedded non-executable `<script type="application/json" data-notebook-config>` payload). Forbidden elements (`<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<form>`, `<meta>`, `<base>`, `<link>`, `<foreignObject>`, and active SVG animation elements), inline `on*` event attributes, `srcdoc`, unsafe CSS (`url()`, `expression()`), and `javascript:`/`vbscript:`/non-image `data:` URLs are stripped while preserving safe HTML tables, safe inline styles, safe vector SVG plots, and validated base64 raster images (`image/png`, `image/jpeg`, `image/webp`).
+- **Downloads**: Original `.ipynb` attachments (`application/x-ipynb+json`) are served from `GET /c/{slug}/download/session/{session_id}/lab/notebook` and `GET /c/{slug}/download/session/{session_id}/solution` (when `solution` is `.ipynb`), strictly enforcing **Access Mode** and **Drip Content**. When `sessions[].lab` is an extended object with `instructions`, optional Markdown instructions and Lab Starter Kit downloads (`/lab/{download_ref}`) render above the notebook.
+- **Offline read-only mode**: When `platform.python_runtime.mode` is `"disabled"` (the default), notebooks render read-only with a localized FR/EN notice, `.ipynb` download button, conditional Mermaid/KaTeX asset loading across Markdown cells, and zero external CDN requests.
+
 ---
 
 ## 4. `solution` — Official Solution Sheet
 
-Same Markdown format as `lesson`, independently controlled by Drip Content (`solution` content type) so instructors can reveal corrections after a session or lab. Rendered with a distinct visual accent and downloadable as standalone `.md` with embedded Base64 images.
+Same Markdown format as `lesson` (or a standard `.ipynb` **Python Notebook** as described above), independently controlled by Drip Content (`solution` content type) so instructors can reveal corrections after a session or lab. Rendered with a distinct crimson visual accent and downloadable as standalone `.md` (with embedded Base64 images) or original `.ipynb`.
 
 ---
 

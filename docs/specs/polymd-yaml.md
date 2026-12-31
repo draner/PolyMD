@@ -25,6 +25,11 @@ platform:
     mode: "auto" # "light" | "dark" | "auto"
     logo: null # Optional relative path (relative to polymd.yaml)
     favicon: null # Optional relative path (relative to polymd.yaml)
+  python_runtime: # Optional opt-in browser Python Notebook runtime (default: disabled)
+    mode: "disabled" # "disabled" | "local" | "cdn"
+    local_dir: null # Required when mode is "local" (relative to polymd.yaml or absolute)
+    cdn_url: null # Optional http(s) Pyodide base URL in "cdn" mode (defaults to pinned release)
+    allow_pypi: false # Pure-Python wheels via micropip; only allowed when mode is "cdn"
 
 courses:
   # Example 1: Public remote Git repository, open-access listed course
@@ -86,6 +91,10 @@ courses:
 | `theme.mode` | `"light" \| "dark" \| "auto"` | `"auto"` | `(v0.2.0)` Default platform color scheme mode (user override persisted in `localStorage`). |
 | `theme.logo` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform logo asset (confined relative to `polymd.yaml`). |
 | `theme.favicon` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform favicon asset (confined relative to `polymd.yaml`). |
+| `python_runtime.mode` | `"disabled" \| "local" \| "cdn"` | `"disabled"` | Opt-in browser execution mode for **Python Notebooks** (see [ADR-0012](../adr/0012-browser-python-notebooks.md)). Default `"disabled"` serves read-only notebooks with zero external CDN requests and zero bundled WASM binaries. |
+| `python_runtime.local_dir` | `string \| null` | `null` | Required when `python_runtime.mode` is `"local"`. Filesystem directory containing a self-hosted Pyodide release (resolved relative to `polymd.yaml` when relative). |
+| `python_runtime.cdn_url` | `string \| null` | `null` | Optional `http://` or `https://` base URL for Pyodide in `"cdn"` mode (normalized with a trailing `/`). Defaults to a version-pinned official Pyodide CDN URL (`v0.27.5`) when omitted in `"cdn"` mode. |
+| `python_runtime.allow_pypi` | `bool` | `false` | Permit installing pure-Python wheels from PyPI via `micropip`. Rejected when `true` unless `python_runtime.mode` is `"cdn"`. |
 
 ### `courses[]`
 

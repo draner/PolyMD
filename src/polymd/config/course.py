@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -28,6 +29,57 @@ ThemeFont = Literal["sans", "serif", "editorial"]
 ContentWidth = Literal["standard", "wide"]
 
 _SESSION_ID_RE = re.compile(SESSION_ID_PATTERN)
+_PACKAGE_SPEC_RE = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]*"
+    r"(?:\[[A-Za-z0-9._,-]+\])?"
+    r"(?:(?:==|!=|<=|>=|<|>|~=)[A-Za-z0-9.*+!_-]+"
+    r"(?:\s*,\s*(?:==|!=|<=|>=|<|>|~=)[A-Za-z0-9.*+!_-]+)*)?$"
+)
+
+
+def is_notebook_path(path: str | Path) -> bool:
+    """Return True when ``path`` refers to a Jupyter Notebook (``.ipynb``)."""
+    return str(path).strip().lower().endswith(".ipynb")
+
+
+def validate_package_specifier(raw: str) -> str:
+    """Validate a safe Python package name or simple PEP 440 specifier."""
+    cleaned = raw.strip()
+    if not cleaned or ".." in cleaned or not _PACKAGE_SPEC_RE.fullmatch(cleaned):
+        raise ValueError(
+            f"Invalid package specifier {raw!r}; expected a package name with optional version constraint."
+        )
+    return cleaned
+
+
+def merge_package_lists(*groups: Sequence[str]) -> tuple[str, ...]:
+    """Merge package lists preserving first-seen order without duplicates."""
+    merged: dict[str, None] = {}
+    for group in groups:
+        for pkg in group:
+            cleaned = pkg.strip()
+            if cleaned and cleaned not in merged:
+                merged[cleaned] = None
+    return tuple(merged.keys())
+
+
+def _reject_dotfile_segments(normalized_path: str) -> str:
+    if normalized_path == "." or any(
+        part.startswith(".") for part in normalized_path.split("/")
+    ):
+        raise ValueError(f"Path must not contain dotfile segments: {normalized_path!r}")
+    return normalized_path
+
+
+def _validate_notebook_file_path(value: str) -> str:
+    normalized = _reject_dotfile_segments(validate_relative_path(value))
+    if not is_notebook_path(normalized):
+        raise ValueError(f"Notebook path must end with '.ipynb', got {value!r}.")
+    return normalized
+
+
+def _validate_non_dotfile_path(value: str) -> str:
+    return _reject_dotfile_segments(validate_relative_path(value))
 
 
 def _validate_optional_relative_path(value: str | None) -> str | None:
@@ -116,6 +168,55 @@ class SlidesConfig(BaseModel):
         return _validate_optional_relative_path(value)
 
 
+class NotebooksConfig(BaseModel):
+    """Optional course-level Python Notebook configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    packages: list[str] = Field(default_factory=list)
+
+    @field_validator("packages")
+    @classmethod
+    def _check_packages(cls, value: list[str]) -> list[str]:
+        return [validate_package_specifier(item) for item in value]
+
+
+class LabNotebookConfig(BaseModel):
+    """Structured ``sessions[].lab`` configuration referencing a Python Notebook."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notebook: str
+    instructions: str | None = None
+    packages: list[str] = Field(default_factory=list)
+    files: list[str] = Field(default_factory=list)
+
+    @field_validator("notebook")
+    @classmethod
+    def _check_notebook(cls, value: str) -> str:
+        return _validate_notebook_file_path(value)
+
+    @field_validator("instructions")
+    @classmethod
+    def _check_instructions(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = _validate_non_dotfile_path(value)
+        if not normalized.lower().endswith(".md"):
+            raise ValueError(f"Notebook instructions path must end with '.md', got {value!r}.")
+        return normalized
+
+    @field_validator("packages")
+    @classmethod
+    def _check_packages(cls, value: list[str]) -> list[str]:
+        return [validate_package_specifier(item) for item in value]
+
+    @field_validator("files")
+    @classmethod
+    def _check_files(cls, value: list[str]) -> list[str]:
+        return [_validate_non_dotfile_path(item) for item in value]
+
+
 class SessionConfig(BaseModel):
     """Ordered teaching Session declared in ``course.yaml``."""
 
@@ -126,7 +227,7 @@ class SessionConfig(BaseModel):
     duration: str = ""
     lesson: str | None = None
     slides: SlidesConfig | None = None
-    lab: str | None = None
+    lab: str | LabNotebookConfig | None = None
     quiz: str | None = None
     solution: str | None = None
 
@@ -140,10 +241,83 @@ class SessionConfig(BaseModel):
     def _check_title(cls, value: str) -> str:
         return _validate_non_empty_str(value, "title")
 
-    @field_validator("lesson", "lab", "quiz", "solution")
+    @field_validator("lesson", "quiz")
     @classmethod
     def _check_paths(cls, value: str | None) -> str | None:
         return _validate_optional_relative_path(value)
+
+    @field_validator("solution")
+    @classmethod
+    def _check_solution_path(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = validate_relative_path(value)
+        if is_notebook_path(normalized):
+            return _reject_dotfile_segments(normalized)
+        return normalized
+
+    @field_validator("lab")
+    @classmethod
+    def _check_lab(
+        cls,
+        value: str | LabNotebookConfig | None,
+    ) -> str | LabNotebookConfig | None:
+        if value is None or isinstance(value, LabNotebookConfig):
+            return value
+        normalized = validate_relative_path(value)
+        if is_notebook_path(normalized):
+            return _reject_dotfile_segments(normalized)
+        return normalized
+
+    def lab_is_notebook(self) -> bool:
+        """Return True when ``lab`` configures a Python Notebook."""
+        return isinstance(self.lab, LabNotebookConfig) or (
+            isinstance(self.lab, str) and is_notebook_path(self.lab)
+        )
+
+    def lab_notebook_path(self) -> str | None:
+        """Return the relative ``.ipynb`` path for ``lab``, or ``None``."""
+        if isinstance(self.lab, LabNotebookConfig):
+            return self.lab.notebook
+        if isinstance(self.lab, str) and is_notebook_path(self.lab):
+            return self.lab
+        return None
+
+    def lab_markdown_path(self) -> str | None:
+        """Return the Markdown ``lab`` or notebook ``instructions`` path, or ``None``."""
+        if isinstance(self.lab, LabNotebookConfig):
+            return self.lab.instructions
+        if isinstance(self.lab, str) and not is_notebook_path(self.lab):
+            return self.lab
+        return None
+
+    def lab_packages(self) -> tuple[str, ...]:
+        """Return session-level notebook package specifiers."""
+        if isinstance(self.lab, LabNotebookConfig):
+            return tuple(self.lab.packages)
+        return ()
+
+    def lab_files(self) -> tuple[str, ...]:
+        """Return relative mounted data file paths declared for a notebook lab."""
+        if isinstance(self.lab, LabNotebookConfig):
+            return tuple(self.lab.files)
+        return ()
+
+    def solution_is_notebook(self) -> bool:
+        """Return True when ``solution`` references a Python Notebook."""
+        return self.solution is not None and is_notebook_path(self.solution)
+
+    def solution_notebook_path(self) -> str | None:
+        """Return the relative ``.ipynb`` path for ``solution``, or ``None``."""
+        if self.solution is not None and is_notebook_path(self.solution):
+            return self.solution
+        return None
+
+    def solution_markdown_path(self) -> str | None:
+        """Return the relative Markdown path for ``solution``, or ``None``."""
+        if self.solution is not None and not is_notebook_path(self.solution):
+            return self.solution
+        return None
 
     def configured_content_types(self) -> tuple[ContentType, ...]:
         """Return configured Session Content Types in canonical order."""
@@ -266,6 +440,7 @@ class CourseManifest(BaseModel):
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
     layout: LayoutConfig = Field(default_factory=LayoutConfig)
     defaults: DripDefaultsConfig = Field(default_factory=DripDefaultsConfig)
+    notebooks: NotebooksConfig = Field(default_factory=NotebooksConfig)
     sessions: list[SessionConfig] = Field(default_factory=list)
     resources: ResourcesConfig | None = None
     assessments: AssessmentsConfig | None = None
@@ -312,6 +487,10 @@ class CourseManifest(BaseModel):
                 )
             )
         )
+
+    def merged_lab_packages(self, session: SessionConfig) -> tuple[str, ...]:
+        """Return deduplicated course + session notebook packages preserving order."""
+        return merge_package_lists(self.notebooks.packages, session.lab_packages())
 
     def get_session(self, session_id: str) -> SessionConfig | None:
         """Return the ``SessionConfig`` matching ``session_id``, or ``None`` if absent."""
