@@ -200,6 +200,13 @@
   {% if needs_mermaid %}
   <script defer src="/static/vendor/mermaid/mermaid.min.js"></script>
   {% endif %}
+  {% if needs_notebook %}
+  <script defer src="/static/vendor/codemirror/codemirror.min.js"></script>
+  <script defer src="/static/js/notebook-state.js"></script>
+  <script defer src="/static/js/notebook-sanitizer.js"></script>
+  <script defer src="/static/js/notebook-persistence.js"></script>
+  <script defer src="/static/js/notebook-workbench.js"></script>
+  {% endif %}
   <script defer src="/static/js/ui-feedback.js"></script>
   <script defer src="/static/js/topbar.js"></script>
   {% if course_slug %}
