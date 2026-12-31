@@ -168,10 +168,10 @@
   >
     {% include "partials/course_sidebar.html" %}
     <div class="sas-sidebar-backdrop" data-drawer-backdrop hidden></div>
-    <main id="main-content" tabindex="-1" class="sas-main sas-app-main">
+    <main id="main-content" tabindex="-1" class="sas-main sas-app-main{% if needs_notebook %} sas-app-main--notebook{% endif %}">
       <div id="sas-alert-region" class="sas-alert-region" data-label-dismiss="{{ t(lang, 'common.dismiss') }}"></div>
   {% else %}
-  <main id="main-content" tabindex="-1" class="sas-main sas-container">
+  <main id="main-content" tabindex="-1" class="sas-main sas-container{% if needs_notebook %} sas-app-main--notebook{% endif %}">
     <div id="sas-alert-region" class="sas-alert-region" data-label-dismiss="{{ t(lang, 'common.dismiss') }}"></div>
   {% endif %}
     {% block content %}{% endblock %}

@@ -213,6 +213,7 @@
     const conflictBanner = rootEl.querySelector("[data-notebook-conflict-banner]");
     const cellCountEl = rootEl.querySelector("[data-notebook-cell-count]");
     const resetBtn = rootEl.querySelector("[data-notebook-reset]");
+    const clearOutputsBtn = rootEl.querySelector("[data-notebook-clear-outputs]");
     const addCellBtn = rootEl.querySelector("[data-notebook-add-cell]");
     const exportBtn = rootEl.querySelector("[data-notebook-export]");
     const exportDraftBtn = rootEl.querySelector("[data-notebook-export-draft]");
@@ -311,6 +312,9 @@
     function updateToolbarDom() {
       if (resetBtn) {
         resetBtn.disabled = !State.hasUnsavedChanges(state);
+      }
+      if (clearOutputsBtn) {
+        clearOutputsBtn.disabled = !State.hasAnyOutputs(state);
       }
       if (conflictBanner) {
         conflictBanner.hidden = !state.hasConflict;
@@ -666,7 +670,25 @@
       announce(strings.cellResetDone || "Cell restored to original source.");
     }
 
+    function performClearAllOutputs() {
+      state = State.clearAllOutputs(state);
+      state.cells.forEach((cell) => {
+        const cellEl = getCellEl(cell.id);
+        if (cellEl && cell.cell_type === "code") {
+          syncCellMetaDom(cellEl, cell);
+          renderCellOutputsDom(cellEl, cell);
+        }
+      });
+      updateToolbarDom();
+      scheduleSave(true);
+      announce(strings.outputsCleared || "All outputs cleared.");
+    }
+
     function performResetNotebook() {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
       state = State.resetNotebook(state);
       runningCells.clear();
       rebuildAllCellsFromState();
@@ -776,6 +798,9 @@
         addTemporaryCell(last ? last.id : null);
       });
     }
+    if (clearOutputsBtn) {
+      clearOutputsBtn.addEventListener("click", performClearAllOutputs);
+    }
     if (resetBtn) {
       resetBtn.addEventListener("click", () => openResetConfirm("notebook"));
     }
@@ -801,6 +826,10 @@
     }
     if (loadNewBtn) {
       loadNewBtn.addEventListener("click", () => {
+        if (saveTimer) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
         state = State.resolveConflictLoadNewVersion(state);
         rebuildAllCellsFromState();
         if (persistence && persistence.available) {
@@ -918,6 +947,7 @@
           syncCellMetaDom(cellEl, cell);
           renderCellOutputsDom(cellEl, cell);
         }
+        updateToolbarDom();
         scheduleSave(true);
       },
       appendCellOutput(cellId, output) {
@@ -931,6 +961,7 @@
         if (cell && cellEl) {
           renderCellOutputsDom(cellEl, cell);
         }
+        updateToolbarDom();
         scheduleSave(false);
       },
       clearCellOutputs(cellId) {
@@ -941,6 +972,7 @@
           syncCellMetaDom(cellEl, cell);
           renderCellOutputsDom(cellEl, cell);
         }
+        updateToolbarDom();
       },
       clearAllOutputs() {
         state = State.clearAllOutputs(state);
@@ -951,6 +983,7 @@
             renderCellOutputsDom(cellEl, cell);
           }
         });
+        updateToolbarDom();
       },
       announce,
       exportCurrentIpynb,

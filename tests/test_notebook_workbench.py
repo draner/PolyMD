@@ -219,16 +219,50 @@ def test_notebook_assets_load_conditionally_only_on_notebook_pages(tmp_path: Pat
             assert 'aria-live="polite"' in html
             assert "data-notebook-reset-dialog" in html
             assert "data-notebook-add-cell" in html
+            assert "data-notebook-clear-outputs" in html
             assert "data-notebook-reset" in html
             assert "data-notebook-export" in html
             assert "data-cell-reset" in html
             assert "data-cell-delete" in html
             assert "data-cell-run" in html
+            assert "sas-app-main--notebook" in html
+            assert "sas-reader-grid--notebook" in html
+            assert "sas-doc-article--notebook" in html
+
+        classic_html = client.get("/c/wb/session/s2?tab=lab").text
+        assert "sas-app-main--notebook" not in classic_html
+        assert "sas-reader-grid--notebook" not in classic_html
+        assert "sas-doc-article--notebook" not in classic_html
+
+    components_css = (
+        REPO_ROOT / "src" / "polymd" / "web" / "static" / "css" / "components.css"
+    ).read_text(encoding="utf-8")
+    assert re.search(
+        r"\.sas-notebook-toolbar\s*\{[^}]*position:\s*sticky;",
+        components_css,
+        flags=re.DOTALL,
+    )
+    assert re.search(
+        r"\.sas-btn:disabled\s*\{[^}]*cursor:\s*not-allowed;",
+        components_css,
+        flags=re.DOTALL,
+    )
+    disabled_block = re.search(r"\.sas-btn:disabled\s*\{([^}]*)\}", components_css)
+    assert disabled_block is not None and "cursor: wait" not in disabled_block.group(1)
+    assert re.search(
+        r'\.sas-btn\[aria-busy="true"\]\s*\{[^}]*cursor:\s*wait;',
+        components_css,
+        flags=re.DOTALL,
+    )
+    assert components_css.index(".sas-btn:disabled {") < components_css.index(
+        '.sas-btn[aria-busy="true"] {'
+    )
 
 
     with _make_workbench_client(tmp_path / "disabled-check", mode="disabled", lang="en") as client:
         disabled_html = client.get("/c/wb/session/s1?tab=lab").text
         assert "sas-nb-keyboard-hint" not in disabled_html
+        assert "data-notebook-clear-outputs" not in disabled_html
         assert 'role="toolbar"' not in disabled_html
 
 
@@ -240,6 +274,8 @@ def test_notebook_workbench_payload_strings_exist_in_en_and_fr(tmp_path: Path) -
         "deleteCell",
         "resetCell",
         "resetNotebook",
+        "clearOutputs",
+        "outputsCleared",
         "resetConfirmTitle",
         "resetConfirmBody",
         "resetConfirmCancel",

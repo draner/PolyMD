@@ -293,6 +293,10 @@ function setupDomAndWorkbench(config, savedDraft) {
   resetBtn.setAttribute("data-notebook-reset", "");
   rootEl.appendChild(resetBtn);
 
+  const clearOutputsBtn = new FakeElement("button");
+  clearOutputsBtn.setAttribute("data-notebook-clear-outputs", "");
+  rootEl.appendChild(clearOutputsBtn);
+
   const loadNewBtn = new FakeElement("button");
   loadNewBtn.setAttribute("data-notebook-load-new", "");
   rootEl.appendChild(loadNewBtn);
@@ -355,6 +359,7 @@ function setupDomAndWorkbench(config, savedDraft) {
     liveEl,
     cellCountEl,
     resetBtn,
+    clearOutputsBtn,
     loadNewBtn,
     resetDialog,
     dialogTitle,
@@ -397,6 +402,7 @@ function makeConfig(overrides) {
         conflictLoadedNew: "Loaded the new version of the notebook.",
         notebookResetDone: "Notebook restored to original version.",
         cellResetDone: "Cell restored to original source.",
+        outputsCleared: "All outputs cleared.",
         draftRestored: "Saved draft restored.",
       },
     },
@@ -489,6 +495,85 @@ describe("notebook-workbench", () => {
       );
       assert.equal(env.ctrl.getState().cells.find((c) => c.id === "c-1").source, "x = 1");
       assert.equal(env.ctrl.getState().cells.find((c) => c.id === "c-2").source, "y = 2");
+    } finally {
+      env.teardown();
+    }
+  });
+
+  it("enables Reset Notebook when cell outputs or execution counts change and resets cleanly", async () => {
+    const env = setupDomAndWorkbench(makeConfig());
+    try {
+      await env.ctrl.ready;
+      assert.equal(env.resetBtn.disabled, true);
+
+      env.ctrl.appendCellOutput("c-1", { output_type: "stream", name: "stdout", text: "hello\n" });
+      assert.equal(env.resetBtn.disabled, false);
+
+      env.ctrl.setCellOutputs(
+        "c-1",
+        [{ output_type: "stream", name: "stdout", text: "hello\n" }],
+        1
+      );
+      assert.equal(env.resetBtn.disabled, false);
+
+      // Confirm draft was saved, then reset via the dialog.
+      const savedBefore = await env.persistence.loadDraft("demo", "s1", "lab");
+      assert.ok(savedBefore);
+
+      env.resetBtn.click();
+      assert.equal(env.resetDialog.open, true);
+      env.confirmBtn.click();
+
+      const c1 = env.ctrl.getState().cells.find((c) => c.id === "c-1");
+      assert.deepEqual(c1.outputs, []);
+      assert.equal(c1.execution_count, null);
+      assert.equal(env.resetBtn.disabled, true);
+
+      const savedAfter = await env.persistence.loadDraft("demo", "s1", "lab");
+      assert.equal(savedAfter, null);
+    } finally {
+      env.teardown();
+    }
+  });
+
+  it("clears all outputs and execution counts without discarding code edits", async () => {
+    const env = setupDomAndWorkbench(makeConfig());
+    try {
+      await env.ctrl.ready;
+      assert.equal(env.clearOutputsBtn.disabled, true);
+
+      const ed = env.editorInstances.get("c-1");
+      ed.simulateInput("x = 99");
+      assert.equal(env.clearOutputsBtn.disabled, true);
+
+      env.ctrl.setCellOutputs(
+        "c-1",
+        [{ output_type: "stream", name: "stdout", text: "99\n" }],
+        1
+      );
+      env.ctrl.setCellOutputs(
+        "c-2",
+        [{ output_type: "stream", name: "stdout", text: "2\n" }],
+        2
+      );
+      assert.equal(env.clearOutputsBtn.disabled, false);
+
+      env.clearOutputsBtn.click();
+
+      const c1 = env.ctrl.getState().cells.find((c) => c.id === "c-1");
+      const c2 = env.ctrl.getState().cells.find((c) => c.id === "c-2");
+      assert.equal(c1.source, "x = 99");
+      assert.deepEqual(c1.outputs, []);
+      assert.equal(c1.execution_count, null);
+      assert.deepEqual(c2.outputs, []);
+      assert.equal(c2.execution_count, null);
+      assert.equal(env.clearOutputsBtn.disabled, true);
+      assert.equal(env.liveEl.textContent, "All outputs cleared.");
+
+      const saved = await env.persistence.loadDraft("demo", "s1", "lab");
+      assert.ok(saved);
+      assert.equal(saved.cells.find((c) => c.id === "c-1").source, "x = 99");
+      assert.deepEqual(saved.cells.find((c) => c.id === "c-1").outputs, []);
     } finally {
       env.teardown();
     }

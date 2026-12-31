@@ -27,7 +27,7 @@
       transform var(--dur-fast) var(--ease-out);
   }
 
-  .sas-btn:hover {
+  .sas-btn:hover:not(:disabled) {
     background-color: var(--bg-hover);
     text-decoration: none;
   }
@@ -36,7 +36,11 @@
     transform: translateY(1px);
   }
 
-  .sas-btn:disabled,
+  .sas-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
   .sas-btn[aria-busy="true"] {
     opacity: 0.72;
     cursor: wait;
@@ -54,7 +58,7 @@
     color: var(--accent-active-ink);
   }
 
-  .sas-btn-primary:hover {
+  .sas-btn-primary:hover:not(:disabled) {
     background-color: var(--accent-active);
     border-color: var(--accent-active);
     filter: brightness(0.92);
@@ -66,7 +70,7 @@
     color: var(--ink-muted);
   }
 
-  .sas-btn-ghost:hover {
+  .sas-btn-ghost:hover:not(:disabled) {
     background-color: var(--bg-hover);
     color: var(--ink);
   }
@@ -1689,6 +1693,16 @@
     }
   }
 
+  .sas-doc-article--notebook {
+    padding: var(--space-4);
+  }
+
+  @media (min-width: 768px) {
+    .sas-doc-article--notebook {
+      padding: var(--space-5);
+    }
+  }
+
   .sas-solution-article {
     border-color: var(--crimson-border);
     border-top-width: 3px;
@@ -3298,14 +3312,19 @@
 
   /* Python Notebook (read-only foundation & Wave 2 shell) */
   .sas-notebook {
+    --nb-pad: var(--space-4);
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
     margin-top: var(--space-4);
-    padding: var(--space-4);
+    padding: var(--nb-pad);
     border: 1px solid var(--nb-border);
     border-radius: var(--radius-md);
     background-color: var(--nb-surface);
+  }
+
+  .sas-doc-article--notebook .sas-notebook {
+    --nb-pad: var(--space-3);
   }
 
   .sas-notebook--solution {
@@ -3313,13 +3332,26 @@
   }
 
   .sas-notebook-toolbar {
+    position: sticky;
+    top: calc(var(--topbar-height) + 3px);
+    z-index: var(--z-sticky);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-    padding-bottom: var(--space-3);
+    gap: var(--space-2) var(--space-3);
+    margin: calc(-1 * var(--nb-pad)) calc(-1 * var(--nb-pad)) 0;
+    padding: var(--space-3) var(--nb-pad);
     border-bottom: 1px solid var(--nb-border);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background-color: var(--nb-surface);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .sas-notebook .sas-nb-markdown h2,
+  .sas-notebook .sas-nb-markdown h3,
+  .sas-notebook .sas-nb-cell {
+    scroll-margin-top: calc(var(--topbar-height) + 6.5rem);
   }
 
   .sas-notebook-toolbar-info,

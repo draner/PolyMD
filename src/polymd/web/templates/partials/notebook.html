@@ -67,6 +67,15 @@
       <button
         type="button"
         class="sas-btn sas-nb-action-btn"
+        data-notebook-clear-outputs
+        disabled
+      >
+        <i data-lucide="eraser" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.clear_outputs") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
         data-notebook-add-cell
       >
         <i data-lucide="plus" aria-hidden="true"></i>

@@ -770,6 +770,14 @@
     .sas-app-main {
       padding-inline: var(--space-8);
     }
+
+    .sas-app-main--notebook {
+      padding-inline: var(--space-6);
+    }
+  }
+
+  .sas-app-main--notebook {
+    max-width: var(--notebook-container-max);
   }
 
   /* Course Home editorial two-column layout. */
@@ -827,6 +835,10 @@
   @media (min-width: 1024px) {
     .sas-reading-progress {
       margin-inline: calc(-1 * var(--space-8));
+    }
+
+    .sas-app-main--notebook .sas-reading-progress {
+      margin-inline: calc(-1 * var(--space-6));
     }
   }
 
@@ -897,6 +909,27 @@
       max-height: calc(100dvh - var(--topbar-height) - var(--space-8));
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+  }
+
+  @media (min-width: 1024px) and (max-width: 1599.98px) {
+    .sas-reader-grid--notebook:not(.sas-reader-single) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sas-reader-grid--notebook .sas-toc-mobile {
+      display: block;
+    }
+
+    .sas-reader-grid--notebook .sas-toc-aside {
+      display: none;
+    }
+  }
+
+  @media (min-width: 1600px) {
+    .sas-reader-grid--notebook:not(.sas-reader-single) {
+      grid-template-columns: minmax(0, 1fr) 14.5rem;
+      gap: var(--space-6);
     }
   }
 

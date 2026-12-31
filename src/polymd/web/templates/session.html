@@ -274,10 +274,10 @@
       {% elif tab_item.is_active and tab_item.content_type == "solution" and solution_notebook_doc %}
       {% set nb_toc = solution_notebook_doc.toc %}
       {% set has_toc = layout.show_toc and nb_toc %}
-      <div class="sas-reader-grid{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
+      <div class="sas-reader-grid sas-reader-grid--notebook{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
         <div class="sas-reader-main">
           {{ render_mobile_toc(nb_toc, is_solution=True) }}
-          <article class="sas-doc-article content-width-{{ layout.content_width }} sas-solution-article" data-reading-article>
+          <article class="sas-doc-article sas-doc-article--notebook content-width-{{ layout.content_width }} sas-solution-article" data-reading-article>
             {% with notebook_doc=solution_notebook_doc, notebook_role="solution", notebook_config_json=solution_notebook_config_json, notebook_packages=solution_notebook_packages %}
               {% include "partials/notebook.html" %}
             {% endwith %}
@@ -326,10 +326,10 @@
       {% set lab_toc = (lab_doc.toc if lab_doc else ()) + (lab_notebook_doc.toc if lab_notebook_doc else ()) %}
       {% set has_toc = layout.show_toc and lab_toc %}
       {% set kit_count = ((lab_doc.commands | length) + (lab_doc.downloads | length)) if lab_doc else 0 %}
-      <div class="sas-reader-grid{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
+      <div class="sas-reader-grid{% if lab_notebook_doc %} sas-reader-grid--notebook{% endif %}{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
         <div class="sas-reader-main">
           {{ render_mobile_toc(lab_toc, is_solution=False) }}
-          <article class="sas-doc-article content-width-{{ layout.content_width }}" data-reading-article>
+          <article class="sas-doc-article{% if lab_notebook_doc %} sas-doc-article--notebook{% endif %} content-width-{{ layout.content_width }}" data-reading-article>
             {% if lab_doc and kit_count > 0 %}
             <section class="sas-lab-starter" aria-labelledby="lab-starter-heading">
               <div class="sas-lab-starter-header">

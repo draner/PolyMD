@@ -326,6 +326,8 @@ notebook:
   delete_cell: "Supprimer la cellule"
   reset_cell: "Réinitialiser la cellule"
   reset_notebook: "Réinitialiser le notebook"
+  clear_outputs: "Effacer les sorties"
+  outputs_cleared: "Toutes les sorties ont été effacées."
   reset_confirm_title: "Réinitialiser le notebook ?"
   reset_confirm_body: "Vos modifications, sorties et cellules ajoutées seront supprimées pour restaurer le notebook original."
   reset_confirm_cancel: "Annuler"

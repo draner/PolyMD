@@ -595,6 +595,8 @@ def build_notebook_config_payload(
             "deleteCell": t(lang, "notebook.delete_cell"),
             "resetCell": t(lang, "notebook.reset_cell"),
             "resetNotebook": t(lang, "notebook.reset_notebook"),
+            "clearOutputs": t(lang, "notebook.clear_outputs"),
+            "outputsCleared": t(lang, "notebook.outputs_cleared"),
             "resetConfirmTitle": t(lang, "notebook.reset_confirm_title"),
             "resetConfirmBody": t(lang, "notebook.reset_confirm_body"),
             "resetConfirmCancel": t(lang, "notebook.reset_confirm_cancel"),

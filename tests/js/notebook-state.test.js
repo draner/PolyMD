@@ -159,6 +159,54 @@ describe("notebook-state reducer", () => {
     assert.equal(state.cells[2].outputs.length, 0);
   });
 
+  it("treats execution_count and output changes as unsaved without marking source modified", () => {
+    const state = State.createState(makeConfig());
+    assert.equal(State.hasUnsavedChanges(state), false);
+
+    const ranWithOutput = State.setCellOutputs(
+      state,
+      "c-edit",
+      [{ output_type: "stream", name: "stdout", text: "hi\n" }],
+      1
+    );
+    assert.equal(State.hasUnsavedChanges(ranWithOutput), true);
+    assert.equal(State.isCellModified(ranWithOutput, "c-edit"), false);
+
+    const execCountOnly = State.setCellOutputs(state, "c-edit", [], 2);
+    assert.equal(State.hasUnsavedChanges(execCountOnly), true);
+    assert.equal(State.isCellModified(execCountOnly, "c-edit"), false);
+
+    const reset = State.resetNotebook(ranWithOutput);
+    assert.equal(State.hasUnsavedChanges(reset), false);
+    assert.deepEqual(reset.cells[2].outputs, []);
+    assert.equal(reset.cells[2].execution_count, null);
+  });
+
+  it("reports whether any code cell has outputs or execution count via hasAnyOutputs", () => {
+    const empty = State.createState(
+      makeConfig({
+        cells: [
+          { id: "c-md", cell_type: "markdown", source: "# Hi", editable: false, deletable: false, outputs: [] },
+          { id: "c-1", cell_type: "code", source: "x = 1", execution_count: null, editable: true, deletable: true, outputs: [] },
+        ],
+      })
+    );
+    assert.equal(State.hasAnyOutputs(empty), false);
+
+    const withExecCount = State.setCellOutputs(empty, "c-1", [], 1);
+    assert.equal(State.hasAnyOutputs(withExecCount), true);
+
+    const withOutput = State.appendCellOutput(empty, "c-1", {
+      output_type: "stream",
+      name: "stdout",
+      text: "ok\n",
+    });
+    assert.equal(State.hasAnyOutputs(withOutput), true);
+
+    const cleared = State.clearAllOutputs(withOutput);
+    assert.equal(State.hasAnyOutputs(cleared), false);
+  });
+
   it("detects SHA-256 Git sync conflicts without overwriting drafts", () => {
     const state = State.createState(makeConfig({ sourceSha256: "bbb222" }));
 

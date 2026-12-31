@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Python Notebook UX polish** ([ADR-0012](docs/adr/0012-browser-python-notebooks.md)):
+  - Made `.sas-notebook-toolbar` sticky beneath the topbar and reading-progress strip with `scroll-margin-top` offsets on notebook headings and cells so anchor links and keyboard focus remain unobscured (WCAG 2.2 AA).
+  - Widened notebook session views (`--notebook-container-max: 104rem`, tighter nested article/notebook padding, and collapsible TOC below `1600px`) so code cells avoid horizontal scrolling on standard desktop viewports.
+  - Separated `.sas-btn:disabled` (`cursor: not-allowed`) from `.sas-btn[aria-busy="true"]` (`cursor: wait`) and restricted button hover states to enabled buttons so disabled controls such as *Reset notebook* no longer show a perpetually spinning cursor.
+  - Updated `hasUnsavedChanges()` and toolbar sync in `notebook-state.js` / `notebook-workbench.js` so *Reset notebook* becomes enabled after cell execution produces outputs or updates `execution_count` (without marking unmodified cell source as changed), and cancelled pending debounced `saveTimer` writes during reset and conflict reload.
+  - Added a **Clear outputs** (*Effacer les sorties*) toolbar button (`data-notebook-clear-outputs`, FR/EN i18n, `State.hasAnyOutputs()`) to clear all cell outputs and execution counts without discarding student code edits or temporary cells.
+
 - **Python Notebook review fixes** ([ADR-0012](docs/adr/0012-browser-python-notebooks.md)):
   - Shared merged Session `packages` and mounted `files[]` with `solution` **Python Notebooks** (strictly gated by `solution` **Drip Content**) and moved `examples/demo-course` Session 3's `numpy`/`matplotlib`/`tabulate` packages to course-level `notebooks.packages` so the demo solution runs out of the box.
   - Resolved `local`-mode wheel URLs to absolute URLs via `new URL(wheelUrl, self.location.href).href` in `pyodide-worker.js` before calling `micropip.install()`.

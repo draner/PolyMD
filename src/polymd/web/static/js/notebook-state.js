@@ -364,6 +364,27 @@
     return cell.source !== original.source;
   }
 
+  function outputsEqual(a, b) {
+    const listA = Array.isArray(a) ? a : [];
+    const listB = Array.isArray(b) ? b : [];
+    if (listA.length !== listB.length) {
+      return false;
+    }
+    if (listA.length === 0) {
+      return true;
+    }
+    return JSON.stringify(listA) === JSON.stringify(listB);
+  }
+
+  function hasAnyOutputs(state) {
+    return state.cells.some(
+      (cell) =>
+        cell.cell_type === "code" &&
+        ((Array.isArray(cell.outputs) && cell.outputs.length > 0) ||
+          typeof cell.execution_count === "number")
+    );
+  }
+
   function hasUnsavedChanges(state) {
     if (state.cells.length !== state.originalCells.length) {
       return true;
@@ -371,7 +392,13 @@
     for (let i = 0; i < state.cells.length; i += 1) {
       const cur = state.cells[i];
       const orig = state.originalCells[i];
-      if (cur.id !== orig.id || cur.source !== orig.source || cur.isTemporary) {
+      if (
+        cur.id !== orig.id ||
+        cur.source !== orig.source ||
+        cur.isTemporary ||
+        cur.execution_count !== orig.execution_count ||
+        !outputsEqual(cur.outputs, orig.outputs)
+      ) {
         return true;
       }
     }
@@ -538,6 +565,7 @@
     markConflict,
     resolveConflictLoadNewVersion,
     isCellModified,
+    hasAnyOutputs,
     hasUnsavedChanges,
     splitSourceLines,
     exportToNbformat,
