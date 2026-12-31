@@ -27,6 +27,17 @@ from polymd.markdown.models import (
     SlidesDocument,
     SolutionDocument,
 )
+from polymd.markdown.notebook import (
+    MAX_NOTEBOOK_BYTES,
+    NotebookCell,
+    NotebookCellOutput,
+    NotebookCellType,
+    NotebookDocument,
+    NotebookOutputType,
+    parse_notebook,
+    sanitize_notebook_html,
+    sanitize_notebook_svg,
+)
 from polymd.markdown.quiz import (
     QuizDocument,
     QuizGradeResult,
@@ -56,6 +67,7 @@ from polymd.markdown.report import (
 
 __all__ = [
     "DEFAULT_RENDER_LABELS",
+    "MAX_NOTEBOOK_BYTES",
     "CohortReportDocument",
     "CohortSummary",
     "CollectionDocument",
@@ -68,6 +80,11 @@ __all__ = [
     "LabDownload",
     "LessonDocument",
     "MarkdownError",
+    "NotebookCell",
+    "NotebookCellOutput",
+    "NotebookCellType",
+    "NotebookDocument",
+    "NotebookOutputType",
     "PageDocument",
     "ParsedFrontmatter",
     "QuizDocument",
@@ -92,11 +109,14 @@ __all__ = [
     "parse_collection",
     "parse_lab",
     "parse_lesson",
+    "parse_notebook",
     "parse_page",
     "parse_quiz",
     "parse_slides",
     "parse_solution",
     "render_markdown",
+    "sanitize_notebook_html",
+    "sanitize_notebook_svg",
     "sanitize_report_markdown",
     "search_collection",
     "split_frontmatter",

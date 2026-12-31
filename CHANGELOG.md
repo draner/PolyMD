@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Read-only Python Notebook foundation** ([ADR-0012](docs/adr/0012-browser-python-notebooks.md)):
+  - Added opt-in `platform.python_runtime` configuration (`mode`: `"disabled"` default | `"local"` | `"cdn"`, `local_dir` resolved relative to `polymd.yaml`, version-pinned `cdn_url` default in `"cdn"` mode, and `allow_pypi` rejected outside `"cdn"` mode) in `polymd.yaml`.
+  - Extended `course.yaml` with optional `notebooks.packages`, polymorphic `sessions[].lab` (`.md`, `.ipynb`, or `{ notebook, instructions?, packages?, files? }` with deduplicated course+session package merging), and `.ipynb` support on `sessions[].solution` without adding a 6th **Content Type**. Enforces course-root confinement, dotfile rejection, and safe package specifier validation.
+  - Added typed `nbformat` v4 parser (`polymd.markdown.parse_notebook`) with deterministic cell IDs, `editable`/`deletable` metadata, SHA-256 hashing, oversized (`> 5 MB`) warning diagnostics, Markdown/KaTeX/Mermaid/image rendering, Pygments code highlighting, and strict server-side `text/html` and `image/svg+xml` XSS sanitization (`sanitize_notebook_html`, `sanitize_notebook_svg`).
+  - Added native *Swiss Academic Studio* read-only notebook rendering (`partials/notebook.html`) with WCAG AA-verified light/dark notebook tokens in `tokens.css`, layered styles in `components.css`, FR/EN **UI Locale** parity, localized `disabled`-mode notice, conditional Mermaid/KaTeX/notebook asset flags, safely escaped `<script type="application/json" data-notebook-config>` payload, and zero external CDN URLs in `disabled` mode.
+  - Added `GET /c/{slug}/download/session/{session_id}/lab/notebook` (`application/x-ipynb+json`) and extended `GET /c/{slug}/download/session/{session_id}/solution` to serve original `.ipynb` files while strictly enforcing **Access Mode** and **Drip Content**.
+  - Updated `docs/specs/polymd-yaml.md`, `docs/specs/course-yaml.md`, and `docs/specs/document-formats.md`.
 - **Course creation guide** ([`docs/guides/creating-a-course.md`](docs/guides/creating-a-course.md)): end-to-end tutorial covering `polymd init`, course directory and file-naming conventions (explicitly marked as recommendations where validation does not enforce them), `course.yaml` required vs optional sections, all 8 Document Types, the precompiled Marp slides workflow, registering a course in `polymd.yaml` (local and Git sources, `*_env`-only secrets), and `polymd validate` troubleshooting. Linked from `README.md` and cross-referenced from the `course-yaml`, `document-formats`, and `polymd-yaml` specs.
 
 ## [0.3.0] - 2026-12-30

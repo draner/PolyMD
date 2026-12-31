@@ -44,6 +44,9 @@ defaults:
   first_session_open: true # Opens lesson/slides/lab/quiz (keeps solution locked)
   unlock_all: false
 
+notebooks: # Optional course-level Python Notebook settings
+  packages: [] # Default Pyodide/pure-Python package specifiers merged with session labs
+
 sessions:
   - id: "s1"
     label: "Session 1" # Optional display badge (defaults to "Session {index}" / "Séance {index}")
@@ -66,6 +69,15 @@ sessions:
     duration: "1h30"
     lesson: "lessons/bonus_cli.md"
     solution: "solutions/bonus_cli_solution.md"
+
+  - id: "s2-notebook"
+    title: "Interactive Python Notebook Lab"
+    lab: # Polymorphic: .md string, .ipynb string, or structured object
+      notebook: "labs/02_analysis.ipynb"
+      instructions: "labs/02_instructions.md" # Optional Markdown instructions & Starter Kit
+      packages: ["matplotlib"] # Merged deduplicated after notebooks.packages
+      files: ["labs/data/sample.csv"] # Optional relative non-dotfile paths
+    solution: "solutions/02_analysis_solution.ipynb" # Accepts .md or .ipynb
 
 resources:
   pages:
@@ -119,6 +131,7 @@ assessments:
 | `layout.content_width` | `"standard" \| "wide"` | No (`"standard"`) | `(v0.2.0)` Reading column width preset for long-form content. |
 | `defaults.first_session_open` | `bool` | No (`true`) | When initializing Drip Content, open the first session's `lesson`, `slides`, `lab`, and `quiz` (leaving `solution` locked). |
 | `defaults.unlock_all` | `bool` | No (`false`) | When initializing Drip Content, unlock all sessions and content types. |
+| `notebooks.packages` | `list[string]` | No (`[]`) | Default Python package specifiers (PEP 440-style name + optional version constraint; URLs and shell metacharacters rejected) merged with session notebook labs in first-seen order without duplicates. |
 
 ### `sessions[]`
 
@@ -131,9 +144,9 @@ assessments:
 | `duration` | `string` | No (`""`) | Session duration label. |
 | `lesson` | `string \| null` | No | Relative path to a `lesson` Markdown file. |
 | `slides` | `object \| null` | No | `{ source?: str, html?: str, pdf?: str }` — paths to Marp files. |
-| `lab` | `string \| null` | No | Relative path to a `lab` Markdown file. |
+| `lab` | `string \| object \| null` | No | Relative path to a `lab` Markdown file (`.md`), a standalone **Python Notebook** (`.ipynb`), or `{ notebook, instructions?, packages?, files? }`. Keeps the canonical `lab` **Content Type**. |
 | `quiz` | `string \| null` | No | Relative path to a `quiz` Markdown file. |
-| `solution` | `string \| null` | No | Relative path to a `solution` Markdown file. |
+| `solution` | `string \| null` | No | Relative path to a `solution` Markdown file (`.md`) or **Python Notebook** (`.ipynb`). |
 
 ### `resources` (Optional)
 
@@ -149,7 +162,7 @@ assessments:
 
 ### Path Validation Rules
 
-All declared file and directory paths (`theme.logo`, `theme.favicon`, `sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`.
+All declared file and directory paths (`theme.logo`, `theme.favicon`, `sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].lab.notebook`, `sessions[].lab.instructions`, `sessions[].lab.files[]`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`. Notebook paths (`.ipynb`), `instructions`, and `files[]` additionally reject dotfile path segments (e.g., `.env`, `.secret.ipynb`).
 
 ### Declarative Theming Constraints (`v0.2.0`)
 

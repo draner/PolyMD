@@ -309,10 +309,11 @@ def _search_session_items(
                 results.append(hit)
 
         # Lab
-        if len(results) < MAX_ITEMS_PER_GROUP and session.lab and _is_open("lab"):
+        lab_md_path = session.lab_markdown_path()
+        if len(results) < MAX_ITEMS_PER_GROUP and lab_md_path and _is_open("lab"):
             hit = _match_markdown_session_doc(
                 doc_type="lab",
-                rel_path=session.lab,
+                rel_path=lab_md_path,
                 course_root=course_root,
                 parser=parse_lab,
                 labels=labels,
@@ -387,10 +388,11 @@ def _search_session_items(
                     )
 
         # Solution (strictly Drip-gated)
-        if len(results) < MAX_ITEMS_PER_GROUP and session.solution and _is_open("solution"):
+        solution_md_path = session.solution_markdown_path()
+        if len(results) < MAX_ITEMS_PER_GROUP and solution_md_path and _is_open("solution"):
             hit = _match_markdown_session_doc(
                 doc_type="solution",
-                rel_path=session.solution,
+                rel_path=solution_md_path,
                 course_root=course_root,
                 parser=parse_solution,
                 labels=labels,
