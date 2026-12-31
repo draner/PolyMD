@@ -215,6 +215,7 @@
     const exportBtn = rootEl.querySelector("[data-notebook-export]");
     const exportDraftBtn = rootEl.querySelector("[data-notebook-export-draft]");
     const loadNewBtn = rootEl.querySelector("[data-notebook-load-new]");
+    const startBtn = rootEl.querySelector("[data-notebook-start]");
     const runAllBtn = rootEl.querySelector("[data-notebook-run-all]");
     const restartBtn = rootEl.querySelector("[data-notebook-restart]");
     const resetDialog = rootEl.querySelector("[data-notebook-reset-dialog]");
@@ -268,6 +269,9 @@
         error: strings.statusError || "Runtime error",
       };
       statusTextEl.textContent = state.runtimeDetail || labelMap[s] || s;
+      if (startBtn) {
+        startBtn.hidden = s !== "idle";
+      }
       if (restartBtn) {
         restartBtn.hidden = s === "idle" || s === "disabled";
       }
@@ -737,6 +741,13 @@
           persistence.deleteDraft(state.courseSlug, state.sessionId, state.role);
         }
         announce(strings.notebookResetDone || "Notebook updated to latest version.");
+      });
+    }
+    if (startBtn) {
+      startBtn.addEventListener("click", () => {
+        if (typeof hooks.onStartRuntime === "function") {
+          hooks.onStartRuntime(controller);
+        }
       });
     }
     if (runAllBtn) {

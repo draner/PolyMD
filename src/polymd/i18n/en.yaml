@@ -354,6 +354,17 @@ notebook:
   draft_restored: "Saved draft restored."
   draft_exported: "Draft exported as .ipynb."
   notebook_exported: "Notebook exported as .ipynb."
+  start_python: "Start Python"
+  status_loading_pyodide: "Loading Python runtime..."
+  status_installing_packages: "Installing packages ({count})..."
+  status_mounting_files: "Mounting lab files ({count})..."
+  status_restarting: "Restarting Python kernel..."
+  status_stopped: "Execution stopped."
+  status_error_init: "Failed to start Python runtime: {error}"
+  input_unsupported: "input() is not supported in the browser Python runtime (v1). Assign a variable directly instead."
+  package_error_local: "Package \"{package}\" is not available locally. Place a pure-Python wheel in wheels/ inside local_dir and list it in wheels/index.json."
+  package_error_pypi_disabled: "Package \"{package}\" requires allow_pypi: true in cdn mode."
+  mount_file_error: "Failed to mount file \"{path}\": {error}"
 
 quiz:
   heading: "Quiz"
