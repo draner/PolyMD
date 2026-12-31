@@ -50,6 +50,7 @@ from polymd.web.deps import (
     build_course_context,
     build_course_login_redirect,
     build_notebook_config_payload,
+    build_notebook_mounted_files,
     build_render_labels,
     build_session_drip_specs,
     ensure_course_drip_defaults,
@@ -59,6 +60,7 @@ from polymd.web.deps import (
     guess_asset_media_type,
     render_template,
     require_course_and_manifest,
+    resolve_notebook_runtime_urls,
     resolve_theme,
     rewrite_relative_image_urls,
     serialize_notebook_config_json,
@@ -615,6 +617,7 @@ async def session_view(
     quiz_doc: QuizDocument | None = None
     course_root = state.sync_service.resolve_course_root(course)
     runtime_cfg = state.config.platform.python_runtime
+    runtime_base_url, worker_url = resolve_notebook_runtime_urls(runtime_cfg)
 
     def _is_unlocked(ct: str) -> bool:
         return bool(session_matrix.get(ct, False)) or perms.can_bypass_drip
@@ -647,6 +650,9 @@ async def session_view(
                     download_original_url=f"/c/{course.slug}/download/session/{session.id}/solution",
                     export_filename=f"{course.slug}-{session.id}-solution.ipynb",
                     lang=lang,
+                    runtime_base_url=runtime_base_url,
+                    worker_url=worker_url,
+                    files=[],
                 )
                 solution_notebook_config_json = serialize_notebook_config_json(sol_payload)
             else:
@@ -684,6 +690,14 @@ async def session_view(
                     download_original_url=f"/c/{course.slug}/download/session/{session.id}/lab/notebook",
                     export_filename=f"{course.slug}-{session.id}-lab.ipynb",
                     lang=lang,
+                    runtime_base_url=runtime_base_url,
+                    worker_url=worker_url,
+                    files=build_notebook_mounted_files(
+                        course.slug,
+                        session.id,
+                        "lab",
+                        session.lab_files(),
+                    ),
                 )
                 lab_notebook_config_json = serialize_notebook_config_json(lab_payload)
         elif active_tab == "quiz" and session.quiz is not None and _is_unlocked("quiz"):
@@ -921,6 +935,61 @@ async def course_theme_logo(request: Request, slug: str) -> Response:
 async def course_theme_favicon(request: Request, slug: str) -> Response:
     """Serve the course's optional favicon asset enforcing Course Access Mode."""
     return _serve_course_theme_asset(request, slug, "favicon")
+
+
+@router.get(
+    "/c/{slug}/session/{session_id}/notebook/{role}/files/{file_path:path}",
+    response_model=None,
+)
+async def notebook_mounted_file(
+    request: Request,
+    slug: str,
+    session_id: str,
+    role: str,
+    file_path: str,
+) -> Response:
+    """Serve an explicitly declared mounted ``files[]`` entry for an active Python Notebook."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    lang = manifest.language
+    if role not in {"lab", "solution"}:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))
+
+    session = manifest.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.session_not_found"))
+
+    if role == "lab":
+        notebook_path = session.lab_notebook_path()
+        declared_files = session.lab_files()
+    else:
+        notebook_path = session.solution_notebook_path()
+        declared_files = ()
+
+    if notebook_path is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))
+
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
+    is_visible = bool(matrix.get(session.id, {}).get(role, False))
+    if not is_visible and not perms.can_bypass_drip:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
+
+    decoded = unquote(file_path)
+    try:
+        safe_rel = validate_relative_path(decoded)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+
+    normalized_declared = {validate_relative_path(item) for item in declared_files}
+    if safe_rel not in normalized_declared:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
+
+    course_root = state.sync_service.resolve_course_root(course).resolve()
+    return serve_confined_asset(course_root, safe_rel, lang=lang)
 
 
 @router.get("/c/{slug}/assets/{asset_path:path}", response_model=None)

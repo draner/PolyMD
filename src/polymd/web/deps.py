@@ -6,7 +6,7 @@ import html as html_lib
 import json
 import mimetypes
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -28,11 +28,13 @@ from polymd.auth import (
     extract_client_ip,
 )
 from polymd.config import (
+    DEFAULT_PYODIDE_CDN_URL,
     ConfigError,
     CourseEntry,
     CourseManifest,
     PathTraversalError,
     PlatformThemeConfig,
+    PythonRuntimeConfig,
     ThemeConfig,
     accessible_ink,
     compute_accessible_dark_accent,
@@ -180,12 +182,20 @@ def _resolve_active_role(
 
 
 def guess_asset_media_type(target: Path) -> str:
-    """Return an explicit MIME type for local branding and course assets."""
+    """Return an explicit MIME type for local branding, runtime, and course assets."""
     suffix = target.suffix.lower()
     if suffix == ".svg":
         return "image/svg+xml"
     if suffix == ".ico":
         return "image/x-icon"
+    if suffix == ".wasm":
+        return "application/wasm"
+    if suffix in {".js", ".mjs"}:
+        return "text/javascript"
+    if suffix == ".json":
+        return "application/json"
+    if suffix == ".csv":
+        return "text/csv"
     guessed_type, _ = mimetypes.guess_type(target.name)
     return guessed_type or "application/octet-stream"
 
@@ -219,6 +229,8 @@ def serve_confined_asset(
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     if not target.is_relative_to(resolved_root):
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
+    if any(part.startswith(".") for part in target.relative_to(resolved_root).parts):
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
     if not target.is_file():
         raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
@@ -492,6 +504,45 @@ def build_course_context(
         "has_resources": manifest.has_resources(),
         "has_assessments": manifest.has_assessments(),
     }
+
+
+PYODIDE_LOCAL_BASE_URL = "/runtime/pyodide/"
+PYODIDE_WORKER_URL = "/static/js/pyodide-worker.js"
+
+
+def resolve_notebook_runtime_urls(
+    runtime_cfg: PythonRuntimeConfig,
+) -> tuple[str | None, str | None]:
+    """Return ``(runtime_base_url, worker_url)`` for the active Python Runtime mode."""
+    if runtime_cfg.mode == "local":
+        return (PYODIDE_LOCAL_BASE_URL, PYODIDE_WORKER_URL)
+    if runtime_cfg.mode == "cdn":
+        base_url = runtime_cfg.cdn_url or DEFAULT_PYODIDE_CDN_URL
+        if not base_url.endswith("/"):
+            base_url = f"{base_url}/"
+        return (base_url, PYODIDE_WORKER_URL)
+    return (None, None)
+
+
+def build_notebook_mounted_files(
+    course_slug: str,
+    session_id: str,
+    role: str,
+    declared_files: Sequence[str],
+) -> list[dict[str, str]]:
+    """Build ``{path, url}`` entries for declared notebook ``files[]``."""
+    slug_segment = quote(course_slug, safe="")
+    session_segment = quote(session_id, safe="")
+    return [
+        {
+            "path": rel_path,
+            "url": (
+                f"/c/{slug_segment}/session/{session_segment}"
+                f"/notebook/{role}/files/{quote(rel_path, safe='/')}"
+            ),
+        }
+        for rel_path in declared_files
+    ]
 
 
 def build_notebook_config_payload(
