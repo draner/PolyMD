@@ -1,6 +1,6 @@
 # PolyMD Architecture
 
-This document describes the architecture for PolyMD `v0.3.0`. Key design choices are captured in [`docs/adr/`](adr/).
+This document describes the architecture for PolyMD `v0.4.0`. Key design choices are captured in [`docs/adr/`](adr/).
 
 ---
 
@@ -17,13 +17,13 @@ flowchart LR
     subgraph Platform["PolyMD Server (FastAPI)"]
         Config["Config Loader<br/>(polymd.yaml & course.yaml)"]
         Sync["Git Sync Service<br/>(startup / admin / webhook)"]
-        Parser["Markdown Engine &<br/>8 Document Parsers"]
+        Parser["Markdown Engine,<br/>8 Document Parsers & Notebooks"]
         Auth["Auth & Security<br/>(HMAC cookies, rate limit)"]
         Web["Web UI & API<br/>(Jinja2 + FR/EN i18n)"]
         DB["Repository Layer<br/>(SQLAlchemy 2.x + Alembic)"]
     end
 
-    Static["Vendored Offline Assets<br/>(WOFF2 Fonts, Layered CSS,<br/>Lucide, KaTeX, Mermaid)"]
+    Static["Vendored Offline Assets<br/>(WOFF2 Fonts, Layered CSS,<br/>Lucide, KaTeX, Mermaid, CodeMirror 6)"]
     Store[("SQLite (default)<br/>or PostgreSQL<br/>(DATABASE_URL)")]
 
     GitA -->|clone / pull| Sync

@@ -56,6 +56,16 @@ Implemented and released on `main`:
 
 ---
 
+## `v0.4.0` — In-Browser Python Notebooks & Authoring Guide (`Done`)
+
+Implemented and released on `main`:
+
+- **In-Browser Python Notebooks & Opt-In Pyodide Runtime**: Standard Jupyter Notebooks (`.ipynb`, `nbformat` v4) inside existing `lab` and `solution` Content Types (`notebooks.packages`, polymorphic `sessions[].lab` with optional Markdown `instructions`, `packages[]`, and mounted `files[]`, plus `.ipynb` `solution`), powered by opt-in `platform.python_runtime` (`disabled` offline read-only default | `local` air-gapped `/runtime/pyodide/` + `wheels/` | `cdn` with optional `allow_pypi`), lazy-loaded Web Worker execution (zero `COOP`/`COEP` headers), conditionally vendored CodeMirror 6 editors, strict HTML/SVG output sanitization, IndexedDB draft persistence with SHA-256 Git sync-conflict protection, `.ipynb` export, and a sticky workbench toolbar with *Clear outputs* (see [ADR-0012](docs/adr/0012-browser-python-notebooks.md)).
+- **Notebook Search, Validation & Demo Showcase**: Drip-aware **Course Search** indexing of unlocked notebook Markdown cells, `polymd validate` linting for `.ipynb` structure, mounted `files[]`, package specifiers, `> 5 MB` warnings, and `local_dir` checks, plus **Demo Course Session 3 (`s3`)** (`numpy`, `matplotlib`, `tabulate`, mounted CSV, protected cells, and `.ipynb` solution) and annotated `polymd.yaml.example`.
+- **Course Creation Guide**: End-to-end authoring tutorial ([`docs/guides/creating-a-course.md`](docs/guides/creating-a-course.md)) covering `polymd init`, directory conventions, all 8 Document Types, Python Notebook labs, Marp slides, `polymd.yaml` registration, and `polymd validate` troubleshooting.
+
+---
+
 ## Future Ideas (Unscheduled)
 
 Exploratory directions open for community feedback in [GitHub Discussions](https://github.com/draner/PolyMD/discussions):

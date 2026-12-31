@@ -3,7 +3,7 @@
 **An open-source, multi-course Markdown teaching platform powered by Git repositories.**
 
 > [!NOTE]
-> **Status:** `v0.3.0` — Swiss Academic Studio & App Shell Overhaul complete. Follow milestones on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
+> **Status:** `v0.4.0` — In-Browser Python Notebooks & Course Authoring Guide complete. Follow milestones on [`ROADMAP.md`](ROADMAP.md), [GitHub Releases](https://github.com/draner/PolyMD/releases), and [GitHub Discussions](https://github.com/draner/PolyMD/discussions).
 
 PolyMD turns standalone Git repositories of Markdown files into a polished, accessible, and self-hostable course portal. Course authors keep writing plain Markdown, Marp slides, and quizzes in their own Git repositories (public or private), while PolyMD handles multi-course routing, progressive content release (*Drip Content*), server-graded quizzes, full-text search, bilingual UI (`en` / `fr`), and offline-safe rendering with zero external runtime CDNs.
 
@@ -134,6 +134,7 @@ uv run mypy src
 PolyMD enforces a strict documentation-first policy: **code must never get ahead of user-facing documentation**.
 
 - **[Roadmap](ROADMAP.md)** — Public product milestones, current status, and upcoming releases.
+- **[Course Creation Guide](docs/guides/creating-a-course.md)** — End-to-end tutorial covering `polymd init`, directory conventions, all 8 Document Types, Python Notebook labs, Marp slides, `polymd.yaml` registration, and `polymd validate` troubleshooting.
 - **[Docker & Coolify Deployment Guide](docs/deployment/coolify.md)** — Production container setup, persistent storage, webhooks, reverse proxy headers, and PostgreSQL switch.
 - **[Contributing Guide](CONTRIBUTING.md)** — Community participation, local setup, quality gates, and the Public Mirror contribution workflow.
 - **[Design System (`docs/design-system.md`)](docs/design-system.md)** — Swiss Academic Studio tokens, vendored offline variable typography, spacing/motion scales, and component accessibility contracts.
