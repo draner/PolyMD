@@ -113,6 +113,8 @@
             }))
           : [],
         strings: {
+          runtimeNotInitialized:
+            strings.runtimeNotInitialized || "Python runtime is not initialized.",
           inputUnsupported:
             strings.inputUnsupported ||
             "input() is not supported in the browser Python runtime (v1). Assign a variable directly instead.",
@@ -172,6 +174,7 @@
 
       if (msg.type === "init_error") {
         ready = false;
+        initPromise = null;
         const errText = msg.message || strings.statusError || "Runtime error";
         const detail = formatString(
           strings.statusErrorInit || "Failed to start Python runtime: {error}",
@@ -259,6 +262,7 @@
       const errText =
         (event && event.message) || strings.statusError || "Runtime error";
       ready = false;
+      initPromise = null;
       const detail = formatString(
         strings.statusErrorInit || "Failed to start Python runtime: {error}",
         { error: errText }
@@ -426,16 +430,6 @@
       return startRuntime();
     }
 
-    function stopExecution() {
-      if (!worker) {
-        return Promise.resolve({ ok: true });
-      }
-      terminateWorker();
-      execChain = Promise.resolve();
-      setStatus("idle", strings.statusStopped || "Execution stopped.");
-      return Promise.resolve({ ok: true });
-    }
-
     function destroy() {
       terminateWorker();
     }
@@ -448,7 +442,6 @@
       executeCell,
       executeAll,
       restartKernel,
-      stopExecution,
       destroy,
     };
   }
@@ -496,12 +489,6 @@
         const ctrl = getOrCreateForWorkbench(wb);
         if (ctrl) {
           ctrl.restartKernel();
-        }
-      },
-      onStopExecution(wb) {
-        const ctrl = getOrCreateForWorkbench(wb);
-        if (ctrl) {
-          ctrl.stopExecution();
         }
       },
     });

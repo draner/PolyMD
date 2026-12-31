@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Python Notebook review fixes** ([ADR-0012](docs/adr/0012-browser-python-notebooks.md)):
+  - Shared merged Session `packages` and mounted `files[]` with `solution` **Python Notebooks** (strictly gated by `solution` **Drip Content**) and moved `examples/demo-course` Session 3's `numpy`/`matplotlib`/`tabulate` packages to course-level `notebooks.packages` so the demo solution runs out of the box.
+  - Resolved `local`-mode wheel URLs to absolute URLs via `new URL(wheelUrl, self.location.href).href` in `pyodide-worker.js` before calling `micropip.install()`.
+  - Cleared `initPromise` on `init_error` and `worker.onerror` in `notebook-worker-controller.js` so runtime initialization retries work without restarting the kernel.
+  - Localized the uninitialized-runtime error message in `pyodide-worker.js` (`notebook.runtime_not_initialized`), added a dedicated `notebook.conflict_loaded_new` announcement when clicking **Load new version**, and included `cellCountOne`/`cellCountMany` in `build_notebook_config_payload()` so French cell counts stay localized after hydration.
+  - Fixed **Python Notebook** accessibility in `partials/notebook.html`: replaced `role="toolbar"` (without roving tabindex) with `role="group"`, removed `aria-hidden="true"` from the WCAG 2.1.2 `Escape` hint, and guarded it to interactive modes only.
+  - Routed *Reset cell* through the accessible `<dialog>` confirmation before discarding edits, and updated `rebuildAllCellsFromState()` to recreate missing original cells in order on *Reset notebook* / *Load new version* and remove stale DOM cells absent from restored drafts.
+  - Tightened both Python and JS notebook sanitizers to restrict SVG `<use>` references to local `#id` fragments, restrict HTML `<img>` / SVG `<image>` sources to relative paths or `data:image/(png|jpeg|jpg|webp);base64,...`, and handle unclosed HTML drop-void tags (`embed`, `meta`, `base`, `link`, `input`) inside SVG without swallowing the remainder of the SVG.
+  - Rejected directories declared in `sessions[].lab.files[]` during `polymd validate`, extracted `_download_session_notebook()` in `src/polymd/web/routes/downloads.py`, and removed the unused `stopExecution()` / `onStopExecution` / `notebook.status_stopped` dead code.
+
 ### Added
 
 - **Demo Course Session 3 (`s3`) Python Notebook showcase & `polymd.yaml.example` runtime configuration** ([ADR-0012](docs/adr/0012-browser-python-notebooks.md)):

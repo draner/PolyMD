@@ -557,14 +557,14 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
                     )
                 )
                 continue
-            if not target.exists():
+            if not target.exists() or not target.is_file():
                 diagnostics.append(
                     Diagnostic(
                         severity="error",
                         code="missing_notebook_file",
                         message=(
                             f"Notebook data file declared for '{notebook_rel}' "
-                            f"does not exist: {file_rel}"
+                            f"does not exist or is not a file: {file_rel}"
                         ),
                         path=file_rel,
                         hint=(

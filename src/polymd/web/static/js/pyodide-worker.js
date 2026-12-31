@@ -280,7 +280,11 @@ async function installPackages(packages, mode, baseUrl, allowPypi) {
           )
         );
       }
-      const wheelUrl = baseUrl + "wheels/" + encodeURIComponent(wheelName);
+      const relativeWheelUrl = baseUrl + "wheels/" + encodeURIComponent(wheelName);
+      const wheelUrl =
+        typeof self !== "undefined" && self.location && self.location.href
+          ? new URL(relativeWheelUrl, self.location.href).href
+          : relativeWheelUrl;
       pyodide.globals.set("_polymd_wheel_url", wheelUrl);
       await pyodide.runPythonAsync(
         "await __import__('micropip').install(_polymd_wheel_url, deps=False)"
@@ -498,13 +502,15 @@ self.onmessage = async function (event) {
   }
   if (msg.type === "execute") {
     if (!pyodide) {
+      const notInitMsg =
+        workerStrings.runtimeNotInitialized || "Python runtime is not initialized.";
       self.postMessage({
         type: "error",
         requestId: msg.requestId,
         cellId: msg.cellId,
         ename: "RuntimeError",
-        evalue: "Python runtime is not initialized.",
-        traceback: ["RuntimeError: Python runtime is not initialized."],
+        evalue: notInitMsg,
+        traceback: ["RuntimeError: " + notInitMsg],
       });
       self.postMessage({
         type: "execute_done",

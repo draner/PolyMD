@@ -203,6 +203,8 @@
     let themeObserver = null;
     const editors = new Map();
     const runningCells = new Set();
+    const originalCellTemplates = new Map();
+    let pendingResetAction = null;
 
     const cellsContainer = rootEl.querySelector("[data-notebook-cells]");
     const liveEl = rootEl.querySelector("[data-notebook-live]");
@@ -221,6 +223,21 @@
     const resetDialog = rootEl.querySelector("[data-notebook-reset-dialog]");
     const resetCancelBtn = rootEl.querySelector("[data-notebook-reset-cancel]");
     const resetConfirmBtn = rootEl.querySelector("[data-notebook-reset-confirm]");
+    const resetDialogTitleEl = resetDialog
+      ? resetDialog.querySelector(".sas-nb-dialog-title")
+      : null;
+    const resetDialogDescEl = resetDialog
+      ? resetDialog.querySelector(".sas-nb-dialog-desc")
+      : null;
+    const defaultResetTitle = resetDialogTitleEl
+      ? resetDialogTitleEl.textContent
+      : strings.resetConfirmTitle || "Reset notebook?";
+    const defaultResetBody = resetDialogDescEl
+      ? resetDialogDescEl.textContent
+      : strings.resetConfirmBody || "";
+    const defaultResetAction = resetConfirmBtn
+      ? resetConfirmBtn.textContent
+      : strings.resetConfirmAction || "Reset notebook";
 
     function announce(message) {
       if (liveEl && message) {
@@ -379,19 +396,7 @@
       const resetCellBtn = cellEl.querySelector("[data-cell-reset]");
       if (resetCellBtn) {
         resetCellBtn.addEventListener("click", () => {
-          state = State.resetCell(state, cellId);
-          const cell = state.cells.find((c) => c.id === cellId);
-          const editor = editors.get(cellId);
-          if (editor && cell) {
-            editor.setValue(cell.source);
-          }
-          if (cell) {
-            syncCellMetaDom(cellEl, cell);
-            renderCellOutputsDom(cellEl, cell);
-          }
-          updateToolbarDom();
-          scheduleSave(true);
-          announce(strings.cellResetDone || "Cell restored to original source.");
+          openResetConfirm(cellId);
         });
       }
       const addBelowBtn = cellEl.querySelector("[data-cell-add-below]");
@@ -586,14 +591,17 @@
       if (!cellsContainer) {
         return;
       }
-      // Remove temporary DOM nodes and re-insert any temporary cells present in state.
-      cellsContainer.querySelectorAll(".is-temporary").forEach((el) => {
+      const stateCellIds = new Set(state.cells.map((c) => c.id));
+      // Remove any DOM cell nodes absent from state (stale SSR nodes or deleted temp cells).
+      Array.from(cellsContainer.querySelectorAll("[data-cell-id]")).forEach((el) => {
         const cid = el.getAttribute("data-cell-id");
-        if (cid && editors.has(cid)) {
-          editors.get(cid).destroy();
-          editors.delete(cid);
+        if (!cid || !stateCellIds.has(cid)) {
+          if (cid && editors.has(cid)) {
+            editors.get(cid).destroy();
+            editors.delete(cid);
+          }
+          el.remove();
         }
-        el.remove();
       });
 
       let codeIdx = 0;
@@ -603,33 +611,59 @@
           codeIdx += 1;
         }
         let el = getCellEl(cell.id);
-        if (!el && cell.isTemporary) {
-          el = createTemporaryCellElement(cell);
-          if (prevEl && prevEl.nextSibling) {
-            cellsContainer.insertBefore(el, prevEl.nextSibling);
-          } else if (prevEl) {
-            cellsContainer.appendChild(el);
-          } else {
-            cellsContainer.insertBefore(el, cellsContainer.firstChild);
+        let created = false;
+        if (!el) {
+          if (cell.isTemporary) {
+            el = createTemporaryCellElement(cell);
+            created = true;
+          } else if (originalCellTemplates.has(cell.id)) {
+            el = originalCellTemplates.get(cell.id).cloneNode(true);
+            created = true;
+          } else if (cell.cell_type === "code") {
+            el = createTemporaryCellElement(cell);
+            created = true;
           }
-          bindCellActions(el, cell.id);
-          refreshIcons(el);
-        }
-        if (el && cell.cell_type === "code") {
-          const editor = editors.get(cell.id);
-          if (editor) {
-            editor.setValue(cell.source);
-          } else {
-            mountCodeEditor(el, cell, codeIdx);
-          }
-          syncCellMetaDom(el, cell);
-          renderCellOutputsDom(el, cell);
         }
         if (el) {
+          const expectedNext = prevEl ? prevEl.nextSibling : cellsContainer.firstChild;
+          if (el !== expectedNext) {
+            cellsContainer.insertBefore(el, expectedNext);
+          }
+          if (created) {
+            bindCellActions(el, cell.id);
+            refreshIcons(el);
+          }
+          if (cell.cell_type === "code") {
+            const editor = editors.get(cell.id);
+            if (editor) {
+              editor.setValue(cell.source);
+            } else {
+              mountCodeEditor(el, cell, codeIdx);
+            }
+            syncCellMetaDom(el, cell);
+            renderCellOutputsDom(el, cell);
+          }
           prevEl = el;
         }
       });
       updateToolbarDom();
+    }
+
+    function performResetCell(cellId) {
+      state = State.resetCell(state, cellId);
+      const cell = state.cells.find((c) => c.id === cellId);
+      const cellEl = getCellEl(cellId);
+      const editor = editors.get(cellId);
+      if (editor && cell) {
+        editor.setValue(cell.source);
+      }
+      if (cell && cellEl) {
+        syncCellMetaDom(cellEl, cell);
+        renderCellOutputsDom(cellEl, cell);
+      }
+      updateToolbarDom();
+      scheduleSave(true);
+      announce(strings.cellResetDone || "Cell restored to original source.");
     }
 
     function performResetNotebook() {
@@ -670,10 +704,33 @@
       return payload;
     }
 
-    function openResetConfirm() {
+    function openResetConfirm(actionTarget) {
+      const target = actionTarget || "notebook";
       if (!resetDialog) {
-        performResetNotebook();
+        if (target === "notebook") {
+          performResetNotebook();
+        } else {
+          performResetCell(target);
+        }
         return;
+      }
+      pendingResetAction = target;
+      if (target === "notebook") {
+        if (resetDialogTitleEl) resetDialogTitleEl.textContent = defaultResetTitle;
+        if (resetDialogDescEl) resetDialogDescEl.textContent = defaultResetBody;
+        if (resetConfirmBtn) resetConfirmBtn.textContent = defaultResetAction;
+      } else {
+        if (resetDialogTitleEl) {
+          resetDialogTitleEl.textContent = strings.resetCellConfirmTitle || "Reset cell?";
+        }
+        if (resetDialogDescEl) {
+          resetDialogDescEl.textContent =
+            strings.resetCellConfirmBody ||
+            "This will discard your edits and outputs for this cell and restore its original source.";
+        }
+        if (resetConfirmBtn) {
+          resetConfirmBtn.textContent = strings.resetCellConfirmAction || "Reset cell";
+        }
       }
       if (typeof resetDialog.showModal === "function") {
         resetDialog.showModal();
@@ -683,6 +740,7 @@
     }
 
     function closeResetConfirm() {
+      pendingResetAction = null;
       if (!resetDialog) {
         return;
       }
@@ -693,12 +751,15 @@
       }
     }
 
-    // Mount initial editors and bind existing SSR cell controls.
+    // Snapshot clean SSR elements before CodeMirror mutates editor hosts, then mount editors.
     let initialCodeIdx = 0;
     state.cells.forEach((cell) => {
       const cellEl = getCellEl(cell.id);
       if (!cellEl) {
         return;
+      }
+      if (!cell.isTemporary) {
+        originalCellTemplates.set(cell.id, cellEl.cloneNode(true));
       }
       if (cell.cell_type === "code") {
         initialCodeIdx += 1;
@@ -716,15 +777,20 @@
       });
     }
     if (resetBtn) {
-      resetBtn.addEventListener("click", openResetConfirm);
+      resetBtn.addEventListener("click", () => openResetConfirm("notebook"));
     }
     if (resetCancelBtn) {
       resetCancelBtn.addEventListener("click", closeResetConfirm);
     }
     if (resetConfirmBtn) {
       resetConfirmBtn.addEventListener("click", () => {
+        const action = pendingResetAction || "notebook";
         closeResetConfirm();
-        performResetNotebook();
+        if (action === "notebook") {
+          performResetNotebook();
+        } else {
+          performResetCell(action);
+        }
       });
     }
     if (exportBtn) {
@@ -740,7 +806,9 @@
         if (persistence && persistence.available) {
           persistence.deleteDraft(state.courseSlug, state.sessionId, state.role);
         }
-        announce(strings.notebookResetDone || "Notebook updated to latest version.");
+        announce(
+          strings.conflictLoadedNew || "Loaded the new version of the notebook."
+        );
       });
     }
     if (startBtn) {
