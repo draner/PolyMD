@@ -10,6 +10,25 @@ platform:
   sync_on_startup: true
   sync_timeout_seconds: 120
 
+  # Optional in-browser Python Notebook runtime (ADR-0012).
+  # Modes:
+  #   - mode: "disabled" (default, offline-first): read-only notebooks with
+  #     .ipynb download, zero bundled WASM binaries, zero external CDN requests.
+  #   - mode: "local" (air-gapped classrooms): self-host an extracted Pyodide
+  #     release at local_dir (served from /runtime/pyodide/) with an optional
+  #     wheels/ subdirectory + wheels/index.json for extra pure-Python packages.
+  #     Example:
+  #       mode: "local"
+  #       local_dir: "./runtime/pyodide"
+  #       allow_pypi: false
+  #   - mode: "cdn" (explicit opt-in below): fetch a version-pinned Pyodide
+  #     release from CDN (or internal mirror via cdn_url). Set allow_pypi: true
+  #     to allow micropip to install pure-Python wheels from PyPI.
+  python_runtime:
+    mode: "cdn"
+    # cdn_url: "https://cdn.example.edu/pyodide/v0.27.5/full/" # Optional mirror
+    allow_pypi: true
+
 courses:
   # 1. Public remote Git repository, open-access listed course
   - slug: "intro-python"

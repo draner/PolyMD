@@ -1,6 +1,6 @@
 # ADR-0012: Browser-Based Python Notebooks via Pyodide Web Worker and Opt-In Runtime
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-31
 - **Related**: [ADR-0002](0002-passwordless-public-and-course-scoped-auth.md), [ADR-0003](0003-precompiled-marp-slides-with-ci-workflows.md), [ADR-0005](0005-typed-markdown-documents-and-frontmatter.md), [ADR-0008](0008-declarative-course-theming-and-layout.md), [ADR-0011](0011-swiss-academic-studio-design-system.md)
 
