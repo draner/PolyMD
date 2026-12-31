@@ -3551,11 +3551,281 @@
     height: auto;
   }
 
+  /* Interactive notebook workbench controls */
+  .sas-nb-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0.2rem var(--space-2);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--nb-border);
+    background-color: var(--nb-surface-alt);
+    color: var(--ink-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sas-nb-status-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--ink-faint);
+    flex-shrink: 0;
+  }
+
+  .sas-nb-status--ready {
+    border-color: var(--green-border);
+    background-color: var(--green-bg);
+    color: var(--green);
+  }
+
+  .sas-nb-status--ready .sas-nb-status-dot {
+    background-color: var(--green);
+  }
+
+  .sas-nb-status--loading,
+  .sas-nb-status--running {
+    border-color: var(--info-border);
+    background-color: var(--info-bg);
+    color: var(--info);
+  }
+
+  .sas-nb-status--loading .sas-nb-status-dot,
+  .sas-nb-status--running .sas-nb-status-dot {
+    background-color: var(--info);
+    animation: sas-nb-pulse 1.2s ease-in-out infinite;
+  }
+
+  .sas-nb-status--error {
+    border-color: var(--crimson-border);
+    background-color: var(--crimson-bg-soft);
+    color: var(--crimson);
+  }
+
+  .sas-nb-status--error .sas-nb-status-dot {
+    background-color: var(--crimson);
+  }
+
+  @keyframes sas-nb-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .sas-notebook-conflict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--amber-border);
+    background-color: var(--amber-bg);
+    color: var(--amber-text);
+    font-size: var(--text-sm);
+  }
+
+  .sas-notebook-conflict-copy {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    flex: 1 1 18rem;
+  }
+
+  .sas-notebook-conflict-copy svg {
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: 0.1rem;
+  }
+
+  .sas-notebook-conflict-copy p {
+    margin: var(--space-1) 0 0;
+    color: var(--ink-body);
+  }
+
+  .sas-notebook-conflict-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .sas-nb-cell--code.is-modified {
+    border-left: 3px solid var(--accent-active);
+  }
+
+  .sas-nb-cell--code.is-temporary {
+    border-style: dashed;
+  }
+
+  .sas-nb-cell--code.is-running {
+    border-color: var(--info-border);
+  }
+
+  .sas-nb-modified-badge,
+  .sas-nb-temp-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.05rem var(--space-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .sas-nb-modified-badge {
+    background-color: var(--accent-soft);
+    color: var(--accent-active);
+    border: 1px solid var(--accent-border);
+  }
+
+  .sas-nb-temp-badge {
+    background-color: var(--info-bg);
+    color: var(--info);
+    border: 1px solid var(--info-border);
+  }
+
+  .sas-nb-cell-header {
+    flex-wrap: wrap;
+  }
+
+  .sas-nb-cell-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .sas-nb-cell-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-height: var(--target-desktop);
+    min-width: var(--target-desktop);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--nb-border);
+    background-color: var(--nb-surface);
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .sas-nb-cell-btn svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+
+  .sas-nb-cell-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--ink);
+    border-color: var(--border-strong);
+  }
+
+  .sas-nb-cell-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .sas-nb-cell-btn--run {
+    color: var(--accent-active);
+    border-color: var(--accent-border);
+    background-color: var(--accent-soft);
+  }
+
+  .sas-nb-cell-btn--run:hover {
+    background-color: var(--accent-active);
+    color: var(--accent-active-ink);
+    border-color: var(--accent-active);
+  }
+
+  .sas-nb-cell-btn--danger:hover {
+    background-color: var(--crimson-bg-soft);
+    color: var(--crimson);
+    border-color: var(--crimson-border);
+  }
+
+  .sas-nb-code-wrap .cm-editor {
+    background-color: var(--nb-surface);
+  }
+
+  .sas-nb-keyboard-hint {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--ink-soft);
+    text-align: right;
+  }
+
+  .sas-nb-dialog {
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-card);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+    max-width: min(28rem, calc(100vw - 2rem));
+  }
+
+  .sas-nb-dialog::backdrop {
+    background-color: var(--backdrop-bg);
+  }
+
+  .sas-nb-dialog-body {
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .sas-nb-dialog-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sas-nb-dialog-desc {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-body);
+    line-height: var(--leading-normal);
+  }
+
+  .sas-nb-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sas-nb-status--loading .sas-nb-status-dot,
+    .sas-nb-status--running .sas-nb-status-dot {
+      animation: none;
+    }
+
+    .sas-nb-cell-btn {
+      transition: none;
+    }
+  }
+
   @media (pointer: coarse) {
     .sas-filter-pill,
     .sas-search-trigger,
-    .sas-nb-action-btn {
+    .sas-nb-action-btn,
+    .sas-nb-cell-btn {
       min-height: var(--target-touch);
+    }
+
+    .sas-nb-cell-btn {
+      min-width: var(--target-touch);
     }
 
     .sas-search-trigger {
