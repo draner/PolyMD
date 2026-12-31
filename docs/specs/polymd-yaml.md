@@ -1,5 +1,7 @@
 # Specification: `polymd.yaml` (Platform Configuration)
 
+> New to authoring courses? See the end-to-end tutorial in [`../guides/creating-a-course.md`](../guides/creating-a-course.md); this file is the normative field reference.
+
 `polymd.yaml` configures a running PolyMD Platform instance and declares all hosted Course Sources. Pass its path via `POLYMD_CONFIG` or `polymd serve --config polymd.yaml` (default: `./polymd.yaml`).
 
 > [!IMPORTANT]

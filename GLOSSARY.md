@@ -38,6 +38,10 @@ Canonical vocabulary for **PolyMD**. Use these terms consistently across code, t
   - _Avoid_: evaluation dump, gradebook sheet.
 - **Slide Presenter**: The standalone, full-viewport (`100dvh × 100vw`) teacher-only presentation stage at `/c/{slug}/slides/{session_id}` wrapping precompiled Marp Bespoke or static `<section class="slide">` decks behind a same-origin bridge and unified auto-hiding HUD. Restricted to `teacher` and `super-admin` **Roles** (`can_manage_course`); students receive a clean inline `16:9` preview on the **Session** `Slides` tab without presenter launch controls or `allowfullscreen`.
   - _Avoid_: projector view, fullscreen viewer.
+- **Python Notebook**: A standard Jupyter Notebook (`.ipynb`, `nbformat` v4) attached to a **Session**'s `lab` or `solution` **Content Type**, rendered natively in the **Course** interface and executable in the browser when the **Python Runtime** is enabled.
+  - _Avoid_: Jupyter lab, code playground, sandbox.
+- **Python Runtime**: The opt-in **Platform**-level WebAssembly Python execution configuration in `polymd.yaml` (`disabled`, `local`, or `cdn`) powering browser-side execution for **Python Notebooks**.
+  - _Avoid_: kernel server, WASM engine, Pyodide plugin.
 
 ## Progressive Release & Evaluation
 

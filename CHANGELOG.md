@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Course creation guide** ([`docs/guides/creating-a-course.md`](docs/guides/creating-a-course.md)): end-to-end tutorial covering `polymd init`, course directory and file-naming conventions (explicitly marked as recommendations where validation does not enforce them), `course.yaml` required vs optional sections, all 8 Document Types, the precompiled Marp slides workflow, registering a course in `polymd.yaml` (local and Git sources, `*_env`-only secrets), and `polymd validate` troubleshooting. Linked from `README.md` and cross-referenced from the `course-yaml`, `document-formats`, and `polymd-yaml` specs.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

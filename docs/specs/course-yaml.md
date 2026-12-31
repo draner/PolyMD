@@ -1,5 +1,7 @@
 # Specification: `course.yaml` (Course Manifest)
 
+> New to authoring courses? See the end-to-end tutorial in [`../guides/creating-a-course.md`](../guides/creating-a-course.md); this file is the normative field reference.
+
 Every Course Source must provide a `course.yaml` file at its root (or configured `subdir`). All relative file paths inside `course.yaml` are resolved relative to the directory containing `course.yaml` and cannot escape it.
 
 Every content section (`slides`, `lab`, `quiz`, `solution`, `resources`, `assessments`) is **optional**. Unconfigured sections are automatically hidden from the UI.

@@ -1,5 +1,7 @@
 # Specification: Markdown Document Formats
 
+> New to authoring courses? See the end-to-end tutorial in [`../guides/creating-a-course.md`](../guides/creating-a-course.md); this file is the normative format reference.
+
 PolyMD standardizes **8 optional Markdown document types** so courses stay 100% readable on Forgejo, GitHub, and Obsidian while unlocking rich web rendering, validation (`polymd validate`), search, and server-side quiz grading.
 
 ---
