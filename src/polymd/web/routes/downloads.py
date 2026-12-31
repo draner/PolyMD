@@ -7,6 +7,7 @@ import mimetypes
 import os
 import zipfile
 from pathlib import Path
+from typing import Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -85,6 +86,52 @@ async def download_session_lesson(request: Request, slug: str, session_id: str) 
     return _download_session_markdown(request, slug, session_id, "lesson")
 
 
+def _download_session_notebook(
+    request: Request,
+    slug: str,
+    session_id: str,
+    role: Literal["lab", "solution"],
+) -> Response:
+    """Serve the original ``.ipynb`` for a Session's ``lab`` or ``solution`` notebook."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    lang = manifest.language
+    session = manifest.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.session_not_found"))
+
+    nb_path = (
+        session.lab_notebook_path()
+        if role == "lab"
+        else session.solution_notebook_path()
+    )
+    if nb_path is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))
+
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
+    is_visible = bool(matrix.get(session.id, {}).get(role, False))
+    if not is_visible and not perms.can_bypass_drip:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
+
+    course_root = state.sync_service.resolve_course_root(course)
+    try:
+        safe_nb = resolve_safe_path(course_root, nb_path, must_exist=True)
+    except PathTraversalError as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found")) from exc
+
+    filename = _sanitize_download_filename(
+        f"{course.slug}-{session.id}-{role}.ipynb",
+        f"{role}.ipynb",
+    )
+    return FileResponse(path=safe_nb, media_type=IPYNB_MEDIA_TYPE, filename=filename)
+
+
 @router.get("/c/{slug}/download/session/{session_id}/solution", response_model=None)
 async def download_session_solution(request: Request, slug: str, session_id: str) -> Response:
     """Download standalone Markdown or original ``.ipynb`` for a Session's ``solution``."""
@@ -99,26 +146,8 @@ async def download_session_solution(request: Request, slug: str, session_id: str
     if session is None:
         raise HTTPException(status_code=404, detail=t(lang, "errors.session_not_found"))
 
-    sol_nb_path = session.solution_notebook_path()
-    if sol_nb_path is not None:
-        matrix = ensure_course_drip_defaults(state, course.slug, manifest)
-        is_visible = bool(matrix.get(session.id, {}).get("solution", False))
-        if not is_visible and not perms.can_bypass_drip:
-            raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
-
-        course_root = state.sync_service.resolve_course_root(course)
-        try:
-            safe_nb = resolve_safe_path(course_root, sol_nb_path, must_exist=True)
-        except PathTraversalError as exc:
-            raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
-        except FileNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found")) from exc
-
-        filename = _sanitize_download_filename(
-            f"{course.slug}-{session.id}-solution.ipynb",
-            "solution.ipynb",
-        )
-        return FileResponse(path=safe_nb, media_type=IPYNB_MEDIA_TYPE, filename=filename)
+    if session.solution_notebook_path() is not None:
+        return _download_session_notebook(request, slug, session_id, "solution")
 
     return _download_session_markdown(request, slug, session_id, "solution")
 
@@ -227,39 +256,7 @@ async def download_session_lab_notebook(
     session_id: str,
 ) -> Response:
     """Download the original ``.ipynb`` file for a Session's notebook ``lab``."""
-    state = get_state(request)
-    course, manifest = require_course_and_manifest(state, slug)
-    perms = get_course_permissions(request, course)
-    if not perms.can_view_course:
-        return build_course_login_redirect(request, course.slug)
-
-    lang = manifest.language
-    session = manifest.get_session(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail=t(lang, "errors.session_not_found"))
-
-    lab_nb_path = session.lab_notebook_path()
-    if lab_nb_path is None:
-        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))
-
-    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
-    is_visible = bool(matrix.get(session.id, {}).get("lab", False))
-    if not is_visible and not perms.can_bypass_drip:
-        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
-
-    course_root = state.sync_service.resolve_course_root(course)
-    try:
-        safe_nb = resolve_safe_path(course_root, lab_nb_path, must_exist=True)
-    except PathTraversalError as exc:
-        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found")) from exc
-
-    filename = _sanitize_download_filename(
-        f"{course.slug}-{session.id}-lab.ipynb",
-        "lab.ipynb",
-    )
-    return FileResponse(path=safe_nb, media_type=IPYNB_MEDIA_TYPE, filename=filename)
+    return _download_session_notebook(request, slug, session_id, "lab")
 
 
 @router.get("/c/{slug}/download/session/{session_id}/lab/{download_ref:path}", response_model=None)

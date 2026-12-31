@@ -416,15 +416,20 @@ def test_mounted_files_route_enforces_access_mode_drip_role_and_declared_list(
         assert demo_ok.status_code == 200
         assert demo_ok.text == "a,b\n3,4\n"
 
-        # Solution notebook has no declared files -> 403 even for teacher.
+        # Unlocked s1 solution inherits session lab files[] and packages for teacher.
         client.post("/c/rt-course/login", data={"password": "teach-pw"}, follow_redirects=False)
         assert (
             client.get("/c/rt-course/session/s2/notebook/lab/files/s2/data/locked.csv").status_code
             == 200
         )
+        sol_file_ok = client.get(
+            "/c/rt-course/session/s1/notebook/solution/files/s1/data/sample.csv"
+        )
+        assert sol_file_ok.status_code == 200
+        assert sol_file_ok.text == "x,y\n1,2\n"
         assert (
             client.get(
-                "/c/rt-course/session/s1/notebook/solution/files/s1/data/sample.csv"
+                "/c/rt-course/session/s1/notebook/solution/files/s1/undeclared.txt"
             ).status_code
             == 403
         )
@@ -536,7 +541,10 @@ def test_notebook_session_payload_resolves_runtime_urls_and_mounted_files_in_all
         assert sol_resp.status_code == 200
         _assert_no_coop_coep(sol_resp)
         sol_cfg = _extract_notebook_config(sol_resp.text)
-        assert sol_cfg["files"] == []
+        assert sol_cfg["files"][0] == {
+            "path": "s1/data/sample.csv",
+            "url": "/c/rt-course/session/s1/notebook/solution/files/s1/data/sample.csv",
+        }
         assert sol_cfg["runtimeBaseUrl"] is None
         assert sol_cfg["workerUrl"] is None
 
@@ -578,7 +586,10 @@ def test_notebook_session_payload_resolves_runtime_urls_and_mounted_files_in_all
         sol_cfg = _extract_notebook_config(sol_resp.text)
         assert sol_cfg["runtimeBaseUrl"] == "/runtime/pyodide/"
         assert sol_cfg["workerUrl"] == "/static/js/pyodide-worker.js"
-        assert sol_cfg["files"] == []
+        assert sol_cfg["files"][0] == {
+            "path": "s1/data/sample.csv",
+            "url": "/c/rt-course/session/s1/notebook/solution/files/s1/data/sample.csv",
+        }
 
     # 3. cdn mode: emits normalized pinned CDN URL with trailing slash and workerUrl.
     cdn_dir = tmp_path / "cdn"

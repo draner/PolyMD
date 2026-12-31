@@ -156,9 +156,9 @@ function baseConfig(overrides) {
         statusReady: "Python ready",
         statusRunning: "Running...",
         statusRestarting: "Restarting Python kernel...",
-        statusStopped: "Execution stopped.",
         statusError: "Runtime error",
         statusErrorInit: "Failed to start Python runtime: {error}",
+        runtimeNotInitialized: "Python runtime is not initialized (localized).",
         inputUnsupported: "input() is not supported in the browser Python runtime (v1). Assign a variable directly instead.",
         packageErrorLocal: "Package \"{package}\" is not available locally.",
         packageErrorPypiDisabled: "Package \"{package}\" requires allow_pypi: true in cdn mode.",
@@ -442,7 +442,7 @@ describe("notebook-worker-controller", () => {
     );
   });
 
-  it("handles init error cleanly and transitions to error status", async () => {
+  it("handles init error cleanly and clears initPromise so retry succeeds", async () => {
     const harness = createFakeWorkerHarness();
     const wb = createFakeWorkbench(baseConfig());
     const ctrl = WorkerCtrl.createWorkerController(wb, { createWorker: harness.createWorker });
@@ -453,5 +453,147 @@ describe("notebook-worker-controller", () => {
     assert.equal(res.ok, false);
     assert.equal(wb.getState().runtimeStatus, "error");
     assert.ok(wb.getAnnouncements().some((msg) => msg.includes("Missing pyodide.js")));
+
+    // Retrying without Restart Kernel must spawn a fresh worker and succeed.
+    const p2 = ctrl.startRuntime();
+    assert.equal(harness.workers.length, 2);
+    harness.workers[1].emit({ type: "ready" });
+    const res2 = await p2;
+    assert.equal(res2.ok, true);
+    assert.equal(wb.getState().runtimeStatus, "ready");
+  });
+
+  it("clears initPromise on worker.onerror so retry succeeds", async () => {
+    const harness = createFakeWorkerHarness();
+    const wb = createFakeWorkbench(baseConfig());
+    const ctrl = WorkerCtrl.createWorkerController(wb, { createWorker: harness.createWorker });
+
+    const p1 = ctrl.startRuntime();
+    harness.workers[0].emitError({ message: "Worker crash" });
+    const res1 = await p1;
+    assert.equal(res1.ok, false);
+    assert.equal(wb.getState().runtimeStatus, "error");
+
+    const p2 = ctrl.startRuntime();
+    assert.equal(harness.workers.length, 2);
+    harness.workers[1].emit({ type: "ready" });
+    const res2 = await p2;
+    assert.equal(res2.ok, true);
+    assert.equal(wb.getState().runtimeStatus, "ready");
+  });
+
+  it("pyodide-worker resolves local wheelUrl to absolute URL and uses localized not-initialized message", async () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const vm = require("node:vm");
+
+    const workerSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../src/polymd/web/static/js/pyodide-worker.js"),
+      "utf8"
+    );
+
+    const posted = [];
+    const globalsMap = new Map();
+    const sandbox = {
+      URL,
+      console,
+      Uint8Array,
+      ArrayBuffer,
+      RegExp,
+      Object,
+      Array,
+      JSON,
+      String,
+      Number,
+      Boolean,
+      Error,
+      Promise,
+      fetch: async (url) => {
+        if (String(url).endsWith("wheels/index.json")) {
+          return { ok: true, json: async () => ["mypkg-1.0.0-py3-none-any.whl"] };
+        }
+        return { ok: false, status: 404 };
+      },
+    };
+    sandbox.self = {
+      location: { href: "https://poly.example.edu/static/js/pyodide-worker.js" },
+      postMessage: (msg) => posted.push(msg),
+      importScripts: () => {
+        sandbox.self.loadPyodide = async () => ({
+          loadPackage: async (pkg) => {
+            if (pkg === "mypkg") {
+              throw new Error("not built-in");
+            }
+          },
+          setStdout: () => {},
+          setStderr: () => {},
+          globals: {
+            set: (k, v) => globalsMap.set(k, v),
+            get: (k) => {
+              if (k === "_polymd_configure") return () => {};
+              return globalsMap.get(k);
+            },
+          },
+          runPythonAsync: async () => {},
+          FS: { mkdir: () => {}, writeFile: () => {} },
+        });
+      },
+    };
+    vm.runInNewContext(workerSrc, sandbox, { filename: "pyodide-worker.js" });
+
+    // Execute before init -> localized fallback message.
+    await sandbox.self.onmessage({
+      data: { type: "execute", requestId: "r0", cellId: "c1", code: "1" },
+    });
+    assert.equal(posted[0].type, "error");
+    assert.equal(posted[0].evalue, "Python runtime is not initialized.");
+
+    // Init with localized runtimeNotInitialized and local wheel -> absolute URL passed to micropip.
+    posted.length = 0;
+    await sandbox.self.onmessage({
+      data: {
+        type: "init",
+        mode: "local",
+        runtimeBaseUrl: "/runtime/pyodide/",
+        allowPypi: false,
+        packages: ["mypkg"],
+        files: [],
+        strings: {
+          runtimeNotInitialized: "Runtime Python non initialise.",
+        },
+      },
+    });
+    assert.equal(
+      globalsMap.get("_polymd_wheel_url"),
+      "https://poly.example.edu/runtime/pyodide/wheels/mypkg-1.0.0-py3-none-any.whl"
+    );
+    assert.ok(posted.some((m) => m.type === "ready"));
+
+    // Simulate uninitialized error path with localized string.
+    const sandbox2 = Object.assign({}, sandbox, {
+      self: {
+        location: sandbox.self.location,
+        postMessage: (m) => posted2.push(m),
+        importScripts: () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    const posted2 = [];
+    vm.runInNewContext(workerSrc, sandbox2, { filename: "pyodide-worker.js" });
+    await sandbox2.self.onmessage({
+      data: {
+        type: "init",
+        mode: "local",
+        runtimeBaseUrl: "/runtime/pyodide/",
+        strings: { runtimeNotInitialized: "Runtime Python non initialise." },
+      },
+    });
+    await sandbox2.self.onmessage({
+      data: { type: "execute", requestId: "r1", cellId: "c1", code: "1" },
+    });
+    const errMsg = posted2.find((m) => m.type === "error");
+    assert.ok(errMsg);
+    assert.equal(errMsg.evalue, "Runtime Python non initialise.");
   });
 });

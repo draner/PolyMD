@@ -146,7 +146,7 @@ assessments:
 | `slides` | `object \| null` | No | `{ source?: str, html?: str, pdf?: str }` — paths to Marp files. |
 | `lab` | `string \| object \| null` | No | Relative path to a `lab` Markdown file (`.md`), a standalone **Python Notebook** (`.ipynb`), or `{ notebook, instructions?, packages?, files? }`. Keeps the canonical `lab` **Content Type**. |
 | `quiz` | `string \| null` | No | Relative path to a `quiz` Markdown file. |
-| `solution` | `string \| null` | No | Relative path to a `solution` Markdown file (`.md`) or **Python Notebook** (`.ipynb`). |
+| `solution` | `string \| null` | No | Relative path to a `solution` Markdown file (`.md`) or **Python Notebook** (`.ipynb`). When a Session also declares a **Python Notebook** `lab`, its `solution` notebook inherits the Session's merged `packages` (`notebooks.packages` + `lab.packages`) and `lab.files[]` mounts (gated by `solution` Drip Content). |
 
 ### `resources` (Optional)
 

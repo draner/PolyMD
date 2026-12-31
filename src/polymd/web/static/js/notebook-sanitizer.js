@@ -12,7 +12,9 @@
   const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
   const CTRL_AND_WS_RE = /[\x00-\x20\x7f]+/g;
   const SAFE_IMAGE_DATA_URI_RE =
-    /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+    /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+  const LOCAL_ID_REF_RE = /^#[A-Za-z_][A-Za-z0-9_.:-]*$/;
+  const URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/;
   const UNSAFE_STYLE_RE =
     /(?:expression\s*\(|javascript\s*:|vbscript\s*:|url\s*\(|@import|behavior\s*:|-moz-binding)/i;
 
@@ -255,12 +257,27 @@
     return escapeText(text).replace(/"/g, "&quot;");
   }
 
-  function sanitizeUrl(attrName, rawValue) {
+  function sanitizeUrl(tagLower, attrName, rawValue) {
     const stripped = String(rawValue == null ? "" : rawValue).trim();
     if (!stripped) {
       return null;
     }
     const compact = stripped.replace(CTRL_AND_WS_RE, "").toLowerCase();
+    if (tagLower === "use" && (attrName === "href" || attrName === "xlink:href")) {
+      return LOCAL_ID_REF_RE.test(stripped) ? stripped : null;
+    }
+    if (
+      (tagLower === "img" || tagLower === "image") &&
+      (attrName === "src" || attrName === "href" || attrName === "xlink:href")
+    ) {
+      if (compact.startsWith("data:")) {
+        return SAFE_IMAGE_DATA_URI_RE.test(stripped) ? stripped : null;
+      }
+      if (compact.startsWith("//") || URI_SCHEME_RE.test(compact)) {
+        return null;
+      }
+      return stripped;
+    }
     if (
       compact.startsWith("javascript:") ||
       compact.startsWith("vbscript:") ||
@@ -375,7 +392,7 @@
         }
         let val = rawValue === null ? "" : rawValue;
         if (URL_ATTRS.has(attrLower)) {
-          const safeUrl = sanitizeUrl(attrLower, val);
+          const safeUrl = sanitizeUrl(tagLower, attrLower, val);
           if (safeUrl === null) {
             continue;
           }
@@ -517,7 +534,7 @@
           !selfClosing &&
           dropSubtreeTags.has(tagLower) &&
           !HTML_VOID_TAGS.has(tagLower) &&
-          !(mode === "html" && HTML_DROP_VOID_TAGS.has(tagLower))
+          !HTML_DROP_VOID_TAGS.has(tagLower)
         ) {
           dropStack.push(tagLower);
         }
@@ -528,7 +545,7 @@
         if (
           !selfClosing &&
           !HTML_VOID_TAGS.has(tagLower) &&
-          !(mode === "html" && HTML_DROP_VOID_TAGS.has(tagLower))
+          !HTML_DROP_VOID_TAGS.has(tagLower)
         ) {
           dropStack.push(tagLower);
         }

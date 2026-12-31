@@ -208,6 +208,10 @@ def test_notebook_assets_load_conditionally_only_on_notebook_pages(tmp_path: Pat
             assert not re.search(r'(?:src|href)=["\']https?://', html, flags=re.IGNORECASE)
 
             # Ensure workbench DOM contracts are rendered.
+            assert 'role="group"' in html
+            assert 'role="toolbar"' not in html
+            assert '<p class="sas-nb-keyboard-hint">' in html
+            assert 'class="sas-nb-keyboard-hint" aria-hidden="true"' not in html
             assert "data-notebook-conflict-banner" in html
             assert "data-notebook-export-draft" in html
             assert "data-notebook-load-new" in html
@@ -222,8 +226,16 @@ def test_notebook_assets_load_conditionally_only_on_notebook_pages(tmp_path: Pat
             assert "data-cell-run" in html
 
 
+    with _make_workbench_client(tmp_path / "disabled-check", mode="disabled", lang="en") as client:
+        disabled_html = client.get("/c/wb/session/s1?tab=lab").text
+        assert "sas-nb-keyboard-hint" not in disabled_html
+        assert 'role="toolbar"' not in disabled_html
+
+
 def test_notebook_workbench_payload_strings_exist_in_en_and_fr(tmp_path: Path) -> None:
     expected_keys = {
+        "cellCountOne",
+        "cellCountMany",
         "addCell",
         "deleteCell",
         "resetCell",
@@ -232,11 +244,15 @@ def test_notebook_workbench_payload_strings_exist_in_en_and_fr(tmp_path: Path) -
         "resetConfirmBody",
         "resetConfirmCancel",
         "resetConfirmAction",
+        "resetCellConfirmTitle",
+        "resetCellConfirmBody",
+        "resetCellConfirmAction",
         "exportNotebook",
         "exportDraft",
         "conflictTitle",
         "conflictBody",
         "conflictLoadNew",
+        "conflictLoadedNew",
         "runCell",
         "runAll",
         "restartKernel",
@@ -245,6 +261,7 @@ def test_notebook_workbench_payload_strings_exist_in_en_and_fr(tmp_path: Path) -
         "statusReady",
         "statusRunning",
         "statusError",
+        "runtimeNotInitialized",
         "editorLabel",
         "temporaryCell",
         "escapeHint",
@@ -265,3 +282,7 @@ def test_notebook_workbench_payload_strings_exist_in_en_and_fr(tmp_path: Path) -
             assert not missing, f"[{lang}] missing notebook config strings: {missing}"
             for key in expected_keys:
                 assert isinstance(strings[key], str) and strings[key].strip()
+            if lang == "fr":
+                assert "cellule" in strings["cellCountOne"].lower()
+                assert "cellules" in strings["cellCountMany"].lower()
+                assert strings["conflictLoadedNew"] != strings["notebookResetDone"]

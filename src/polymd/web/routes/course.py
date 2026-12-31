@@ -609,6 +609,7 @@ async def session_view(
     solution_doc: SolutionDocument | None = None
     solution_notebook_doc: NotebookDocument | None = None
     solution_notebook_config_json: str | None = None
+    solution_notebook_packages: tuple[str, ...] = ()
     slides_doc: SlidesDocument | None = None
     lab_doc: LabDocument | None = None
     lab_notebook_doc: NotebookDocument | None = None
@@ -639,11 +640,12 @@ async def session_view(
                 solution_notebook_doc = _load_notebook_doc(
                     course_root, sol_nb_path, course_slug=course.slug, lang=lang
                 )
+                solution_notebook_packages = manifest.merged_lab_packages(session)
                 sol_payload = build_notebook_config_payload(
                     notebook_doc=solution_notebook_doc,
                     mode=runtime_cfg.mode,
                     allow_pypi=runtime_cfg.allow_pypi,
-                    packages=manifest.notebooks.packages,
+                    packages=solution_notebook_packages,
                     course_slug=course.slug,
                     session_id=session.id,
                     role="solution",
@@ -652,7 +654,12 @@ async def session_view(
                     lang=lang,
                     runtime_base_url=runtime_base_url,
                     worker_url=worker_url,
-                    files=[],
+                    files=build_notebook_mounted_files(
+                        course.slug,
+                        session.id,
+                        "solution",
+                        session.lab_files(),
+                    ),
                 )
                 solution_notebook_config_json = serialize_notebook_config_json(sol_payload)
             else:
@@ -728,7 +735,7 @@ async def session_view(
             "solution_doc": solution_doc,
             "solution_notebook_doc": solution_notebook_doc,
             "solution_notebook_config_json": solution_notebook_config_json,
-            "solution_notebook_packages": manifest.notebooks.packages,
+            "solution_notebook_packages": solution_notebook_packages,
             "slides_doc": slides_doc,
             "lab_doc": lab_doc,
             "lab_notebook_doc": lab_notebook_doc,
@@ -968,7 +975,7 @@ async def notebook_mounted_file(
         declared_files = session.lab_files()
     else:
         notebook_path = session.solution_notebook_path()
-        declared_files = ()
+        declared_files = session.lab_files()
 
     if notebook_path is None:
         raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))

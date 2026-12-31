@@ -15,7 +15,7 @@
 
   <span class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-notebook-live></span>
 
-  <header class="sas-notebook-toolbar" role="toolbar" aria-label="{{ t(lang, 'notebook.toolbar_label') }}">
+  <header class="sas-notebook-toolbar" role="group" aria-label="{{ t(lang, 'notebook.toolbar_label') }}">
     <div class="sas-notebook-toolbar-info">
       <span class="sas-notebook-badge{% if nb_is_solution %} sas-notebook-badge--solution{% endif %}">
         <i data-lucide="{{ 'key-round' if nb_is_solution else 'file-code' }}" aria-hidden="true"></i>
@@ -287,7 +287,9 @@
     {% endfor %}
   </div>
 
-  <p class="sas-nb-keyboard-hint" aria-hidden="true">{{ t(lang, "notebook.escape_hint") }}</p>
+  {% if nb_interactive %}
+  <p class="sas-nb-keyboard-hint">{{ t(lang, "notebook.escape_hint") }}</p>
+  {% endif %}
 
   <dialog
     class="sas-nb-dialog"

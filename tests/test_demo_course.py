@@ -467,6 +467,13 @@ def test_demo_course_preserves_s1_s2_and_serves_s3_notebooks_in_all_modes(tmp_pa
         assert sol_cfg["mode"] == "disabled"
         assert sol_cfg["runtimeBaseUrl"] is None
         assert sol_cfg["workerUrl"] is None
+        assert sol_cfg["packages"] == ["numpy", "matplotlib", "tabulate"]
+        assert sol_cfg["files"] == [
+            {
+                "path": "labs/data/measurements.csv",
+                "url": "/c/demo-course/session/s3/notebook/solution/files/labs/data/measurements.csv",
+            }
+        ]
 
         # .ipynb downloads serve original nbformat v4 notebooks.
         lab_dl = client.get("/c/demo-course/download/session/s3/lab/notebook")
@@ -489,6 +496,13 @@ def test_demo_course_preserves_s1_s2_and_serves_s3_notebooks_in_all_modes(tmp_pa
         assert csv_resp.headers["content-type"].startswith("text/csv")
         assert "team,session,score,duration_min,tests_passed" in csv_resp.text
         assert "team-alpha" in csv_resp.text
+
+        sol_csv_resp = client.get(
+            "/c/demo-course/session/s3/notebook/solution/files/labs/data/measurements.csv"
+        )
+        assert sol_csv_resp.status_code == 200
+        assert sol_csv_resp.headers["content-type"].startswith("text/csv")
+        assert "team-alpha" in sol_csv_resp.text
 
         # Course Search indexes s3 Markdown cells and instructions, not code cell internals.
         md_search = client.get("/api/c/demo-course/search", params={"q": "measurements"})
@@ -531,6 +545,11 @@ def test_demo_course_preserves_s1_s2_and_serves_s3_notebooks_in_all_modes(tmp_pa
             for item in group["items"]
         ]
         assert "/c/demo-course/session/s3?tab=solution" not in locked_urls
+
+        locked_sol_csv = client.get(
+            "/c/demo-course/session/s3/notebook/solution/files/labs/data/measurements.csv"
+        )
+        assert locked_sol_csv.status_code == 403
 
     # 2. Local mode: points to /runtime/pyodide/ and serves self-hosted assets.
     pyodide_dir = tmp_path / "pyodide"

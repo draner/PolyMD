@@ -35,9 +35,11 @@ _H1_RE = re.compile(r"^\s*#\s+(.+?)\s*#*\s*$", re.MULTILINE)
 _BASE64_RE = re.compile(r"^[A-Za-z0-9+/=]+$")
 _CTRL_AND_WS_RE = re.compile(r"[\x00-\x20\x7f]+")
 _SAFE_IMAGE_DATA_URI_RE = re.compile(
-    r"^data:image/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$",
+    r"^data:image/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$",
     re.IGNORECASE,
 )
+_LOCAL_ID_REF_RE = re.compile(r"^#[A-Za-z_][A-Za-z0-9_.:-]*$")
+_URI_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*:")
 _UNSAFE_STYLE_RE = re.compile(
     r"(?:expression\s*\(|javascript\s*:|vbscript\s*:|url\s*\(|@import|behavior\s*:|-moz-binding)",
     re.IGNORECASE,
@@ -254,11 +256,19 @@ def _strip_ansi(text: str) -> str:
     return _ANSI_ESCAPE_RE.sub("", text)
 
 
-def _sanitize_url(attr_name: str, raw_value: str) -> str | None:
+def _sanitize_url(tag_lower: str, attr_name: str, raw_value: str) -> str | None:
     stripped = raw_value.strip()
     if not stripped:
         return None
     compact = _CTRL_AND_WS_RE.sub("", stripped).lower()
+    if tag_lower == "use" and attr_name in {"href", "xlink:href"}:
+        return stripped if _LOCAL_ID_REF_RE.fullmatch(stripped) else None
+    if tag_lower in {"img", "image"} and attr_name in {"src", "href", "xlink:href"}:
+        if compact.startswith("data:"):
+            return stripped if _SAFE_IMAGE_DATA_URI_RE.fullmatch(stripped) else None
+        if compact.startswith("//") or _URI_SCHEME_RE.match(compact):
+            return None
+        return stripped
     if compact.startswith(("javascript:", "vbscript:", "livescript:", "mocha:", "blob:", "filesystem:")):
         return None
     if compact.startswith("data:"):
@@ -311,7 +321,7 @@ class _StrictMarkupSanitizer(HTMLParser):
                 continue
             val = raw_value if raw_value is not None else ""
             if attr_lower in _URL_ATTRS:
-                safe_url = _sanitize_url(attr_lower, val)
+                safe_url = _sanitize_url(tag_lower, attr_lower, val)
                 if safe_url is None:
                     continue
                 val = safe_url
@@ -337,14 +347,12 @@ class _StrictMarkupSanitizer(HTMLParser):
             if (
                 tag_lower in self._drop_subtree_tags
                 and tag_lower not in _HTML_VOID_TAGS
-                and not (self._mode == "html" and tag_lower in _HTML_DROP_VOID_TAGS)
+                and tag_lower not in _HTML_DROP_VOID_TAGS
             ):
                 self._drop_stack.append(tag_lower)
             return
         if tag_lower in self._drop_subtree_tags:
-            if tag_lower not in _HTML_VOID_TAGS and not (
-                self._mode == "html" and tag_lower in _HTML_DROP_VOID_TAGS
-            ):
+            if tag_lower not in _HTML_VOID_TAGS and tag_lower not in _HTML_DROP_VOID_TAGS:
                 self._drop_stack.append(tag_lower)
             return
         if tag_lower not in self._allowed_tags:

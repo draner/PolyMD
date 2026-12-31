@@ -738,12 +738,33 @@ sessions:
     )
     _write_valid_notebook(course_dir / "labs/s1.ipynb", title="Lab 1")
     _write(course_dir / "solutions/bad.ipynb", json.dumps({"nbformat": 2, "cells": []}))
+    (course_dir / "labs/data_dir").mkdir(parents=True, exist_ok=True)
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Notebook Errors"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab:
+      notebook: "labs/s1.ipynb"
+      files:
+        - "labs/data/missing.csv"
+        - "labs/data_dir"
+    solution: "solutions/missing.ipynb"
+  - id: "s2"
+    title: "S2"
+    solution: "solutions/bad.ipynb"
+""",
+    )
 
     res = runner.invoke(app, ["validate", "--format", "json", str(course_dir)])
     assert res.exit_code == 1
     payload = json.loads(res.stdout)
     by_pair = {(d["path"], d["code"]) for d in payload["diagnostics"]}
     assert ("labs/data/missing.csv", "missing_notebook_file") in by_pair
+    assert ("labs/data_dir", "missing_notebook_file") in by_pair
     assert ("solutions/missing.ipynb", "missing_file") in by_pair
     assert ("solutions/bad.ipynb", "invalid_notebook") in by_pair
 

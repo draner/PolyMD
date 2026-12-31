@@ -92,6 +92,61 @@ describe("notebook-sanitizer", () => {
     assert.ok(clean.includes('<rect x="1" y="2" width="10" height="10"/>'));
   });
 
+  it("restricts SVG <use> to local #id refs, blocks external images, and drops void tags inside SVG", () => {
+    const dirtySvg = [
+      '<svg viewBox="0 0 100 100">',
+      '<defs><circle id="dot_1" cx="5" cy="5" r="2"/></defs>',
+      '<use href="#dot_1"/>',
+      '<use xlink:href="#dot_1"/>',
+      '<use href="https://evil.example/sprite.svg#x"/>',
+      '<use xlink:href="sprite.svg#x"/>',
+      '<use href="//evil.example/x#y"/>',
+      '<use href="#bad/slash"/>',
+      '<image href="assets/local.png" width="10" height="10"/>',
+      '<image xlink:href="data:image/webp;base64,UklGRg==" width="10" height="10"/>',
+      '<image href="https://evil.example/tracker.png" width="10" height="10"/>',
+      '<image href="http://evil.example/tracker.png" width="10" height="10"/>',
+      '<image href="//evil.example/tracker.png" width="10" height="10"/>',
+      '<image href="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"/>',
+      '<meta charset="utf-8">',
+      '<link href="https://evil.example/x.css">',
+      '<embed src="evil.swf">',
+      '<rect x="1" y="2" width="10" height="10"/>',
+      "</svg>",
+    ].join("");
+    const cleanSvg = Sanitizer.sanitizeSvg(dirtySvg);
+    assert.ok(cleanSvg.includes('href="#dot_1"'));
+    assert.ok(cleanSvg.includes('xlink:href="#dot_1"'));
+    assert.ok(!cleanSvg.includes("sprite.svg"));
+    assert.ok(!cleanSvg.includes("#bad/slash"));
+    assert.ok(cleanSvg.includes('href="assets/local.png"'));
+    assert.ok(cleanSvg.includes('xlink:href="data:image/webp;base64,UklGRg=="'));
+    assert.ok(!cleanSvg.includes("tracker.png"));
+    assert.ok(!cleanSvg.includes("data:image/gif"));
+    assert.ok(!cleanSvg.toLowerCase().includes("<meta"));
+    assert.ok(!cleanSvg.toLowerCase().includes("<link"));
+    assert.ok(!cleanSvg.toLowerCase().includes("<embed"));
+    assert.ok(cleanSvg.includes('<rect x="1" y="2" width="10" height="10"/>'));
+
+    const dirtyHtml = [
+      '<img src="assets/fig.png" alt="local">',
+      '<img src="data:image/jpeg;base64,iVBORw0KGgo=" alt="b64">',
+      '<img src="https://evil.example/tracker.png" alt="ext">',
+      '<img src="http://evil.example/tracker2.png" alt="ext2">',
+      '<img src="//evil.example/tracker3.png" alt="proto-rel">',
+      '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="gif">',
+      '<a href="https://example.org/docs">ok</a>',
+    ].join("");
+    const cleanHtml = Sanitizer.sanitizeHtml(dirtyHtml);
+    assert.ok(cleanHtml.includes('src="assets/fig.png"'));
+    assert.ok(cleanHtml.includes('src="data:image/jpeg;base64,iVBORw0KGgo="'));
+    assert.ok(!cleanHtml.includes("tracker.png"));
+    assert.ok(!cleanHtml.includes("tracker2.png"));
+    assert.ok(!cleanHtml.includes("tracker3.png"));
+    assert.ok(!cleanHtml.includes("data:image/gif"));
+    assert.ok(cleanHtml.includes('href="https://example.org/docs"'));
+  });
+
   it("handles nested dropped subtrees and unclosed tags safely", () => {
     const dirty = "<script><script>x</script>alert(1)</script><p>ok";
     const clean = Sanitizer.sanitizeHtml(dirty);

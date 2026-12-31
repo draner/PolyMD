@@ -113,6 +113,61 @@ def test_sanitize_notebook_svg_strips_active_payloads_and_preserves_vector_plot(
     assert '<path d="M 0 0 L 100 50"' in clean
 
 
+def test_sanitize_notebook_svg_use_local_refs_images_and_drop_void_tags() -> None:
+    dirty_svg = (
+        '<svg viewBox="0 0 100 100">'
+        '<defs><circle id="dot_1" cx="5" cy="5" r="2"/></defs>'
+        '<use href="#dot_1"/>'
+        '<use xlink:href="#dot_1"/>'
+        '<use href="https://evil.example/sprite.svg#x"/>'
+        '<use xlink:href="sprite.svg#x"/>'
+        '<use href="//evil.example/x#y"/>'
+        '<use href="#bad/slash"/>'
+        '<image href="assets/local.png" width="10" height="10"/>'
+        '<image xlink:href="data:image/webp;base64,UklGRg==" width="10" height="10"/>'
+        '<image href="https://evil.example/tracker.png" width="10" height="10"/>'
+        '<image xlink:href="http://evil.example/tracker.png" width="10" height="10"/>'
+        '<image href="//evil.example/tracker.png" width="10" height="10"/>'
+        '<image href="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"/>'
+        '<meta charset="utf-8">'
+        '<link href="https://evil.example/x.css">'
+        '<embed src="evil.swf">'
+        '<rect x="1" y="2" width="10" height="10"/>'
+        "</svg>"
+    )
+    clean_svg = sanitize_notebook_svg(dirty_svg)
+    assert 'href="#dot_1"' in clean_svg
+    assert 'xlink:href="#dot_1"' in clean_svg
+    assert "sprite.svg" not in clean_svg
+    assert "#bad/slash" not in clean_svg
+    assert 'href="assets/local.png"' in clean_svg
+    assert 'xlink:href="data:image/webp;base64,UklGRg=="' in clean_svg
+    assert "tracker.png" not in clean_svg
+    assert "data:image/gif" not in clean_svg
+    assert "<meta" not in clean_svg.lower()
+    assert "<link" not in clean_svg.lower()
+    assert "<embed" not in clean_svg.lower()
+    assert '<rect x="1" y="2" width="10" height="10"/>' in clean_svg
+
+    dirty_html = (
+        '<img src="assets/fig.png" alt="local">'
+        '<img src="data:image/jpeg;base64,iVBORw0KGgo=" alt="b64">'
+        '<img src="https://evil.example/tracker.png" alt="ext">'
+        '<img src="http://evil.example/tracker2.png" alt="ext2">'
+        '<img src="//evil.example/tracker3.png" alt="proto-rel">'
+        '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="gif">'
+        '<a href="https://example.org/docs">ok</a>'
+    )
+    clean_html = sanitize_notebook_html(dirty_html)
+    assert 'src="assets/fig.png"' in clean_html
+    assert 'src="data:image/jpeg;base64,iVBORw0KGgo="' in clean_html
+    assert "tracker.png" not in clean_html
+    assert "tracker2.png" not in clean_html
+    assert "tracker3.png" not in clean_html
+    assert "data:image/gif" not in clean_html
+    assert 'href="https://example.org/docs"' in clean_html
+
+
 def test_parse_notebook_extracts_cells_metadata_toc_sha256_and_sanitized_outputs(
     tmp_path: Path,
 ) -> None:
