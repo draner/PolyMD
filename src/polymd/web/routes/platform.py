@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -63,6 +64,27 @@ def _serve_platform_theme_asset(request: Request, attr: str) -> FileResponse:
         raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
     rel_path: str | None = getattr(state.config.platform.theme, attr)
     return serve_confined_asset(config_dir, rel_path, lang=lang)
+
+
+PYODIDE_RUNTIME_CACHE_CONTROL = "public, max-age=86400"
+
+
+@router.get("/runtime/pyodide/{asset_path:path}", response_class=FileResponse)
+async def runtime_pyodide_asset(request: Request, asset_path: str) -> FileResponse:
+    """Serve self-hosted Pyodide runtime assets strictly confined to ``local_dir``."""
+    state = get_state(request)
+    lang = state.config.platform.default_language
+    runtime_cfg = state.config.platform.python_runtime
+    if runtime_cfg.mode != "local" or runtime_cfg.resolved_local_dir is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
+
+    response = serve_confined_asset(
+        runtime_cfg.resolved_local_dir,
+        unquote(asset_path),
+        lang=lang,
+    )
+    response.headers["Cache-Control"] = PYODIDE_RUNTIME_CACHE_CONTROL
+    return response
 
 
 @router.get("/platform/theme/logo", response_class=FileResponse)
