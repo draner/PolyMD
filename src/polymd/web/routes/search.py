@@ -20,6 +20,7 @@ from polymd.markdown import (
     parse_collection,
     parse_lab,
     parse_lesson,
+    parse_notebook,
     parse_page,
     parse_quiz,
     parse_slides,
@@ -229,6 +230,85 @@ def _match_markdown_session_doc(
     }
 
 
+def _match_notebook_session_doc(
+    *,
+    doc_type: str,
+    notebook_path: str,
+    instructions_path: str | None,
+    course_root: Path,
+    labels: RenderLabels,
+    badge: str,
+    session: Any,
+    slug_quoted: str,
+    sid_quoted: str,
+    tokens: list[str],
+    lang: str,
+) -> dict[str, str] | None:
+    """Parse, search, and format a Session Python Notebook (and optional lab instructions)."""
+    nb_doc = _safe_load_doc(
+        lambda: parse_notebook(
+            resolve_safe_path(course_root, notebook_path, must_exist=True),
+            course_root,
+            render_labels=labels,
+        )
+    )
+    instructions_doc = (
+        _safe_load_doc(
+            lambda: parse_lab(
+                resolve_safe_path(course_root, instructions_path, must_exist=True),
+                course_root,
+                render_labels=labels,
+            )
+        )
+        if instructions_path is not None
+        else None
+    )
+    if nb_doc is None and instructions_doc is None:
+        return None
+
+    nb_plain = _html_to_plain_text(nb_doc.markdown_html) if nb_doc is not None else ""
+    instructions_plain = (
+        _html_to_plain_text(instructions_doc.html) if instructions_doc is not None else ""
+    )
+    commands_text = (
+        " ".join(f"{c.label} {c.command}" for c in instructions_doc.commands)
+        if instructions_doc is not None
+        else ""
+    )
+    title_text = (
+        (nb_doc.title if nb_doc is not None else None)
+        or (instructions_doc.title if instructions_doc is not None else None)
+        or session.title
+    )
+    searchable = " ".join(
+        part
+        for part in (
+            badge,
+            session.title,
+            session.subtitle,
+            title_text,
+            commands_text,
+            nb_plain,
+            instructions_plain,
+        )
+        if part
+    )
+    if not _matches_all_tokens(searchable, tokens):
+        return None
+    excerpt_source = " ".join(part for part in (nb_plain, instructions_plain) if part)
+    return {
+        "title": f"{badge} — {title_text}",
+        "type": doc_type,
+        "badge": t(lang, f"session.tab_{doc_type}"),
+        "url": f"/c/{slug_quoted}/session/{sid_quoted}?tab={doc_type}",
+        "excerpt": _build_excerpt(
+            excerpt_source or commands_text or session.subtitle or "",
+            tokens,
+        ),
+        "meta": badge,
+    }
+
+
 def _balance_group_results(
     candidates: list[tuple[str, str, list[dict[str, str]]]],
     *,
@@ -308,25 +388,43 @@ def _search_session_items(
             if hit is not None:
                 results.append(hit)
 
-        # Lab
+        # Lab (Markdown or Python Notebook + optional Markdown instructions)
+        lab_nb_path = session.lab_notebook_path()
         lab_md_path = session.lab_markdown_path()
-        if len(results) < MAX_ITEMS_PER_GROUP and lab_md_path and _is_open("lab"):
-            hit = _match_markdown_session_doc(
-                doc_type="lab",
-                rel_path=lab_md_path,
-                course_root=course_root,
-                parser=parse_lab,
-                labels=labels,
-                badge=badge,
-                session=session,
-                slug_quoted=slug_quoted,
-                sid_quoted=sid_quoted,
-                tokens=tokens,
-                lang=lang,
-                extra_text_fn=lambda d: " ".join(f"{c.label} {c.command}" for c in d.commands),
-            )
-            if hit is not None:
-                results.append(hit)
+        if len(results) < MAX_ITEMS_PER_GROUP and _is_open("lab"):
+            if lab_nb_path is not None:
+                hit = _match_notebook_session_doc(
+                    doc_type="lab",
+                    notebook_path=lab_nb_path,
+                    instructions_path=lab_md_path,
+                    course_root=course_root,
+                    labels=labels,
+                    badge=badge,
+                    session=session,
+                    slug_quoted=slug_quoted,
+                    sid_quoted=sid_quoted,
+                    tokens=tokens,
+                    lang=lang,
+                )
+                if hit is not None:
+                    results.append(hit)
+            elif lab_md_path is not None:
+                hit = _match_markdown_session_doc(
+                    doc_type="lab",
+                    rel_path=lab_md_path,
+                    course_root=course_root,
+                    parser=parse_lab,
+                    labels=labels,
+                    badge=badge,
+                    session=session,
+                    slug_quoted=slug_quoted,
+                    sid_quoted=sid_quoted,
+                    tokens=tokens,
+                    lang=lang,
+                    extra_text_fn=lambda d: " ".join(f"{c.label} {c.command}" for c in d.commands),
+                )
+                if hit is not None:
+                    results.append(hit)
 
         # Slides (titles & safe deck metadata only — never speaker notes or raw HTML body)
         if len(results) < MAX_ITEMS_PER_GROUP and session.slides is not None and _is_open("slides"):
@@ -387,24 +485,42 @@ def _search_session_items(
                         }
                     )
 
-        # Solution (strictly Drip-gated)
+        # Solution (strictly Drip-gated; Markdown or Python Notebook)
+        solution_nb_path = session.solution_notebook_path()
         solution_md_path = session.solution_markdown_path()
-        if len(results) < MAX_ITEMS_PER_GROUP and solution_md_path and _is_open("solution"):
-            hit = _match_markdown_session_doc(
-                doc_type="solution",
-                rel_path=solution_md_path,
-                course_root=course_root,
-                parser=parse_solution,
-                labels=labels,
-                badge=badge,
-                session=session,
-                slug_quoted=slug_quoted,
-                sid_quoted=sid_quoted,
-                tokens=tokens,
-                lang=lang,
-            )
-            if hit is not None:
-                results.append(hit)
+        if len(results) < MAX_ITEMS_PER_GROUP and _is_open("solution"):
+            if solution_nb_path is not None:
+                hit = _match_notebook_session_doc(
+                    doc_type="solution",
+                    notebook_path=solution_nb_path,
+                    instructions_path=None,
+                    course_root=course_root,
+                    labels=labels,
+                    badge=badge,
+                    session=session,
+                    slug_quoted=slug_quoted,
+                    sid_quoted=sid_quoted,
+                    tokens=tokens,
+                    lang=lang,
+                )
+                if hit is not None:
+                    results.append(hit)
+            elif solution_md_path is not None:
+                hit = _match_markdown_session_doc(
+                    doc_type="solution",
+                    rel_path=solution_md_path,
+                    course_root=course_root,
+                    parser=parse_solution,
+                    labels=labels,
+                    badge=badge,
+                    session=session,
+                    slug_quoted=slug_quoted,
+                    sid_quoted=sid_quoted,
+                    tokens=tokens,
+                    lang=lang,
+                )
+                if hit is not None:
+                    results.append(hit)
 
     return results
 
