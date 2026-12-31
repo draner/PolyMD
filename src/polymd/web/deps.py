@@ -624,6 +624,17 @@ def build_notebook_config_payload(
             "outputImageAlt": t(lang, "notebook.output_image_alt"),
             "executionCountEmpty": t(lang, "notebook.execution_count_empty"),
             "cellRaw": t(lang, "notebook.cell_raw"),
+            "startPython": t(lang, "notebook.start_python"),
+            "statusLoadingPyodide": t(lang, "notebook.status_loading_pyodide"),
+            "statusInstallingPackages": t(lang, "notebook.status_installing_packages"),
+            "statusMountingFiles": t(lang, "notebook.status_mounting_files"),
+            "statusRestarting": t(lang, "notebook.status_restarting"),
+            "statusStopped": t(lang, "notebook.status_stopped"),
+            "statusErrorInit": t(lang, "notebook.status_error_init"),
+            "inputUnsupported": t(lang, "notebook.input_unsupported"),
+            "packageErrorLocal": t(lang, "notebook.package_error_local"),
+            "packageErrorPypiDisabled": t(lang, "notebook.package_error_pypi_disabled"),
+            "mountFileError": t(lang, "notebook.mount_file_error"),
         },
     }
 

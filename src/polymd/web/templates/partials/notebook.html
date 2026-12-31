@@ -41,6 +41,14 @@
       {% if nb_interactive %}
       <button
         type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-start
+      >
+        <i data-lucide="zap" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.start_python") }}</span>
+      </button>
+      <button
+        type="button"
         class="sas-btn sas-btn-primary sas-nb-action-btn"
         data-notebook-run-all
       >

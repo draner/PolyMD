@@ -354,6 +354,17 @@ notebook:
   draft_restored: "Brouillon enregistré restauré."
   draft_exported: "Brouillon exporté en .ipynb."
   notebook_exported: "Notebook exporté en .ipynb."
+  start_python: "Démarrer Python"
+  status_loading_pyodide: "Chargement de l'environnement Python..."
+  status_installing_packages: "Installation des paquets ({count})..."
+  status_mounting_files: "Montage des fichiers du TP ({count})..."
+  status_restarting: "Redémarrage du noyau Python..."
+  status_stopped: "Exécution interrompue."
+  status_error_init: "Échec du démarrage de l'environnement Python : {error}"
+  input_unsupported: "input() n'est pas pris en charge dans l'environnement Python du navigateur (v1). Assignez directement une variable."
+  package_error_local: "Le paquet « {package} » n'est pas disponible localement. Placez une wheel pure-Python dans wheels/ à l'intérieur de local_dir et déclarez-la dans wheels/index.json."
+  package_error_pypi_disabled: "Le paquet « {package} » nécessite allow_pypi: true en mode cdn."
+  mount_file_error: "Échec du montage du fichier « {path} » : {error}"
 
 quiz:
   heading: "Quiz"

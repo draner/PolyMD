@@ -165,6 +165,44 @@ When launched via `polymd serve`, PolyMD automatically loads `.env` files (UTF-8
 
 ---
 
+## Self-Hosted Python Runtime Provisioning (`mode: "local"`)
+
+PolyMD never bundles Pyodide WASM binaries in its repository, Python wheel, or base Docker image. To run interactive **Python Notebooks** offline or in air-gapped classrooms without any external CDN requests:
+
+1. Download an official version-pinned Pyodide release archive matching your chosen version (e.g., `pyodide-0.27.5.tar.bz2` from the official Pyodide GitHub Releases page) on a connected workstation.
+2. Extract the archive contents into your configured `platform.python_runtime.local_dir` so `pyodide.js`, `pyodide.asm.wasm`, and `pyodide-lock.json` sit directly at the root of `local_dir`:
+
+   ```bash
+   mkdir -p ./runtime/pyodide
+   tar -xjf pyodide-0.27.5.tar.bz2 --strip-components=1 -C ./runtime/pyodide
+   ```
+
+3. *(Optional)* To supply extra pure-Python wheels that are not part of the Pyodide lockfile, create a `wheels/` subdirectory inside `local_dir`, place the `.whl` files there, and list them in `wheels/index.json` (either a JSON array of wheel filenames or a `{ "<package>": "<filename>.whl" }` map):
+
+   ```text
+   runtime/pyodide/
+   ├── pyodide.js
+   ├── pyodide.asm.wasm
+   ├── pyodide-lock.json
+   └── wheels/
+       ├── index.json                 # e.g. ["my_pkg-1.0.0-py3-none-any.whl"]
+       └── my_pkg-1.0.0-py3-none-any.whl
+   ```
+
+4. Configure `polymd.yaml`:
+
+   ```yaml
+   platform:
+     python_runtime:
+       mode: "local"
+       local_dir: "./runtime/pyodide"
+       allow_pypi: false
+   ```
+
+In `local` mode, PolyMD serves `local_dir` at `/runtime/pyodide/{asset_path}` without `COOP`/`COEP` headers, never falls back to PyPI, and rejects dotfiles, `.git`, and traversal paths. Run `polymd validate polymd.yaml` to verify that `local_dir` exists and is a directory.
+
+---
+
 ## Synchronization & Webhook Conventions
 
 - **Initial clone & updates (`type: "git"`)**: First sync performs a shallow single-branch clone (`--depth 1 --single-branch --branch <branch>`) into `<data_dir>/courses/<slug>`. Subsequent syncs run `git fetch --depth 1 origin <branch>`, `git reset --hard FETCH_HEAD`, and `git clean -fd`, handling force-pushes and stray untracked files cleanly.

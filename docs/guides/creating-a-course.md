@@ -314,6 +314,10 @@ course on any platform.
   under `--strict`).
 - **`missing_python_runtime_dir`** — `platform.python_runtime.mode: "local"`
   points to a missing path or a file instead of an extracted Pyodide directory.
+  Populate `local_dir` from an official version-pinned `pyodide-*.tar.bz2`
+  release archive (and optional `wheels/` + `wheels/index.json` for extra
+  pure-Python packages) as documented in
+  [`../specs/polymd-yaml.md`](../specs/polymd-yaml.md#self-hosted-python-runtime-provisioning-mode-local).
 - **Course missing from the platform** — it is not registered in
   `polymd.yaml`, or a `git` source has not synced yet. Check
   `polymd validate polymd.yaml` and the admin Sync State.
