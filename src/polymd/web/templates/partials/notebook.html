@@ -1,0 +1,326 @@
+{% set nb_is_solution = (notebook_role == "solution") %}
+{% set nb_interactive = (notebook_mode != "disabled") %}
+{% set nb_download_url = "/c/" ~ course_slug ~ "/download/session/" ~ session.id ~ ("/solution" if nb_is_solution else "/lab/notebook") %}
+<section
+  class="sas-notebook{% if nb_is_solution %} sas-notebook--solution{% endif %}"
+  data-notebook-root
+  data-notebook-role="{{ notebook_role }}"
+  data-notebook-mode="{{ notebook_mode }}"
+  data-course-slug="{{ course_slug }}"
+  data-session-id="{{ session.id }}"
+  data-source-sha256="{{ notebook_doc.source_sha256 }}"
+  aria-label="{{ t(lang, 'notebook.aria_label_solution' if nb_is_solution else 'notebook.aria_label_lab') }}"
+>
+  <script type="application/json" data-notebook-config>{{ notebook_config_json | safe }}</script>
+
+  <span class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-notebook-live></span>
+
+  <header class="sas-notebook-toolbar" role="group" aria-label="{{ t(lang, 'notebook.toolbar_label') }}">
+    <div class="sas-notebook-toolbar-info">
+      <span class="sas-notebook-badge{% if nb_is_solution %} sas-notebook-badge--solution{% endif %}">
+        <i data-lucide="{{ 'key-round' if nb_is_solution else 'file-code' }}" aria-hidden="true"></i>
+        <span>{{ t(lang, 'notebook.title_solution' if nb_is_solution else 'notebook.title_lab') }}</span>
+      </span>
+      <span class="sas-badge sas-mono">{{ notebook_doc.kernel_display_name or notebook_doc.language }}</span>
+      <span class="sas-badge sas-mono tabular-nums" data-notebook-cell-count>
+        {% if notebook_doc.cells | length == 1 %}
+        {{ t(lang, "notebook.cell_count_one") }}
+        {% else %}
+        {{ t(lang, "notebook.cell_count_many", count=notebook_doc.cells | length) }}
+        {% endif %}
+      </span>
+      {% if nb_interactive %}
+      <span class="sas-nb-status sas-nb-status--idle" data-notebook-status data-status="idle">
+        <span class="sas-nb-status-dot" aria-hidden="true"></span>
+        <span data-notebook-status-text>{{ t(lang, "notebook.status_idle") }}</span>
+      </span>
+      {% endif %}
+    </div>
+
+    <div class="sas-notebook-toolbar-actions">
+      {% if nb_interactive %}
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-start
+      >
+        <i data-lucide="zap" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.start_python") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-btn-primary sas-nb-action-btn"
+        data-notebook-run-all
+      >
+        <i data-lucide="play" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.run_all") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-restart
+        hidden
+      >
+        <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.restart_kernel") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-clear-outputs
+        disabled
+      >
+        <i data-lucide="eraser" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.clear_outputs") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-add-cell
+      >
+        <i data-lucide="plus" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.add_cell") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-reset
+        disabled
+      >
+        <i data-lucide="undo-2" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.reset_notebook") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn{% if nb_is_solution %} sas-btn-danger{% endif %}"
+        data-notebook-export
+        aria-label="{{ t(lang, 'notebook.export_notebook') }}"
+      >
+        <i data-lucide="download" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.export_notebook") }}</span>
+      </button>
+      {% else %}
+      <a
+        href="{{ nb_download_url }}"
+        class="sas-btn sas-nb-action-btn{% if nb_is_solution %} sas-btn-danger{% endif %}"
+        aria-label="{{ t(lang, 'notebook.download_aria') }}"
+      >
+        <i data-lucide="download" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.download_original") }}</span>
+      </a>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if notebook_packages %}
+  <div class="sas-notebook-packages" aria-label="{{ t(lang, 'notebook.packages_label') }}">
+    <span class="sas-eyebrow">{{ t(lang, "notebook.packages_label") }}</span>
+    <ul class="sas-notebook-package-list">
+      {% for pkg in notebook_packages %}
+      <li class="sas-badge sas-mono">{{ pkg }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if notebook_mode == "disabled" %}
+  <div class="sas-notebook-notice" role="note" data-notebook-disabled-notice>
+    <i data-lucide="info" aria-hidden="true"></i>
+    <div>
+      <strong>{{ t(lang, "notebook.disabled_notice_title") }}</strong>
+      <p>{{ t(lang, "notebook.disabled_notice_body") }}</p>
+    </div>
+  </div>
+  {% endif %}
+
+  <div
+    class="sas-notebook-conflict"
+    role="alert"
+    data-notebook-conflict-banner
+    hidden
+  >
+    <div class="sas-notebook-conflict-copy">
+      <i data-lucide="alert-triangle" aria-hidden="true"></i>
+      <div>
+        <strong>{{ t(lang, "notebook.conflict_title") }}</strong>
+        <p>{{ t(lang, "notebook.conflict_body") }}</p>
+      </div>
+    </div>
+    <div class="sas-notebook-conflict-actions">
+      <button
+        type="button"
+        class="sas-btn sas-nb-action-btn"
+        data-notebook-export-draft
+      >
+        <i data-lucide="download" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.export_draft") }}</span>
+      </button>
+      <button
+        type="button"
+        class="sas-btn sas-btn-danger sas-nb-action-btn"
+        data-notebook-load-new
+      >
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <span>{{ t(lang, "notebook.conflict_load_new") }}</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="sas-notebook-cells" data-notebook-cells aria-label="{{ t(lang, 'notebook.cells_label') }}">
+    {% for cell in notebook_doc.cells %}
+    <article
+      class="sas-nb-cell sas-nb-cell--{{ cell.cell_type }}{% if not cell.editable %} is-locked{% endif %}"
+      data-cell-id="{{ cell.id }}"
+      data-cell-type="{{ cell.cell_type }}"
+      data-cell-editable="{{ 'true' if cell.editable else 'false' }}"
+      data-cell-deletable="{{ 'true' if cell.deletable else 'false' }}"
+    >
+      {% if cell.cell_type == "markdown" %}
+      <div class="sas-nb-markdown sas-prose content-width-{{ layout.content_width }}">
+        {{ cell.rendered_html | safe }}
+      </div>
+
+      {% elif cell.cell_type == "code" %}
+      <div class="sas-nb-cell-header">
+        <div class="sas-nb-cell-meta">
+          <span class="sas-nb-exec-count sas-mono tabular-nums" data-cell-exec-count>
+            {% if cell.execution_count is not none %}[{{ cell.execution_count }}]{% else %}{{ t(lang, "notebook.execution_count_empty") }}{% endif %}
+          </span>
+          <span class="sas-nb-cell-lang sas-mono">{{ notebook_doc.language }}</span>
+          {% if not cell.editable %}
+          <span class="sas-nb-lock-badge" title="{{ t(lang, 'notebook.cell_locked') }}">
+            <i data-lucide="lock" aria-hidden="true"></i>
+            <span>{{ t(lang, "notebook.cell_locked") }}</span>
+          </span>
+          {% endif %}
+          <span class="sas-nb-modified-badge" data-cell-modified hidden>{{ t(lang, "notebook.modified_badge") }}</span>
+        </div>
+
+        {% if nb_interactive %}
+        <div class="sas-nb-cell-actions">
+          <button
+            type="button"
+            class="sas-nb-cell-btn sas-nb-cell-btn--run"
+            data-cell-run
+            aria-label="{{ t(lang, 'notebook.run_cell') }}"
+            title="{{ t(lang, 'notebook.run_cell') }} (Shift+Enter)"
+          >
+            <i data-lucide="play" aria-hidden="true"></i>
+            <span>{{ t(lang, "notebook.run_cell") }}</span>
+          </button>
+          <button
+            type="button"
+            class="sas-nb-cell-btn"
+            data-cell-reset
+            aria-label="{{ t(lang, 'notebook.reset_cell') }}"
+            title="{{ t(lang, 'notebook.reset_cell') }}"
+            hidden
+          >
+            <i data-lucide="undo-2" aria-hidden="true"></i>
+            <span>{{ t(lang, "notebook.reset_cell") }}</span>
+          </button>
+          <button
+            type="button"
+            class="sas-nb-cell-btn"
+            data-cell-add-below
+            aria-label="{{ t(lang, 'notebook.add_cell_below') }}"
+            title="{{ t(lang, 'notebook.add_cell_below') }}"
+          >
+            <i data-lucide="plus" aria-hidden="true"></i>
+          </button>
+          {% if cell.deletable %}
+          <button
+            type="button"
+            class="sas-nb-cell-btn sas-nb-cell-btn--danger"
+            data-cell-delete
+            aria-label="{{ t(lang, 'notebook.delete_cell') }}"
+            title="{{ t(lang, 'notebook.delete_cell') }}"
+          >
+            <i data-lucide="trash-2" aria-hidden="true"></i>
+          </button>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="sas-nb-code-wrap" data-cell-editor-host>
+        {{ cell.rendered_html | safe }}
+      </div>
+
+      <div class="sas-nb-outputs" data-cell-outputs{% if not cell.outputs %} hidden{% endif %}>
+        {% for out in cell.outputs %}
+        {% if out.output_type == "stream" %}
+        <pre class="sas-nb-output sas-nb-output-stream{% if out.name == 'stderr' %} sas-nb-output-stderr{% endif %}"{% if out.name == 'stderr' %} aria-label="{{ t(lang, 'notebook.output_stderr') }}"{% endif %}><code>{{ out.text }}</code></pre>
+        {% elif out.output_type == "error" %}
+        <div class="sas-nb-output sas-nb-output-error" role="alert">
+          <strong class="sas-nb-output-error-title">{{ out.ename }}{% if out.evalue %}: {{ out.evalue }}{% endif %}</strong>
+          {% if out.traceback %}
+          <pre class="sas-nb-output-traceback"><code>{{ out.traceback | join("\n") }}</code></pre>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="sas-nb-output sas-nb-output-rich" aria-label="{{ t(lang, 'notebook.output_label') }}">
+          {% if out.html %}
+          <div class="sas-nb-output-html">{{ out.html | safe }}</div>
+          {% elif out.svg %}
+          <div class="sas-nb-output-media">{{ out.svg | safe }}</div>
+          {% elif out.image_png %}
+          <div class="sas-nb-output-media">
+            <img src="data:image/png;base64,{{ out.image_png }}" alt="{{ t(lang, 'notebook.output_image_alt') }}">
+          </div>
+          {% elif out.image_jpeg %}
+          <div class="sas-nb-output-media">
+            <img src="data:image/jpeg;base64,{{ out.image_jpeg }}" alt="{{ t(lang, 'notebook.output_image_alt') }}">
+          </div>
+          {% elif out.image_webp %}
+          <div class="sas-nb-output-media">
+            <img src="data:image/webp;base64,{{ out.image_webp }}" alt="{{ t(lang, 'notebook.output_image_alt') }}">
+          </div>
+          {% elif out.plain_text is not none %}
+          <pre class="sas-nb-output-stream"><code>{{ out.plain_text }}</code></pre>
+          {% endif %}
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+
+      {% else %}
+      <div class="sas-nb-cell-header">
+        <span class="sas-nb-cell-lang sas-mono">{{ t(lang, "notebook.cell_raw") }}</span>
+      </div>
+      <div class="sas-nb-raw-wrap">
+        {{ cell.rendered_html | safe }}
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if nb_interactive %}
+  <p class="sas-nb-keyboard-hint">{{ t(lang, "notebook.escape_hint") }}</p>
+  {% endif %}
+
+  <dialog
+    class="sas-nb-dialog"
+    data-notebook-reset-dialog
+    aria-labelledby="nb-reset-title-{{ notebook_role }}"
+    aria-describedby="nb-reset-desc-{{ notebook_role }}"
+  >
+    <div class="sas-nb-dialog-body">
+      <h3 id="nb-reset-title-{{ notebook_role }}" class="sas-nb-dialog-title">
+        {{ t(lang, "notebook.reset_confirm_title") }}
+      </h3>
+      <p id="nb-reset-desc-{{ notebook_role }}" class="sas-nb-dialog-desc">
+        {{ t(lang, "notebook.reset_confirm_body") }}
+      </p>
+      <div class="sas-nb-dialog-actions">
+        <button type="button" class="sas-btn sas-nb-action-btn" data-notebook-reset-cancel>
+          {{ t(lang, "notebook.reset_confirm_cancel") }}
+        </button>
+        <button type="button" class="sas-btn sas-btn-danger sas-nb-action-btn" data-notebook-reset-confirm>
+          {{ t(lang, "notebook.reset_confirm_action") }}
+        </button>
+      </div>
+    </div>
+  </dialog>
+</section>

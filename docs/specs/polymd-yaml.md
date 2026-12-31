@@ -1,5 +1,7 @@
 # Specification: `polymd.yaml` (Platform Configuration)
 
+> New to authoring courses? See the end-to-end tutorial in [`../guides/creating-a-course.md`](../guides/creating-a-course.md); this file is the normative field reference.
+
 `polymd.yaml` configures a running PolyMD Platform instance and declares all hosted Course Sources. Pass its path via `POLYMD_CONFIG` or `polymd serve --config polymd.yaml` (default: `./polymd.yaml`).
 
 > [!IMPORTANT]
@@ -23,6 +25,11 @@ platform:
     mode: "auto" # "light" | "dark" | "auto"
     logo: null # Optional relative path (relative to polymd.yaml)
     favicon: null # Optional relative path (relative to polymd.yaml)
+  python_runtime: # Optional opt-in browser Python Notebook runtime (default: disabled)
+    mode: "disabled" # "disabled" | "local" | "cdn"
+    local_dir: null # Required when mode is "local" (relative to polymd.yaml or absolute)
+    cdn_url: null # Optional http(s) Pyodide base URL in "cdn" mode (defaults to pinned release)
+    allow_pypi: false # Pure-Python wheels via micropip; only allowed when mode is "cdn"
 
 courses:
   # Example 1: Public remote Git repository, open-access listed course
@@ -84,6 +91,10 @@ courses:
 | `theme.mode` | `"light" \| "dark" \| "auto"` | `"auto"` | `(v0.2.0)` Default platform color scheme mode (user override persisted in `localStorage`). |
 | `theme.logo` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform logo asset (confined relative to `polymd.yaml`). |
 | `theme.favicon` | `string \| null` | `null` | `(v0.2.0)` Optional relative path to a local platform favicon asset (confined relative to `polymd.yaml`). |
+| `python_runtime.mode` | `"disabled" \| "local" \| "cdn"` | `"disabled"` | Opt-in browser execution mode for **Python Notebooks** (see [ADR-0012](../adr/0012-browser-python-notebooks.md)). Default `"disabled"` serves read-only notebooks with zero external CDN requests and zero bundled WASM binaries. |
+| `python_runtime.local_dir` | `string \| null` | `null` | Required when `python_runtime.mode` is `"local"`. Filesystem directory containing a self-hosted Pyodide release (resolved relative to `polymd.yaml` when relative). |
+| `python_runtime.cdn_url` | `string \| null` | `null` | Optional `http://` or `https://` base URL for Pyodide in `"cdn"` mode (normalized with a trailing `/`). Defaults to a version-pinned official Pyodide CDN URL (`v0.27.5`) when omitted in `"cdn"` mode. |
+| `python_runtime.allow_pypi` | `bool` | `false` | Permit installing pure-Python wheels from PyPI via `micropip`. Rejected when `true` unless `python_runtime.mode` is `"cdn"`. |
 
 ### `courses[]`
 
@@ -149,8 +160,46 @@ When launched via `polymd serve`, PolyMD automatically loads `.env` files (UTF-8
 - `access.mode: "password"` requires a non-empty `student_password_env`. Optional `demo_password_env` and `teacher_password_env` are accepted in both `"public"` and `"password"` modes.
 - Secret values referenced by `*_env` variables are resolved on demand from process environment variables without ever being logged; `build_default_database_url(data_dir)` produces a portable `sqlite:///<abs_posix_path>/polymd.db` URL.
 - `(v0.2.0)` When set, `platform.theme.logo` and `platform.theme.favicon` must be safe relative file paths (`.` is rejected) confined relative to `polymd.yaml` (no `..` traversal, null bytes, absolute prefixes, or escaping symlinks). Declaring `custom_css` or any unsupported key inside `platform.theme` fails validation immediately with a reference to [ADR-0008](../adr/0008-declarative-course-theming-and-layout.md).
-- `(v0.2.0)` **CLI validation (`polymd validate <polymd.yaml>`)**: Auto-detects `.yaml`/`.yml` files as Platform Configs (or accepts `--platform` to force), supporting `--strict` and `--format text|json` (structured stdout JSON with `valid`, `mode`, `target`, `errors`, `warnings`, and `diagnostics`). Verifies `platform.theme` WCAG AA contrast (`>= 4.5:1` warnings against `#ffffff` / `#1c1b18`) and local `logo`/`favicon` existence/confinement (`missing_theme_asset` / `path_traversal`), warns (`unset_env_var`) on unset or empty referenced `*_env` variables (`token_env`, `ssh_key_env`, `student_password_env`, `demo_password_env`, `teacher_password_env`, `webhook_secret_env`) without ever printing secret values, and recursively validates every `source.type: local` course (prefixing diagnostic paths with `<slug>/`).
+- `(v0.2.0)` **CLI validation (`polymd validate <polymd.yaml>`)**: Auto-detects `.yaml`/`.yml` files as Platform Configs (or accepts `--platform` to force), supporting `--strict` and `--format text|json` (structured stdout JSON with `valid`, `mode`, `target`, `errors`, `warnings`, and `diagnostics`). Verifies `platform.theme` WCAG AA contrast (`>= 4.5:1` warnings against `#ffffff` / `#1c1b18`) and local `logo`/`favicon` existence/confinement (`missing_theme_asset` / `path_traversal`), verifies `platform.python_runtime.local_dir` exists and is a directory when `platform.python_runtime.mode` is `"local"` (`missing_python_runtime_dir` error), warns (`unset_env_var`) on unset or empty referenced `*_env` variables (`token_env`, `ssh_key_env`, `student_password_env`, `demo_password_env`, `teacher_password_env`, `webhook_secret_env`) without ever printing secret values, and recursively validates every `source.type: local` course (prefixing diagnostic paths with `<slug>/`).
 - Runtime filesystem access checks resolve candidate paths with `resolve_safe_path()` using canonical `Path.resolve()` and `is_relative_to()` containment, rejecting absolute paths, `..` traversal, null bytes, and symlinks pointing outside the trusted root.
+
+---
+
+## Self-Hosted Python Runtime Provisioning (`mode: "local"`)
+
+PolyMD never bundles Pyodide WASM binaries in its repository, Python wheel, or base Docker image. To run interactive **Python Notebooks** offline or in air-gapped classrooms without any external CDN requests:
+
+1. Download an official version-pinned Pyodide release archive matching your chosen version (e.g., `pyodide-0.27.5.tar.bz2` from the official Pyodide GitHub Releases page) on a connected workstation.
+2. Extract the archive contents into your configured `platform.python_runtime.local_dir` so `pyodide.js`, `pyodide.asm.wasm`, and `pyodide-lock.json` sit directly at the root of `local_dir`:
+
+   ```bash
+   mkdir -p ./runtime/pyodide
+   tar -xjf pyodide-0.27.5.tar.bz2 --strip-components=1 -C ./runtime/pyodide
+   ```
+
+3. *(Optional)* To supply extra pure-Python wheels that are not part of the Pyodide lockfile, create a `wheels/` subdirectory inside `local_dir`, place the `.whl` files there, and list them in `wheels/index.json` (either a JSON array of wheel filenames or a `{ "<package>": "<filename>.whl" }` map):
+
+   ```text
+   runtime/pyodide/
+   ├── pyodide.js
+   ├── pyodide.asm.wasm
+   ├── pyodide-lock.json
+   └── wheels/
+       ├── index.json                 # e.g. ["my_pkg-1.0.0-py3-none-any.whl"]
+       └── my_pkg-1.0.0-py3-none-any.whl
+   ```
+
+4. Configure `polymd.yaml`:
+
+   ```yaml
+   platform:
+     python_runtime:
+       mode: "local"
+       local_dir: "./runtime/pyodide"
+       allow_pypi: false
+   ```
+
+In `local` mode, PolyMD serves `local_dir` at `/runtime/pyodide/{asset_path}` without `COOP`/`COEP` headers, never falls back to PyPI, and rejects dotfiles, `.git`, and traversal paths. Run `polymd validate polymd.yaml` to verify that `local_dir` exists and is a directory.
 
 ---
 

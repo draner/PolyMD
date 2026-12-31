@@ -33,12 +33,14 @@ from polymd.markdown import (
     LabDocument,
     LessonDocument,
     MarkdownError,
+    NotebookDocument,
     QuizDocument,
     SlidesDocument,
     SolutionDocument,
     detect_rich_assets,
     parse_lab,
     parse_lesson,
+    parse_notebook,
     parse_quiz,
     parse_slides,
     parse_solution,
@@ -47,6 +49,8 @@ from polymd.web.deps import (
     CoursePermissions,
     build_course_context,
     build_course_login_redirect,
+    build_notebook_config_payload,
+    build_notebook_mounted_files,
     build_render_labels,
     build_session_drip_specs,
     ensure_course_drip_defaults,
@@ -56,8 +60,10 @@ from polymd.web.deps import (
     guess_asset_media_type,
     render_template,
     require_course_and_manifest,
+    resolve_notebook_runtime_urls,
     resolve_theme,
     rewrite_relative_image_urls,
+    serialize_notebook_config_json,
     serve_confined_asset,
 )
 
@@ -472,6 +478,33 @@ async def course_home(request: Request, slug: str) -> Response:
     return render_template(request, "course_home.html", context)
 
 
+def _load_notebook_doc(
+    course_root_path: Path,
+    rel_path: str,
+    *,
+    course_slug: str,
+    lang: str,
+) -> NotebookDocument:
+    safe_path = resolve_safe_path(course_root_path, rel_path, must_exist=True)
+    labels = build_render_labels(lang)
+    doc = parse_notebook(safe_path, course_root_path, render_labels=labels)
+    rewritten_cells = tuple(
+        replace(
+            cell,
+            rendered_html=rewrite_relative_image_urls(
+                cell.rendered_html,
+                course_slug=course_slug,
+                doc_path=safe_path,
+                course_root=course_root_path,
+            ),
+        )
+        if cell.cell_type == "markdown"
+        else cell
+        for cell in doc.cells
+    )
+    return replace(doc, cells=rewritten_cells)
+
+
 def _load_markdown_doc(
     course_root_path: Path,
     rel_path: str,
@@ -574,10 +607,18 @@ async def session_view(
 
     lesson_doc: LessonDocument | None = None
     solution_doc: SolutionDocument | None = None
+    solution_notebook_doc: NotebookDocument | None = None
+    solution_notebook_config_json: str | None = None
+    solution_notebook_packages: tuple[str, ...] = ()
     slides_doc: SlidesDocument | None = None
     lab_doc: LabDocument | None = None
+    lab_notebook_doc: NotebookDocument | None = None
+    lab_notebook_config_json: str | None = None
+    lab_notebook_packages: tuple[str, ...] = ()
     quiz_doc: QuizDocument | None = None
     course_root = state.sync_service.resolve_course_root(course)
+    runtime_cfg = state.config.platform.python_runtime
+    runtime_base_url, worker_url = resolve_notebook_runtime_urls(runtime_cfg)
 
     def _is_unlocked(ct: str) -> bool:
         return bool(session_matrix.get(ct, False)) or perms.can_bypass_drip
@@ -594,19 +635,78 @@ async def session_view(
             and session.solution is not None
             and _is_unlocked("solution")
         ):
-            parsed = _load_markdown_doc(
-                course_root, session.solution, kind="solution", course_slug=course.slug, lang=lang
-            )
-            assert isinstance(parsed, SolutionDocument)
-            solution_doc = parsed
+            sol_nb_path = session.solution_notebook_path()
+            if sol_nb_path is not None:
+                solution_notebook_doc = _load_notebook_doc(
+                    course_root, sol_nb_path, course_slug=course.slug, lang=lang
+                )
+                solution_notebook_packages = manifest.merged_lab_packages(session)
+                sol_payload = build_notebook_config_payload(
+                    notebook_doc=solution_notebook_doc,
+                    mode=runtime_cfg.mode,
+                    allow_pypi=runtime_cfg.allow_pypi,
+                    packages=solution_notebook_packages,
+                    course_slug=course.slug,
+                    session_id=session.id,
+                    role="solution",
+                    download_original_url=f"/c/{course.slug}/download/session/{session.id}/solution",
+                    export_filename=f"{course.slug}-{session.id}-solution.ipynb",
+                    lang=lang,
+                    runtime_base_url=runtime_base_url,
+                    worker_url=worker_url,
+                    files=build_notebook_mounted_files(
+                        course.slug,
+                        session.id,
+                        "solution",
+                        session.lab_files(),
+                    ),
+                )
+                solution_notebook_config_json = serialize_notebook_config_json(sol_payload)
+            else:
+                sol_md_path = session.solution_markdown_path()
+                assert sol_md_path is not None
+                parsed = _load_markdown_doc(
+                    course_root, sol_md_path, kind="solution", course_slug=course.slug, lang=lang
+                )
+                assert isinstance(parsed, SolutionDocument)
+                solution_doc = parsed
         elif active_tab == "slides" and session.slides is not None and _is_unlocked("slides"):
             slides_doc = parse_slides(session.slides, course_root)
         elif active_tab == "lab" and session.lab is not None and _is_unlocked("lab"):
-            parsed = _load_markdown_doc(
-                course_root, session.lab, kind="lab", course_slug=course.slug, lang=lang
-            )
-            assert isinstance(parsed, LabDocument)
-            lab_doc = parsed
+            lab_md_path = session.lab_markdown_path()
+            if lab_md_path is not None:
+                parsed = _load_markdown_doc(
+                    course_root, lab_md_path, kind="lab", course_slug=course.slug, lang=lang
+                )
+                assert isinstance(parsed, LabDocument)
+                lab_doc = parsed
+            lab_nb_path = session.lab_notebook_path()
+            if lab_nb_path is not None:
+                lab_notebook_doc = _load_notebook_doc(
+                    course_root, lab_nb_path, course_slug=course.slug, lang=lang
+                )
+                lab_notebook_packages = manifest.merged_lab_packages(session)
+                lab_payload = build_notebook_config_payload(
+                    notebook_doc=lab_notebook_doc,
+                    mode=runtime_cfg.mode,
+                    allow_pypi=runtime_cfg.allow_pypi,
+                    packages=lab_notebook_packages,
+                    course_slug=course.slug,
+                    session_id=session.id,
+                    role="lab",
+                    download_original_url=f"/c/{course.slug}/download/session/{session.id}/lab/notebook",
+                    export_filename=f"{course.slug}-{session.id}-lab.ipynb",
+                    lang=lang,
+                    runtime_base_url=runtime_base_url,
+                    worker_url=worker_url,
+                    files=build_notebook_mounted_files(
+                        course.slug,
+                        session.id,
+                        "lab",
+                        session.lab_files(),
+                    ),
+                )
+                lab_notebook_config_json = serialize_notebook_config_json(lab_payload)
         elif active_tab == "quiz" and session.quiz is not None and _is_unlocked("quiz"):
             safe_quiz_path = resolve_safe_path(course_root, session.quiz, must_exist=True)
             quiz_doc = parse_quiz(safe_quiz_path, course_root=course_root, strict=False)
@@ -633,8 +733,15 @@ async def session_view(
             "active_tab": active_tab,
             "lesson_doc": lesson_doc,
             "solution_doc": solution_doc,
+            "solution_notebook_doc": solution_notebook_doc,
+            "solution_notebook_config_json": solution_notebook_config_json,
+            "solution_notebook_packages": solution_notebook_packages,
             "slides_doc": slides_doc,
             "lab_doc": lab_doc,
+            "lab_notebook_doc": lab_notebook_doc,
+            "lab_notebook_config_json": lab_notebook_config_json,
+            "lab_notebook_packages": lab_notebook_packages,
+            "notebook_mode": runtime_cfg.mode,
             "quiz_doc": quiz_doc,
             "quiz_id": session.id,
             "quiz_submit_url": f"/api/c/{course.slug}/quiz/submit",
@@ -648,12 +755,15 @@ async def session_view(
         lesson_doc.html if lesson_doc is not None else None,
         solution_doc.html if solution_doc is not None else None,
         lab_doc.html if lab_doc is not None else None,
+        lab_notebook_doc.markdown_html if lab_notebook_doc is not None else None,
+        solution_notebook_doc.markdown_html if solution_notebook_doc is not None else None,
     ]
     if quiz_doc is not None:
         for question in quiz_doc.questions:
             html_fragments.append(question.prompt)
             html_fragments.extend(opt.text for opt in question.options)
     needs_mermaid, needs_katex = detect_rich_assets(*html_fragments)
+    needs_notebook = lab_notebook_doc is not None or solution_notebook_doc is not None
 
     return render_template(
         request,
@@ -661,6 +771,7 @@ async def session_view(
         context,
         needs_mermaid=needs_mermaid,
         needs_katex=needs_katex,
+        needs_notebook=needs_notebook,
     )
 
 
@@ -831,6 +942,61 @@ async def course_theme_logo(request: Request, slug: str) -> Response:
 async def course_theme_favicon(request: Request, slug: str) -> Response:
     """Serve the course's optional favicon asset enforcing Course Access Mode."""
     return _serve_course_theme_asset(request, slug, "favicon")
+
+
+@router.get(
+    "/c/{slug}/session/{session_id}/notebook/{role}/files/{file_path:path}",
+    response_model=None,
+)
+async def notebook_mounted_file(
+    request: Request,
+    slug: str,
+    session_id: str,
+    role: str,
+    file_path: str,
+) -> Response:
+    """Serve an explicitly declared mounted ``files[]`` entry for an active Python Notebook."""
+    state = get_state(request)
+    course, manifest = require_course_and_manifest(state, slug)
+    perms = get_course_permissions(request, course)
+    if not perms.can_view_course:
+        return build_course_login_redirect(request, course.slug)
+
+    lang = manifest.language
+    if role not in {"lab", "solution"}:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))
+
+    session = manifest.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.session_not_found"))
+
+    if role == "lab":
+        notebook_path = session.lab_notebook_path()
+        declared_files = session.lab_files()
+    else:
+        notebook_path = session.solution_notebook_path()
+        declared_files = session.lab_files()
+
+    if notebook_path is None:
+        raise HTTPException(status_code=404, detail=t(lang, "errors.notebook_not_found"))
+
+    matrix = ensure_course_drip_defaults(state, course.slug, manifest)
+    is_visible = bool(matrix.get(session.id, {}).get(role, False))
+    if not is_visible and not perms.can_bypass_drip:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.content_locked"))
+
+    decoded = unquote(file_path)
+    try:
+        safe_rel = validate_relative_path(decoded)
+    except (PathTraversalError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
+
+    normalized_declared = {validate_relative_path(item) for item in declared_files}
+    if safe_rel not in normalized_declared:
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
+
+    course_root = state.sync_service.resolve_course_root(course).resolve()
+    return serve_confined_asset(course_root, safe_rel, lang=lang)
 
 
 @router.get("/c/{slug}/assets/{asset_path:path}", response_model=None)

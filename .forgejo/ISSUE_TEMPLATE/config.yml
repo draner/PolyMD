@@ -1,0 +1,4 @@
+# Forgejo resolves .forgejo/ISSUE_TEMPLATE/ before .github/ISSUE_TEMPLATE/.
+# Keep blank issues enabled internally for `fj issue create --no-template` while
+# the GitHub Public Mirror preserves .github/ISSUE_TEMPLATE/config.yml.
+blank_issues_enabled: true

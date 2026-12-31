@@ -124,7 +124,7 @@
       <div class="sas-session-header-info">
         <div class="sas-card-badges">
           <span class="sas-badge sas-badge-info sas-mono">{{ session_badge }}</span>
-          {% if active_tab == "solution" and solution_doc %}
+          {% if active_tab == "solution" and (solution_doc or solution_notebook_doc) %}
           <span class="sas-badge sas-badge-danger sas-badge-pill">
             <i data-lucide="key-round" aria-hidden="true"></i>
             <span>{{ t(lang, "session.official_solution_badge") }}</span>
@@ -157,6 +157,15 @@
           <i data-lucide="download" aria-hidden="true"></i>
           <span>{{ t(lang, "session.markdown_short") }}</span>
         </a>
+        {% elif active_tab == "solution" and solution_notebook_doc %}
+        <a
+          href="/c/{{ course_slug }}/download/session/{{ session.id }}/solution"
+          class="sas-btn sas-btn-danger"
+          aria-label="{{ t(lang, 'notebook.download_aria') }}"
+        >
+          <i data-lucide="download" aria-hidden="true"></i>
+          <span>{{ t(lang, "notebook.download_original") }}</span>
+        </a>
         {% elif active_tab == "solution" and solution_doc %}
         <a
           href="/c/{{ course_slug }}/download/session/{{ session.id }}/solution"
@@ -165,6 +174,15 @@
         >
           <i data-lucide="download" aria-hidden="true"></i>
           <span>{{ t(lang, "session.markdown_short") }}</span>
+        </a>
+        {% elif active_tab == "lab" and lab_notebook_doc %}
+        <a
+          href="/c/{{ course_slug }}/download/session/{{ session.id }}/lab/notebook"
+          class="sas-btn"
+          aria-label="{{ t(lang, 'notebook.download_aria') }}"
+        >
+          <i data-lucide="download" aria-hidden="true"></i>
+          <span>{{ t(lang, "notebook.download_original") }}</span>
         </a>
         {% elif active_tab == "slides" and slides_doc and slides_doc.has_pdf %}
         <a
@@ -253,6 +271,21 @@
       {% elif tab_item.is_active and tab_item.content_type == "lesson" and lesson_doc %}
       {{ render_reading_doc_panel(lesson_doc, is_solution=False) }}
 
+      {% elif tab_item.is_active and tab_item.content_type == "solution" and solution_notebook_doc %}
+      {% set nb_toc = solution_notebook_doc.toc %}
+      {% set has_toc = layout.show_toc and nb_toc %}
+      <div class="sas-reader-grid sas-reader-grid--notebook{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
+        <div class="sas-reader-main">
+          {{ render_mobile_toc(nb_toc, is_solution=True) }}
+          <article class="sas-doc-article sas-doc-article--notebook content-width-{{ layout.content_width }} sas-solution-article" data-reading-article>
+            {% with notebook_doc=solution_notebook_doc, notebook_role="solution", notebook_config_json=solution_notebook_config_json, notebook_packages=solution_notebook_packages %}
+              {% include "partials/notebook.html" %}
+            {% endwith %}
+          </article>
+        </div>
+        {{ render_desktop_toc(nb_toc, is_solution=True) }}
+      </div>
+
       {% elif tab_item.is_active and tab_item.content_type == "solution" and solution_doc %}
       {{ render_reading_doc_panel(solution_doc, is_solution=True) }}
 
@@ -289,14 +322,15 @@
         {% endif %}
       </div>
 
-      {% elif tab_item.is_active and tab_item.content_type == "lab" and lab_doc %}
-      {% set has_toc = layout.show_toc and lab_doc.toc %}
-      {% set kit_count = (lab_doc.commands | length) + (lab_doc.downloads | length) %}
-      <div class="sas-reader-grid{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
+      {% elif tab_item.is_active and tab_item.content_type == "lab" and (lab_doc or lab_notebook_doc) %}
+      {% set lab_toc = (lab_doc.toc if lab_doc else ()) + (lab_notebook_doc.toc if lab_notebook_doc else ()) %}
+      {% set has_toc = layout.show_toc and lab_toc %}
+      {% set kit_count = ((lab_doc.commands | length) + (lab_doc.downloads | length)) if lab_doc else 0 %}
+      <div class="sas-reader-grid{% if lab_notebook_doc %} sas-reader-grid--notebook{% endif %}{% if not has_toc %} sas-reader-single{% endif %}" data-content-width="{{ layout.content_width }}">
         <div class="sas-reader-main">
-          {{ render_mobile_toc(lab_doc.toc, is_solution=False) }}
-          <article class="sas-doc-article content-width-{{ layout.content_width }}" data-reading-article>
-            {% if kit_count > 0 %}
+          {{ render_mobile_toc(lab_toc, is_solution=False) }}
+          <article class="sas-doc-article{% if lab_notebook_doc %} sas-doc-article--notebook{% endif %} content-width-{{ layout.content_width }}" data-reading-article>
+            {% if lab_doc and kit_count > 0 %}
             <section class="sas-lab-starter" aria-labelledby="lab-starter-heading">
               <div class="sas-lab-starter-header">
                 <div class="sas-lab-starter-title-group">
@@ -373,12 +407,20 @@
             </section>
             {% endif %}
 
+            {% if lab_doc %}
             <div class="sas-prose content-width-{{ layout.content_width }}">
               {{ lab_doc.html | safe }}
             </div>
+            {% endif %}
+
+            {% if lab_notebook_doc %}
+              {% with notebook_doc=lab_notebook_doc, notebook_role="lab", notebook_config_json=lab_notebook_config_json, notebook_packages=lab_notebook_packages %}
+                {% include "partials/notebook.html" %}
+              {% endwith %}
+            {% endif %}
           </article>
         </div>
-        {{ render_desktop_toc(lab_doc.toc, is_solution=False) }}
+        {{ render_desktop_toc(lab_toc, is_solution=False) }}
       </div>
 
       {% elif tab_item.is_active and tab_item.content_type == "quiz" and quiz_doc %}

@@ -45,6 +45,7 @@ from polymd.markdown import (
     parse_collection,
     parse_lab,
     parse_lesson,
+    parse_notebook,
     parse_page,
     parse_quiz,
     parse_slides,
@@ -473,6 +474,106 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
         if cfg.source is not None:
             scan_markdown_file(cfg.source)
 
+    def check_notebook(rel: str) -> None:
+        try:
+            nb_path = resolve_safe_path(root, rel, must_exist=True)
+        except PathTraversalError as exc:
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="path_traversal",
+                    message=str(exc),
+                    path=rel,
+                    hint=(
+                        "Keep notebook files inside the course root directory "
+                        "without '..' or external symlinks."
+                    ),
+                )
+            )
+            return
+        except FileNotFoundError:
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="missing_file",
+                    message=f"Referenced path does not exist: {rel}",
+                    path=rel,
+                    hint="Create the .ipynb file or update course.yaml.",
+                )
+            )
+            return
+
+        if not nb_path.is_file():
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="invalid_notebook",
+                    message=f"Notebook path exists but is not a file: {rel}",
+                    path=rel,
+                    hint="Point course.yaml to a valid nbformat v4 .ipynb file.",
+                )
+            )
+            return
+
+        try:
+            nb_doc = parse_notebook(nb_path, root)
+        except DocumentParseError as exc:
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="invalid_notebook",
+                    message=str(exc),
+                    path=rel,
+                    hint=(
+                        "Ensure the file is valid UTF-8 JSON conforming to nbformat v4 "
+                        "with a 'cells' array of markdown, code, or raw cells."
+                    ),
+                )
+            )
+            return
+        except OSError as exc:
+            diagnostics.append(
+                Diagnostic(severity="error", code="io_error", message=str(exc), path=rel)
+            )
+            return
+
+        diagnostics.extend(nb_doc.diagnostics)
+
+    def check_notebook_files(files: Sequence[str], *, notebook_rel: str) -> None:
+        for file_rel in files:
+            try:
+                target = resolve_safe_path(root, file_rel, must_exist=False)
+            except PathTraversalError as exc:
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        code="path_traversal",
+                        message=str(exc),
+                        path=file_rel,
+                        hint=(
+                            "Keep notebook files[] entries inside the course root directory "
+                            "without '..' or external symlinks."
+                        ),
+                    )
+                )
+                continue
+            if not target.exists() or not target.is_file():
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        code="missing_notebook_file",
+                        message=(
+                            f"Notebook data file declared for '{notebook_rel}' "
+                            f"does not exist or is not a file: {file_rel}"
+                        ),
+                        path=file_rel,
+                        hint=(
+                            f"Add '{file_rel}' to the course repository or remove it "
+                            f"from files[] in course.yaml."
+                        ),
+                    )
+                )
+
     diagnostics.extend(
         _validate_theme_contrast(
             manifest.theme,
@@ -500,12 +601,21 @@ def _validate_manifest_documents(manifest: CourseManifest, course_root: Path) ->
                 or session.id
             )
             check_slides(slides_label, session.slides)
-        if session.lab is not None:
-            check_lab(session.lab)
+        lab_nb_path = session.lab_notebook_path()
+        if lab_nb_path is not None:
+            check_notebook(lab_nb_path)
+            check_notebook_files(session.lab_files(), notebook_rel=lab_nb_path)
+        lab_md_path = session.lab_markdown_path()
+        if lab_md_path is not None:
+            check_lab(lab_md_path)
         if session.quiz is not None:
             check_quiz(session.quiz)
-        if session.solution is not None:
-            check_solution(session.solution)
+        solution_nb_path = session.solution_notebook_path()
+        if solution_nb_path is not None:
+            check_notebook(solution_nb_path)
+        solution_md_path = session.solution_markdown_path()
+        if solution_md_path is not None:
+            check_solution(solution_md_path)
 
     if manifest.resources is not None:
         for page in manifest.resources.pages:
@@ -666,6 +776,43 @@ def _validate_platform_target(config_path: Path) -> list[Diagnostic]:
             config_path=config_label,
         )
     )
+
+    runtime_cfg = config.platform.python_runtime
+    if runtime_cfg.mode == "local":
+        runtime_dir = runtime_cfg.resolved_local_dir
+        raw_local_dir = runtime_cfg.local_dir or ""
+        if runtime_dir is None or not runtime_dir.exists():
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="missing_python_runtime_dir",
+                    message=(
+                        "platform.python_runtime.local_dir does not exist: "
+                        f"{raw_local_dir}"
+                    ),
+                    path=config_label,
+                    hint=(
+                        "Create the local Pyodide runtime directory or update "
+                        "platform.python_runtime.local_dir in polymd.yaml."
+                    ),
+                )
+            )
+        elif not runtime_dir.is_dir():
+            diagnostics.append(
+                Diagnostic(
+                    severity="error",
+                    code="missing_python_runtime_dir",
+                    message=(
+                        "platform.python_runtime.local_dir is not a directory: "
+                        f"{raw_local_dir}"
+                    ),
+                    path=config_label,
+                    hint=(
+                        "Point platform.python_runtime.local_dir to an extracted "
+                        "Pyodide directory, not a file."
+                    ),
+                )
+            )
 
     for entry in config.courses:
         for field_label, env_name in _iter_course_env_refs(entry):

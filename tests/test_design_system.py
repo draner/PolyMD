@@ -209,6 +209,9 @@ def test_tokens_css_light_and_dark_pairs_pass_wcag_aa() -> None:
         ("--crimson-2", "--bg-card"),
         ("--code-ink", "--code-bg"),
         ("--code-ink", "--code-header-bg"),
+        ("--nb-gutter-ink", "--nb-gutter-bg"),
+        ("--nb-output-ink", "--nb-output-bg"),
+        ("--nb-stderr-ink", "--nb-stderr-bg"),
         ("--topbar-ink", "--topbar-bg"),
         ("--topbar-ink-muted", "--topbar-bg"),
     ]

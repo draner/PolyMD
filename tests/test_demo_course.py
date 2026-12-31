@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
@@ -17,7 +19,9 @@ from polymd.config import (
     LocalCourseSource,
     PlatformConfig,
     PolymdConfig,
+    PythonRuntimeConfig,
     RuntimeSettings,
+    load_course_manifest,
     load_platform_config,
 )
 from polymd.db import SyncStateRepository, create_db_engine, create_session_factory, run_migrations
@@ -61,7 +65,27 @@ def _assert_no_external_cdns(html: str, *, route: str) -> None:
     )
 
 
-def _make_demo_app_inputs(tmp_path: Path) -> tuple[PolymdConfig, RuntimeSettings]:
+def _extract_notebook_config(html: str) -> dict[str, Any]:
+    match = re.search(
+        r'<script\s+type="application/json"\s+data-notebook-config>(.*?)</script>',
+        html,
+        flags=re.DOTALL,
+    )
+    assert match is not None, "Missing <script type='application/json' data-notebook-config>"
+    return json.loads(match.group(1))  # type: ignore[no-any-return]
+
+
+def _assert_no_coop_coep(headers: Any) -> None:
+    lower_headers = {k.lower() for k in headers}
+    assert "cross-origin-opener-policy" not in lower_headers
+    assert "cross-origin-embedder-policy" not in lower_headers
+
+
+def _make_demo_app_inputs(
+    tmp_path: Path,
+    *,
+    python_runtime: PythonRuntimeConfig | None = None,
+) -> tuple[PolymdConfig, RuntimeSettings]:
     data_dir = tmp_path / "data"
     config = PolymdConfig(
         platform=PlatformConfig(
@@ -70,6 +94,7 @@ def _make_demo_app_inputs(tmp_path: Path) -> tuple[PolymdConfig, RuntimeSettings
             default_language="en",
             data_dir=str(data_dir),
             sync_on_startup=False,
+            python_runtime=python_runtime or PythonRuntimeConfig(),
         ),
         courses=[
             CourseEntry(
@@ -124,6 +149,17 @@ def test_polymd_yaml_example_loads_with_env_refs_only_and_syncs_local_demo(tmp_p
     assert isinstance(demo_entry.source, LocalCourseSource)
     assert demo_entry.source.resolved_path == DEMO_COURSE_DIR.resolve()
     assert len(local_courses) >= 1
+
+    # Confirm platform.python_runtime opts into cdn mode with allow_pypi: true
+    # and documents offline disabled and air-gapped local modes.
+    rt = config.platform.python_runtime
+    assert rt.mode == "cdn"
+    assert rt.allow_pypi is True
+    assert rt.cdn_url is not None and rt.cdn_url.endswith("/")
+    assert 'mode: "disabled"' in raw_text
+    assert 'mode: "local"' in raw_text
+    assert "local_dir" in raw_text
+    assert "wheels/" in raw_text
 
     # Confirm CourseSyncService recognizes the local demo-course entry cleanly.
     db_url = f"sqlite:///{(tmp_path / 'sync.db').resolve().as_posix()}"
@@ -368,3 +404,187 @@ def test_demo_course_downloads_collection_search_and_quiz_grading(tmp_path: Path
             },
         )
         assert dup_resp.status_code == 409
+
+
+def test_demo_course_preserves_s1_s2_and_serves_s3_notebooks_in_all_modes(tmp_path: Path) -> None:
+    manifest = load_course_manifest(DEMO_COURSE_DIR / "course.yaml")
+    session_ids = [s.id for s in manifest.sessions]
+    assert session_ids == ["s1", "s2", "s3"]
+
+    # s1 and s2 remain classic Markdown/Marp sessions untouched.
+    s1 = manifest.get_session("s1")
+    s2 = manifest.get_session("s2")
+    s3 = manifest.get_session("s3")
+    assert s1 is not None and s1.lab == "labs/01_tooling_lab.md"
+    assert s1.solution == "solutions/01_tooling_solution.md"
+    assert s2 is not None and s2.solution == "solutions/02_quality_solution.md"
+    assert s3 is not None
+    assert s3.lab_notebook_path() == "labs/03_data_analysis.ipynb"
+    assert s3.lab_markdown_path() == "labs/03_data_analysis_instructions.md"
+    assert s3.solution_notebook_path() == "solutions/03_data_analysis_solution.ipynb"
+    assert manifest.merged_lab_packages(s3) == ("numpy", "matplotlib", "tabulate")
+    assert s3.lab_files() == ("labs/data/measurements.csv",)
+
+    # 1. Default disabled mode: read-only, zero external CDNs, downloads & mounted CSV work.
+    disabled_config, disabled_settings = _make_demo_app_inputs(tmp_path / "disabled")
+    with TestClient(create_app(disabled_config, disabled_settings, run_startup_sync=False)) as client:
+        for route in (
+            "/c/demo-course/session/s3",
+            "/c/demo-course/session/s3?tab=lab",
+            "/c/demo-course/session/s3?tab=solution",
+        ):
+            resp = client.get(route)
+            assert resp.status_code == 200, f"Route {route} returned {resp.status_code}"
+            _assert_no_external_cdns(resp.text, route=route)
+            _assert_no_coop_coep(resp.headers)
+
+        lab_html = client.get("/c/demo-course/session/s3?tab=lab").text
+        lab_cfg = _extract_notebook_config(lab_html)
+        assert lab_cfg["mode"] == "disabled"
+        assert lab_cfg["runtimeBaseUrl"] is None
+        assert lab_cfg["workerUrl"] is None
+        assert lab_cfg["allowPypi"] is False
+        assert lab_cfg["packages"] == ["numpy", "matplotlib", "tabulate"]
+        assert lab_cfg["files"] == [
+            {
+                "path": "labs/data/measurements.csv",
+                "url": "/c/demo-course/session/s3/notebook/lab/files/labs/data/measurements.csv",
+            }
+        ]
+        # Verify protected setup cell metadata is preserved.
+        assert any(
+            cell.get("cell_type") == "code"
+            and cell.get("editable") is False
+            and cell.get("deletable") is False
+            for cell in lab_cfg["cells"]
+        )
+
+        # Conditional KaTeX loads for math in s3 Markdown cells.
+        assert "vendor/katex/katex.min.js" in lab_html
+
+        sol_html = client.get("/c/demo-course/session/s3?tab=solution").text
+        sol_cfg = _extract_notebook_config(sol_html)
+        assert sol_cfg["mode"] == "disabled"
+        assert sol_cfg["runtimeBaseUrl"] is None
+        assert sol_cfg["workerUrl"] is None
+        assert sol_cfg["packages"] == ["numpy", "matplotlib", "tabulate"]
+        assert sol_cfg["files"] == [
+            {
+                "path": "labs/data/measurements.csv",
+                "url": "/c/demo-course/session/s3/notebook/solution/files/labs/data/measurements.csv",
+            }
+        ]
+
+        # .ipynb downloads serve original nbformat v4 notebooks.
+        lab_dl = client.get("/c/demo-course/download/session/s3/lab/notebook")
+        assert lab_dl.status_code == 200
+        assert lab_dl.headers["content-type"].startswith("application/x-ipynb+json")
+        lab_ipynb = lab_dl.json()
+        assert lab_ipynb["nbformat"] == 4
+
+        sol_dl = client.get("/c/demo-course/download/session/s3/solution")
+        assert sol_dl.status_code == 200
+        assert sol_dl.headers["content-type"].startswith("application/x-ipynb+json")
+        sol_ipynb = sol_dl.json()
+        assert sol_ipynb["nbformat"] == 4
+
+        # Mounted CSV dataset route serves text/csv cleanly.
+        csv_resp = client.get(
+            "/c/demo-course/session/s3/notebook/lab/files/labs/data/measurements.csv"
+        )
+        assert csv_resp.status_code == 200
+        assert csv_resp.headers["content-type"].startswith("text/csv")
+        assert "team,session,score,duration_min,tests_passed" in csv_resp.text
+        assert "team-alpha" in csv_resp.text
+
+        sol_csv_resp = client.get(
+            "/c/demo-course/session/s3/notebook/solution/files/labs/data/measurements.csv"
+        )
+        assert sol_csv_resp.status_code == 200
+        assert sol_csv_resp.headers["content-type"].startswith("text/csv")
+        assert "team-alpha" in sol_csv_resp.text
+
+        # Course Search indexes s3 Markdown cells and instructions, not code cell internals.
+        md_search = client.get("/api/c/demo-course/search", params={"q": "measurements"})
+        assert md_search.status_code == 200
+        md_urls = [
+            item["url"]
+            for group in md_search.json()["groups"]
+            for item in group["items"]
+        ]
+        assert "/c/demo-course/session/s3?tab=lab" in md_urls
+
+        sol_search = client.get("/api/c/demo-course/search", params={"q": "reference walkthrough"})
+        assert sol_search.status_code == 200
+        sol_urls = [
+            item["url"]
+            for group in sol_search.json()["groups"]
+            for item in group["items"]
+        ]
+        assert "/c/demo-course/session/s3?tab=solution" in sol_urls
+
+        code_leak_search = client.get("/api/c/demo-course/search", params={"q": "load_cohort_rows"})
+        assert code_leak_search.status_code == 200
+        assert code_leak_search.json()["total"] == 0
+
+        # Drip-locking s3 solution hides it from student Course Search.
+        admin_login = client.post("/login", data={"password": "demo-admin-key"}, follow_redirects=False)
+        assert admin_login.status_code == 303
+        toggle = client.post(
+            "/api/c/demo-course/admin/toggle",
+            json={"session_id": "s3", "content_type": "solution", "is_visible": False},
+        )
+        assert toggle.status_code == 200
+        client.cookies.clear()
+
+        locked_search = client.get("/api/c/demo-course/search", params={"q": "reference walkthrough"})
+        assert locked_search.status_code == 200
+        locked_urls = [
+            item["url"]
+            for group in locked_search.json()["groups"]
+            for item in group["items"]
+        ]
+        assert "/c/demo-course/session/s3?tab=solution" not in locked_urls
+
+        locked_sol_csv = client.get(
+            "/c/demo-course/session/s3/notebook/solution/files/labs/data/measurements.csv"
+        )
+        assert locked_sol_csv.status_code == 403
+
+    # 2. Local mode: points to /runtime/pyodide/ and serves self-hosted assets.
+    pyodide_dir = tmp_path / "pyodide"
+    pyodide_dir.mkdir()
+    (pyodide_dir / "pyodide.js").write_text("// stub\n", encoding="utf-8")
+    local_config, local_settings = _make_demo_app_inputs(
+        tmp_path / "local",
+        python_runtime=PythonRuntimeConfig(
+            mode="local",
+            local_dir=str(pyodide_dir),
+            resolved_local_dir=pyodide_dir.resolve(),
+        ),
+    )
+    with TestClient(create_app(local_config, local_settings, run_startup_sync=False)) as client:
+        resp = client.get("/c/demo-course/session/s3?tab=lab")
+        assert resp.status_code == 200
+        _assert_no_coop_coep(resp.headers)
+        cfg = _extract_notebook_config(resp.text)
+        assert cfg["mode"] == "local"
+        assert cfg["runtimeBaseUrl"] == "/runtime/pyodide/"
+        assert cfg["workerUrl"] == "/static/js/pyodide-worker.js"
+        assert cfg["allowPypi"] is False
+        assert client.get("/runtime/pyodide/pyodide.js").status_code == 200
+
+    # 3. CDN mode (matching polymd.yaml.example): emits pinned CDN URL and allowPypi=true.
+    cdn_config, cdn_settings = _make_demo_app_inputs(
+        tmp_path / "cdn",
+        python_runtime=PythonRuntimeConfig(mode="cdn", allow_pypi=True),
+    )
+    with TestClient(create_app(cdn_config, cdn_settings, run_startup_sync=False)) as client:
+        resp = client.get("/c/demo-course/session/s3?tab=lab")
+        assert resp.status_code == 200
+        _assert_no_coop_coep(resp.headers)
+        cfg = _extract_notebook_config(resp.text)
+        assert cfg["mode"] == "cdn"
+        assert cfg["runtimeBaseUrl"] is not None and cfg["runtimeBaseUrl"].endswith("/")
+        assert cfg["workerUrl"] == "/static/js/pyodide-worker.js"
+        assert cfg["allowPypi"] is True

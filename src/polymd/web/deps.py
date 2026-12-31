@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import html as html_lib
+import json
 import mimetypes
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -26,11 +28,13 @@ from polymd.auth import (
     extract_client_ip,
 )
 from polymd.config import (
+    DEFAULT_PYODIDE_CDN_URL,
     ConfigError,
     CourseEntry,
     CourseManifest,
     PathTraversalError,
     PlatformThemeConfig,
+    PythonRuntimeConfig,
     ThemeConfig,
     accessible_ink,
     compute_accessible_dark_accent,
@@ -40,7 +44,7 @@ from polymd.config import (
 )
 from polymd.db import SessionDripSpec
 from polymd.i18n import t
-from polymd.markdown import RenderLabels
+from polymd.markdown import NotebookDocument, RenderLabels
 
 if TYPE_CHECKING:
     from polymd.web.app import AppState
@@ -178,12 +182,20 @@ def _resolve_active_role(
 
 
 def guess_asset_media_type(target: Path) -> str:
-    """Return an explicit MIME type for local branding and course assets."""
+    """Return an explicit MIME type for local branding, runtime, and course assets."""
     suffix = target.suffix.lower()
     if suffix == ".svg":
         return "image/svg+xml"
     if suffix == ".ico":
         return "image/x-icon"
+    if suffix == ".wasm":
+        return "application/wasm"
+    if suffix in {".js", ".mjs"}:
+        return "text/javascript"
+    if suffix == ".json":
+        return "application/json"
+    if suffix == ".csv":
+        return "text/csv"
     guessed_type, _ = mimetypes.guess_type(target.name)
     return guessed_type or "application/octet-stream"
 
@@ -217,6 +229,8 @@ def serve_confined_asset(
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403")) from exc
 
     if not target.is_relative_to(resolved_root):
+        raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
+    if any(part.startswith(".") for part in target.relative_to(resolved_root).parts):
         raise HTTPException(status_code=403, detail=t(lang, "errors.message_403"))
     if not target.is_file():
         raise HTTPException(status_code=404, detail=t(lang, "errors.asset_not_found"))
@@ -492,6 +506,159 @@ def build_course_context(
     }
 
 
+PYODIDE_LOCAL_BASE_URL = "/runtime/pyodide/"
+PYODIDE_WORKER_URL = "/static/js/pyodide-worker.js"
+
+
+def resolve_notebook_runtime_urls(
+    runtime_cfg: PythonRuntimeConfig,
+) -> tuple[str | None, str | None]:
+    """Return ``(runtime_base_url, worker_url)`` for the active Python Runtime mode."""
+    if runtime_cfg.mode == "local":
+        return (PYODIDE_LOCAL_BASE_URL, PYODIDE_WORKER_URL)
+    if runtime_cfg.mode == "cdn":
+        base_url = runtime_cfg.cdn_url or DEFAULT_PYODIDE_CDN_URL
+        if not base_url.endswith("/"):
+            base_url = f"{base_url}/"
+        return (base_url, PYODIDE_WORKER_URL)
+    return (None, None)
+
+
+def build_notebook_mounted_files(
+    course_slug: str,
+    session_id: str,
+    role: str,
+    declared_files: Sequence[str],
+) -> list[dict[str, str]]:
+    """Build ``{path, url}`` entries for declared notebook ``files[]``."""
+    slug_segment = quote(course_slug, safe="")
+    session_segment = quote(session_id, safe="")
+    return [
+        {
+            "path": rel_path,
+            "url": (
+                f"/c/{slug_segment}/session/{session_segment}"
+                f"/notebook/{role}/files/{quote(rel_path, safe='/')}"
+            ),
+        }
+        for rel_path in declared_files
+    ]
+
+
+def build_notebook_config_payload(
+    *,
+    notebook_doc: NotebookDocument,
+    mode: str,
+    allow_pypi: bool,
+    packages: tuple[str, ...] | list[str],
+    course_slug: str,
+    session_id: str,
+    role: str,
+    download_original_url: str,
+    export_filename: str,
+    lang: str,
+    runtime_base_url: str | None = None,
+    worker_url: str | None = None,
+    files: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build the JSON contract consumed by ``<script type="application/json" data-notebook-config>``."""
+    return {
+        "mode": mode,
+        "runtimeBaseUrl": runtime_base_url,
+        "workerUrl": worker_url,
+        "allowPypi": allow_pypi,
+        "packages": list(packages),
+        "files": list(files) if files is not None else [],
+        "courseSlug": course_slug,
+        "sessionId": session_id,
+        "role": role,
+        "sourceSha256": notebook_doc.source_sha256,
+        "language": notebook_doc.language,
+        "kernelDisplayName": notebook_doc.kernel_display_name or notebook_doc.language,
+        "downloadOriginalUrl": download_original_url,
+        "exportFilename": export_filename,
+        "cells": notebook_doc.to_config_cells(),
+        "strings": {
+            "titleLab": t(lang, "notebook.title_lab"),
+            "titleSolution": t(lang, "notebook.title_solution"),
+            "downloadOriginal": t(lang, "notebook.download_original"),
+            "cellCountOne": t(lang, "notebook.cell_count_one"),
+            "cellCountMany": t(lang, "notebook.cell_count_many"),
+            "cellLocked": t(lang, "notebook.cell_locked"),
+            "outputLabel": t(lang, "notebook.output_label"),
+            "outputStderr": t(lang, "notebook.output_stderr"),
+            "outputError": t(lang, "notebook.output_error"),
+            "disabledNoticeTitle": t(lang, "notebook.disabled_notice_title"),
+            "disabledNoticeBody": t(lang, "notebook.disabled_notice_body"),
+            "addCell": t(lang, "notebook.add_cell"),
+            "addCellBelow": t(lang, "notebook.add_cell_below"),
+            "deleteCell": t(lang, "notebook.delete_cell"),
+            "resetCell": t(lang, "notebook.reset_cell"),
+            "resetNotebook": t(lang, "notebook.reset_notebook"),
+            "clearOutputs": t(lang, "notebook.clear_outputs"),
+            "outputsCleared": t(lang, "notebook.outputs_cleared"),
+            "resetConfirmTitle": t(lang, "notebook.reset_confirm_title"),
+            "resetConfirmBody": t(lang, "notebook.reset_confirm_body"),
+            "resetConfirmCancel": t(lang, "notebook.reset_confirm_cancel"),
+            "resetConfirmAction": t(lang, "notebook.reset_confirm_action"),
+            "resetCellConfirmTitle": t(lang, "notebook.reset_cell_confirm_title"),
+            "resetCellConfirmBody": t(lang, "notebook.reset_cell_confirm_body"),
+            "resetCellConfirmAction": t(lang, "notebook.reset_cell_confirm_action"),
+            "exportNotebook": t(lang, "notebook.export_notebook"),
+            "exportDraft": t(lang, "notebook.export_draft"),
+            "conflictTitle": t(lang, "notebook.conflict_title"),
+            "conflictBody": t(lang, "notebook.conflict_body"),
+            "conflictLoadNew": t(lang, "notebook.conflict_load_new"),
+            "conflictLoadedNew": t(lang, "notebook.conflict_loaded_new"),
+            "runCell": t(lang, "notebook.run_cell"),
+            "runAll": t(lang, "notebook.run_all"),
+            "restartKernel": t(lang, "notebook.restart_kernel"),
+            "statusIdle": t(lang, "notebook.status_idle"),
+            "statusLoading": t(lang, "notebook.status_loading"),
+            "statusReady": t(lang, "notebook.status_ready"),
+            "statusRunning": t(lang, "notebook.status_running"),
+            "statusError": t(lang, "notebook.status_error"),
+            "editorLabel": t(lang, "notebook.editor_label"),
+            "temporaryCell": t(lang, "notebook.temporary_cell"),
+            "modifiedBadge": t(lang, "notebook.modified_badge"),
+            "escapeHint": t(lang, "notebook.escape_hint"),
+            "cellResetDone": t(lang, "notebook.cell_reset_done"),
+            "notebookResetDone": t(lang, "notebook.notebook_reset_done"),
+            "cellAdded": t(lang, "notebook.cell_added"),
+            "cellDeleted": t(lang, "notebook.cell_deleted"),
+            "draftRestored": t(lang, "notebook.draft_restored"),
+            "draftExported": t(lang, "notebook.draft_exported"),
+            "notebookExported": t(lang, "notebook.notebook_exported"),
+            "outputImageAlt": t(lang, "notebook.output_image_alt"),
+            "executionCountEmpty": t(lang, "notebook.execution_count_empty"),
+            "cellRaw": t(lang, "notebook.cell_raw"),
+            "startPython": t(lang, "notebook.start_python"),
+            "statusLoadingPyodide": t(lang, "notebook.status_loading_pyodide"),
+            "statusInstallingPackages": t(lang, "notebook.status_installing_packages"),
+            "statusMountingFiles": t(lang, "notebook.status_mounting_files"),
+            "statusRestarting": t(lang, "notebook.status_restarting"),
+            "statusErrorInit": t(lang, "notebook.status_error_init"),
+            "runtimeNotInitialized": t(lang, "notebook.runtime_not_initialized"),
+            "inputUnsupported": t(lang, "notebook.input_unsupported"),
+            "packageErrorLocal": t(lang, "notebook.package_error_local"),
+            "packageErrorPypiDisabled": t(lang, "notebook.package_error_pypi_disabled"),
+            "mountFileError": t(lang, "notebook.mount_file_error"),
+        },
+    }
+
+
+def serialize_notebook_config_json(payload: Mapping[str, Any]) -> str:
+    """Serialize JSON safely for embedding inside a ``<script type="application/json">`` element."""
+    raw = json.dumps(payload, ensure_ascii=False)
+    return (
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def render_template(
     request: Request,
     template_name: str,
@@ -500,6 +667,7 @@ def render_template(
     status_code: int = 200,
     needs_mermaid: bool = False,
     needs_katex: bool = False,
+    needs_notebook: bool = False,
 ) -> HTMLResponse:
     """Render a Jinja2 template with consistent PolyMD base layout context."""
     state = get_state(request)
@@ -528,6 +696,7 @@ def render_template(
         "current_path": request.url.path,
         "needs_mermaid": needs_mermaid,
         "needs_katex": needs_katex,
+        "needs_notebook": needs_notebook,
         **context,
     }
     return templates.TemplateResponse(request, template_name, merged, status_code=status_code)

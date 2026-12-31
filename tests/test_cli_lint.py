@@ -582,3 +582,392 @@ def test_validate_platform_and_course_override_flags(tmp_path: Path) -> None:
     assert missing_payload["mode"] == "platform"
     assert missing_payload["valid"] is False
     assert missing_payload["diagnostics"][0]["code"] == "missing_platform_config"
+
+
+def _write_valid_notebook(path: Path, *, title: str = "Notebook", extra_text: str = "") -> None:
+    payload = {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+            "kernelspec": {
+                "name": "python3",
+                "display_name": "Python 3",
+                "language": "python",
+            }
+        },
+        "cells": [
+            {
+                "id": "md-1",
+                "cell_type": "markdown",
+                "metadata": {},
+                "source": f"# {title}\n\n{extra_text}\n",
+            },
+            {
+                "id": "code-1",
+                "cell_type": "code",
+                "execution_count": None,
+                "metadata": {},
+                "source": "x = 1\n",
+                "outputs": [],
+            },
+        ],
+    }
+    _write(path, json.dumps(payload, indent=2))
+
+
+def test_validate_accepts_valid_notebook_lab_extended_and_solution(tmp_path: Path) -> None:
+    course_dir = tmp_path / "nb-valid"
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Notebooks Course"
+language: "en"
+notebooks:
+  packages:
+    - "numpy>=1.26"
+sessions:
+  - id: "s1"
+    title: "Standalone"
+    lab: "labs/s1.ipynb"
+    solution: "solutions/s1.ipynb"
+  - id: "s2"
+    title: "Extended"
+    lab:
+      notebook: "labs/s2.ipynb"
+      instructions: "labs/s2_instructions.md"
+      packages:
+        - "matplotlib"
+      files:
+        - "labs/data/sample.csv"
+""",
+    )
+    _write_valid_notebook(course_dir / "labs/s1.ipynb", title="Lab 1")
+    _write_valid_notebook(course_dir / "solutions/s1.ipynb", title="Solution 1")
+    _write_valid_notebook(course_dir / "labs/s2.ipynb", title="Lab 2")
+    _write(course_dir / "labs/s2_instructions.md", "---\ntitle: Guide\n---\n# Guide\n")
+    _write(course_dir / "labs/data/sample.csv", "a,b\n1,2\n")
+
+    res = runner.invoke(app, ["validate", "--strict", "--format", "json", str(course_dir)])
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["valid"] is True
+    assert payload["errors"] == 0
+    assert payload["warnings"] == 0
+
+
+@pytest.mark.parametrize(
+    "case_name,content,expected_substring",
+    [
+        ("malformed_json", "{not valid json", "json"),
+        ("unsupported_nbformat", json.dumps({"nbformat": 3, "cells": []}), "nbformat"),
+        ("cells_not_list", json.dumps({"nbformat": 4, "cells": {}}), "cells"),
+        ("cell_not_object", json.dumps({"nbformat": 4, "cells": ["bad"]}), "object"),
+        (
+            "invalid_cell_type",
+            json.dumps({"nbformat": 4, "cells": [{"cell_type": "widget", "source": ""}]}),
+            "cell_type",
+        ),
+        (
+            "invalid_cell_source",
+            json.dumps({"nbformat": 4, "cells": [{"cell_type": "code", "source": 123}]}),
+            "source",
+        ),
+    ],
+)
+def test_validate_reports_invalid_notebook_errors(
+    tmp_path: Path,
+    case_name: str,
+    content: str,
+    expected_substring: str,
+) -> None:
+    course_dir = tmp_path / f"nb-bad-{case_name}"
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Invalid Notebook"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab: "labs/s1.ipynb"
+""",
+    )
+    _write(course_dir / "labs/s1.ipynb", content)
+
+    json_res = runner.invoke(app, ["validate", "--format", "json", str(course_dir)])
+    assert json_res.exit_code == 1
+    payload = json.loads(json_res.stdout)
+    assert payload["valid"] is False
+    assert payload["errors"] == 1
+    diag = payload["diagnostics"][0]
+    assert diag["severity"] == "error"
+    assert diag["code"] == "invalid_notebook"
+    assert diag["path"] == "labs/s1.ipynb"
+    assert expected_substring in diag["message"].lower()
+    assert diag["hint"]
+
+    text_res = runner.invoke(app, ["validate", str(course_dir)])
+    assert text_res.exit_code == 1
+    assert "invalid_notebook" in text_res.output
+    assert "labs/s1.ipynb" in text_res.output
+    assert "Hint:" in text_res.output
+
+
+def test_validate_reports_invalid_solution_notebook_missing_files_and_bad_packages(
+    tmp_path: Path,
+) -> None:
+    course_dir = tmp_path / "nb-missing-and-sol"
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Notebook Errors"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab:
+      notebook: "labs/s1.ipynb"
+      files:
+        - "labs/data/missing.csv"
+    solution: "solutions/missing.ipynb"
+  - id: "s2"
+    title: "S2"
+    solution: "solutions/bad.ipynb"
+""",
+    )
+    _write_valid_notebook(course_dir / "labs/s1.ipynb", title="Lab 1")
+    _write(course_dir / "solutions/bad.ipynb", json.dumps({"nbformat": 2, "cells": []}))
+    (course_dir / "labs/data_dir").mkdir(parents=True, exist_ok=True)
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Notebook Errors"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab:
+      notebook: "labs/s1.ipynb"
+      files:
+        - "labs/data/missing.csv"
+        - "labs/data_dir"
+    solution: "solutions/missing.ipynb"
+  - id: "s2"
+    title: "S2"
+    solution: "solutions/bad.ipynb"
+""",
+    )
+
+    res = runner.invoke(app, ["validate", "--format", "json", str(course_dir)])
+    assert res.exit_code == 1
+    payload = json.loads(res.stdout)
+    by_pair = {(d["path"], d["code"]) for d in payload["diagnostics"]}
+    assert ("labs/data/missing.csv", "missing_notebook_file") in by_pair
+    assert ("labs/data_dir", "missing_notebook_file") in by_pair
+    assert ("solutions/missing.ipynb", "missing_file") in by_pair
+    assert ("solutions/bad.ipynb", "invalid_notebook") in by_pair
+
+    text_res = runner.invoke(app, ["validate", str(course_dir)])
+    assert text_res.exit_code == 1
+    assert "missing_notebook_file" in text_res.output
+    assert "invalid_notebook" in text_res.output
+
+    # Invalid packages[] syntax in course.yaml (course-level and session-level)
+    for yaml_snippet in (
+        'notebooks:\n  packages:\n    - "numpy; rm -rf /"\n',
+        'sessions:\n  - id: "s1"\n    title: "S1"\n    lab:\n      notebook: "labs/s1.ipynb"\n      packages:\n        - "bad pkg!!"\n',
+    ):
+        bad_pkg_dir = tmp_path / f"bad-pkg-{hash(yaml_snippet) & 0xFFFF}"
+        _write_valid_notebook(bad_pkg_dir / "labs/s1.ipynb")
+        body = (
+            'schema_version: "1"\ntitle: "Bad Pkg"\nlanguage: "en"\n'
+            + (yaml_snippet + 'sessions: []\n' if yaml_snippet.startswith("notebooks:") else yaml_snippet)
+        )
+        _write(bad_pkg_dir / "course.yaml", body)
+        pkg_res = runner.invoke(app, ["validate", "--format", "json", str(bad_pkg_dir)])
+        assert pkg_res.exit_code == 1
+        pkg_payload = json.loads(pkg_res.stdout)
+        assert pkg_payload["diagnostics"][0]["code"] == "invalid_course_manifest"
+        assert "package specifier" in pkg_payload["diagnostics"][0]["message"].lower()
+
+
+def test_validate_warns_oversized_notebook_and_fails_strict(tmp_path: Path) -> None:
+    from polymd.markdown import MAX_NOTEBOOK_BYTES
+
+    course_dir = tmp_path / "nb-oversized"
+    _write(
+        course_dir / "course.yaml",
+        """schema_version: "1"
+title: "Oversized"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab: "labs/big.ipynb"
+""",
+    )
+    _write_valid_notebook(
+        course_dir / "labs/big.ipynb",
+        title="Big Notebook",
+        extra_text="A" * (MAX_NOTEBOOK_BYTES + 1024),
+    )
+
+    normal = runner.invoke(app, ["validate", "--format", "json", str(course_dir)])
+    assert normal.exit_code == 0, normal.output
+    payload = json.loads(normal.stdout)
+    assert payload["valid"] is True
+    assert payload["errors"] == 0
+    assert payload["warnings"] == 1
+    assert payload["diagnostics"][0]["code"] == "oversized_notebook"
+    assert payload["diagnostics"][0]["path"] == "labs/big.ipynb"
+    assert payload["diagnostics"][0]["hint"]
+
+    strict = runner.invoke(app, ["validate", "--strict", "--format", "json", str(course_dir)])
+    assert strict.exit_code == 1
+    assert json.loads(strict.stdout)["valid"] is False
+
+    text_res = runner.invoke(app, ["validate", str(course_dir)])
+    assert text_res.exit_code == 0
+    assert "oversized_notebook" in text_res.output
+    assert "Hint:" in text_res.output
+
+
+def test_validate_notebook_path_confinement_rejects_escape_and_symlink(
+    tmp_path: Path,
+) -> None:
+    outside_nb = tmp_path / "outside.ipynb"
+    _write_valid_notebook(outside_nb, title="Outside")
+    outside_csv = tmp_path / "outside.csv"
+    _write(outside_csv, "a\n1\n")
+
+    # Manifest-level .. traversal rejected by schema
+    trav_dir = tmp_path / "nb-traversal"
+    _write(
+        trav_dir / "course.yaml",
+        """schema_version: "1"
+title: "Traversal"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab: "../outside.ipynb"
+""",
+    )
+    trav_res = runner.invoke(app, ["validate", "--format", "json", str(trav_dir)])
+    assert trav_res.exit_code == 1
+    assert json.loads(trav_res.stdout)["diagnostics"][0]["code"] == "invalid_course_manifest"
+
+    # Symlink escapes on .ipynb and files[] caught by resolve_safe_path
+    sym_dir = tmp_path / "nb-symlink"
+    (sym_dir / "labs").mkdir(parents=True, exist_ok=True)
+    _write(
+        sym_dir / "course.yaml",
+        """schema_version: "1"
+title: "Symlink"
+language: "en"
+sessions:
+  - id: "s1"
+    title: "S1"
+    lab:
+      notebook: "labs/escape.ipynb"
+      files:
+        - "labs/escape.csv"
+""",
+    )
+    try:
+        (sym_dir / "labs/escape.ipynb").symlink_to(outside_nb)
+        (sym_dir / "labs/escape.csv").symlink_to(outside_csv)
+    except OSError:
+        return  # Symlinks not permitted on this host
+
+    sym_res = runner.invoke(app, ["validate", "--format", "json", str(sym_dir)])
+    assert sym_res.exit_code == 1
+    sym_payload = json.loads(sym_res.stdout)
+    pairs = {(d["path"], d["code"]) for d in sym_payload["diagnostics"]}
+    assert ("labs/escape.ipynb", "path_traversal") in pairs
+    assert ("labs/escape.csv", "path_traversal") in pairs
+
+
+def test_validate_platform_python_runtime_local_dir(tmp_path: Path) -> None:
+    runtime_dir = tmp_path / "pyodide-local"
+    runtime_dir.mkdir(parents=True)
+    not_a_dir = tmp_path / "pyodide.tar.bz2"
+    _write(not_a_dir, "archive placeholder")
+
+    # Valid existing directory
+    ok_cfg = tmp_path / "ok.yaml"
+    _write(
+        ok_cfg,
+        """platform:
+  title: "Local Runtime OK"
+  python_runtime:
+    mode: "local"
+    local_dir: "./pyodide-local"
+courses: []
+""",
+    )
+    ok_res = runner.invoke(app, ["validate", "--strict", "--format", "json", str(ok_cfg)])
+    assert ok_res.exit_code == 0, ok_res.output
+    assert json.loads(ok_res.stdout)["valid"] is True
+
+    # Missing directory
+    missing_cfg = tmp_path / "missing-rt.yaml"
+    _write(
+        missing_cfg,
+        """platform:
+  title: "Missing Runtime"
+  python_runtime:
+    mode: "local"
+    local_dir: "./does-not-exist"
+courses: []
+""",
+    )
+    miss_json = runner.invoke(app, ["validate", "--format", "json", str(missing_cfg)])
+    assert miss_json.exit_code == 1
+    miss_payload = json.loads(miss_json.stdout)
+    assert miss_payload["valid"] is False
+    assert miss_payload["errors"] == 1
+    diag = miss_payload["diagnostics"][0]
+    assert diag["severity"] == "error"
+    assert diag["code"] == "missing_python_runtime_dir"
+    assert diag["path"] == "missing-rt.yaml"
+    assert diag["hint"]
+
+    miss_text = runner.invoke(app, ["validate", str(missing_cfg)])
+    assert miss_text.exit_code == 1
+    assert "missing_python_runtime_dir" in miss_text.output
+    assert "Hint:" in miss_text.output
+
+    # Path exists but is a file, not a directory
+    file_cfg = tmp_path / "file-rt.yaml"
+    _write(
+        file_cfg,
+        """platform:
+  title: "File Runtime"
+  python_runtime:
+    mode: "local"
+    local_dir: "./pyodide.tar.bz2"
+courses: []
+""",
+    )
+    file_res = runner.invoke(app, ["validate", "--format", "json", str(file_cfg)])
+    assert file_res.exit_code == 1
+    file_payload = json.loads(file_res.stdout)
+    assert file_payload["diagnostics"][0]["code"] == "missing_python_runtime_dir"
+    assert "not a directory" in file_payload["diagnostics"][0]["message"].lower()
+
+    # disabled and cdn modes do not require local_dir
+    for mode in ("disabled", "cdn"):
+        other_cfg = tmp_path / f"{mode}.yaml"
+        _write(
+            other_cfg,
+            f"""platform:
+  title: "{mode}"
+  python_runtime:
+    mode: "{mode}"
+courses: []
+""",
+        )
+        other_res = runner.invoke(app, ["validate", "--strict", "--format", "json", str(other_cfg)])
+        assert other_res.exit_code == 0, other_res.output

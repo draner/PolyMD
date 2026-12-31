@@ -1,5 +1,7 @@
 # Specification: `course.yaml` (Course Manifest)
 
+> New to authoring courses? See the end-to-end tutorial in [`../guides/creating-a-course.md`](../guides/creating-a-course.md); this file is the normative field reference.
+
 Every Course Source must provide a `course.yaml` file at its root (or configured `subdir`). All relative file paths inside `course.yaml` are resolved relative to the directory containing `course.yaml` and cannot escape it.
 
 Every content section (`slides`, `lab`, `quiz`, `solution`, `resources`, `assessments`) is **optional**. Unconfigured sections are automatically hidden from the UI.
@@ -42,6 +44,9 @@ defaults:
   first_session_open: true # Opens lesson/slides/lab/quiz (keeps solution locked)
   unlock_all: false
 
+notebooks: # Optional course-level Python Notebook settings
+  packages: [] # Default Pyodide/pure-Python package specifiers merged with session labs
+
 sessions:
   - id: "s1"
     label: "Session 1" # Optional display badge (defaults to "Session {index}" / "Séance {index}")
@@ -64,6 +69,15 @@ sessions:
     duration: "1h30"
     lesson: "lessons/bonus_cli.md"
     solution: "solutions/bonus_cli_solution.md"
+
+  - id: "s2-notebook"
+    title: "Interactive Python Notebook Lab"
+    lab: # Polymorphic: .md string, .ipynb string, or structured object
+      notebook: "labs/02_analysis.ipynb"
+      instructions: "labs/02_instructions.md" # Optional Markdown instructions & Starter Kit
+      packages: ["matplotlib"] # Merged deduplicated after notebooks.packages
+      files: ["labs/data/sample.csv"] # Optional relative non-dotfile paths
+    solution: "solutions/02_analysis_solution.ipynb" # Accepts .md or .ipynb
 
 resources:
   pages:
@@ -117,6 +131,7 @@ assessments:
 | `layout.content_width` | `"standard" \| "wide"` | No (`"standard"`) | `(v0.2.0)` Reading column width preset for long-form content. |
 | `defaults.first_session_open` | `bool` | No (`true`) | When initializing Drip Content, open the first session's `lesson`, `slides`, `lab`, and `quiz` (leaving `solution` locked). |
 | `defaults.unlock_all` | `bool` | No (`false`) | When initializing Drip Content, unlock all sessions and content types. |
+| `notebooks.packages` | `list[string]` | No (`[]`) | Default Python package specifiers (PEP 440-style name + optional version constraint; URLs and shell metacharacters rejected) merged with session notebook labs in first-seen order without duplicates. |
 
 ### `sessions[]`
 
@@ -129,9 +144,9 @@ assessments:
 | `duration` | `string` | No (`""`) | Session duration label. |
 | `lesson` | `string \| null` | No | Relative path to a `lesson` Markdown file. |
 | `slides` | `object \| null` | No | `{ source?: str, html?: str, pdf?: str }` — paths to Marp files. |
-| `lab` | `string \| null` | No | Relative path to a `lab` Markdown file. |
+| `lab` | `string \| object \| null` | No | Relative path to a `lab` Markdown file (`.md`), a standalone **Python Notebook** (`.ipynb`), or `{ notebook, instructions?, packages?, files? }`. Keeps the canonical `lab` **Content Type**. |
 | `quiz` | `string \| null` | No | Relative path to a `quiz` Markdown file. |
-| `solution` | `string \| null` | No | Relative path to a `solution` Markdown file. |
+| `solution` | `string \| null` | No | Relative path to a `solution` Markdown file (`.md`) or **Python Notebook** (`.ipynb`). When a Session also declares a **Python Notebook** `lab`, its `solution` notebook inherits the Session's merged `packages` (`notebooks.packages` + `lab.packages`) and `lab.files[]` mounts (gated by `solution` Drip Content). |
 
 ### `resources` (Optional)
 
@@ -147,7 +162,7 @@ assessments:
 
 ### Path Validation Rules
 
-All declared file and directory paths (`theme.logo`, `theme.favicon`, `sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`.
+All declared file and directory paths (`theme.logo`, `theme.favicon`, `sessions[].lesson`, `sessions[].slides.*`, `sessions[].lab`, `sessions[].lab.notebook`, `sessions[].lab.instructions`, `sessions[].lab.files[]`, `sessions[].quiz`, `sessions[].solution`, `resources.pages[].file`, `resources.collections[].dir`, `assessments.rubric`, `assessments.peer_review`, `assessments.final_exam`, `assessments.reports.dir`) must be non-empty relative paths without null bytes, absolute prefixes (POSIX `/`, Windows drive letters, or UNC paths), or `..` parent traversal segments. Backslash separators (`\`) are normalized to `/`. Notebook paths (`.ipynb`), `instructions`, and `files[]` additionally reject dotfile path segments (e.g., `.env`, `.secret.ipynb`).
 
 ### Declarative Theming Constraints (`v0.2.0`)
 
@@ -157,3 +172,4 @@ All `theme` and `layout` keys remain optional under `schema_version: "1"` for ba
 - **Theme assets**: Verifies declared `theme.logo` and `theme.favicon` exist as files inside the course root (`missing_theme_asset` / `path_traversal` errors with hints).
 - **WCAG AA contrast (`>= 4.5:1`)**: Checks `theme.accent` against light surface `#ffffff` (and white button ink) and explicitly declared `theme.accent_dark` against dark surface `#1c1b18` (and `accessible_ink()` button text), emitting warnings (`low_contrast_accent`, `low_contrast_accent_dark`, `low_contrast_accent_dark_ink`) with ratio and suggested-hex hints (exit code `1` under `--strict`). When `theme.accent_dark` is omitted, no dark-accent warning is emitted because PolyMD computes an automatic WCAG AA lightened fallback.
 - **Relative Markdown links & local images**: Scans manifest-referenced documents (and `.md` files inside declared `collections` and `reports` directories) offline, skipping YAML frontmatter, fenced code blocks (`` ``` `` / `~~~`), inline code spans, pure `#` anchors / `?query` references, and external URI schemes (`http://`, `https://`, `mailto:`, `tel:`, `data:`, etc.). Missing targets emit `broken_link` / `broken_image` errors and targets escaping the course root (including symlinks and absolute/Windows drive paths) emit `path_traversal` errors with 1-based line numbers and actionable hints. Unreferenced/orphan `.md` files are NOT warned about by default.
+- **Python Notebooks (`.ipynb`)**: Validates every notebook referenced by `sessions[].lab` and `sessions[].solution` for course-root path confinement (`path_traversal`), existence (`missing_file`), UTF-8/JSON integrity, `nbformat == 4`, and valid `cells` / `cell_type` / `source` structure (`invalid_notebook` errors with hints). Checks every `sessions[].lab.files[]` entry for path confinement (`path_traversal`) and existence (`missing_notebook_file` errors), rejects invalid `notebooks.packages[]` and `sessions[].lab.packages[]` specifiers (`invalid_course_manifest`), scans optional `sessions[].lab.instructions` as a Markdown lab document, and emits an `oversized_notebook` warning (failing `--strict`) when a notebook exceeds `5 MB`.
