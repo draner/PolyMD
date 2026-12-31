@@ -153,9 +153,12 @@ Everything else is optional, with these defaults: `schema_version: "1"`
   `first_session_open` opens the first session's lesson, slides, lab, and
   quiz (solution stays locked); `unlock_all` opens everything.
 - **`sessions[]`** — ordered list of Sessions. Each Session may declare any
-  subset of `lesson`, `slides` (`{source, html, pdf}`), `lab`, `quiz`, and
-  `solution` as confined relative paths. Undeclared content types are hidden
-  from the UI.
+  subset of `lesson`, `slides` (`{source, html, pdf}`), `lab` (a `.md` path,
+  a standalone `.ipynb` **Python Notebook**, or `{notebook, instructions?,
+  packages?, files?}`), `quiz`, and `solution` (`.md` or `.ipynb`) as confined
+  relative paths. Undeclared content types are hidden from the UI.
+- **`notebooks`** — optional course-level `packages: [...]` merged and
+  deduplicated with each session's notebook `lab.packages`.
 - **`resources`** — optional `pages[]` (`{id, title, file}`) and
   `collections[]` (`{id, title, dir}`). Page and collection ids are unique
   within their own list (the same id may be reused across the two lists).
@@ -202,9 +205,44 @@ Quiz specifics worth getting right the first time:
 - Question numbers must be unique and each question needs at least 2 options.
 
 To see all 8 types together in a richer example than the 1-session scaffold,
-study [`examples/demo-course/`](../../examples/demo-course/) — two sessions,
-precompiled HTML **and** PDF slides, `assets/`, a lab starter kit, and a
-cohort report with tied scores. It passes `polymd validate --strict` cleanly.
+study [`examples/demo-course/`](../../examples/demo-course/) — three sessions,
+precompiled HTML **and** PDF slides, `assets/`, a lab starter kit, a cohort
+report with tied scores, and **Session 3 (`s3`)** showcasing an extended
+**Python Notebook** `lab` (`instructions`, mounted CSV dataset, `numpy`,
+`matplotlib`, and pure-Python PyPI wheel `tabulate`) with a matching `.ipynb`
+`solution`. It passes `polymd validate --strict` cleanly.
+
+### Authoring a Python Notebook Lab
+
+You can attach standard Jupyter Notebooks (`.ipynb`, `nbformat` v4) to
+`sessions[].lab` and `sessions[].solution` without introducing a 6th Content
+Type ([ADR-0012](../adr/0012-browser-python-notebooks.md)):
+
+```yaml
+notebooks:
+  packages: ["numpy"] # Optional course-wide defaults
+
+sessions:
+  - id: "s3"
+    title: "Interactive Data Analysis"
+    lab:
+      notebook: "labs/03_data_analysis.ipynb"
+      instructions: "labs/03_data_analysis_instructions.md" # Optional Markdown sheet + downloads
+      packages: ["matplotlib", "tabulate"]                 # Merged after notebooks.packages
+      files: ["labs/data/measurements.csv"]                # Mounted in the Pyodide Worker VFS
+    solution: "solutions/03_data_analysis_solution.ipynb"
+```
+
+- **Protected cells**: Set `"editable": false` and/or `"deletable": false` in
+  standard Jupyter cell `metadata` to lock setup, prompt, or self-check cells.
+- **Keep notebooks lightweight**: Clear large cached outputs before committing
+  (`polymd validate` warns above `5 MB` and fails under `--strict`).
+- **Execution modes**: By default `platform.python_runtime.mode` is `"disabled"`
+  (offline read-only view + `.ipynb` download). For interactive execution,
+  either opt into `"cdn"` (optionally setting `allow_pypi: true` for
+  pure-Python wheels like `tabulate`) or set up an air-gapped `"local"` Pyodide
+  directory as documented in
+  [`../specs/polymd-yaml.md#self-hosted-python-runtime-provisioning-mode-local`](../specs/polymd-yaml.md#self-hosted-python-runtime-provisioning-mode-local).
 
 ---
 
